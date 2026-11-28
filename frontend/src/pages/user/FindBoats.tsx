@@ -39,6 +39,8 @@ export function FindBoats() {
   const bookable = boats.filter((b) => isBookable(b) && (type === 'ALL' || b.type === type));
   const bookableAt = (id: string) => bookable.filter((b) => b.dockId === id);
   const selectedDock = docks.find((d) => d.id === dockId) ?? null;
+  /** Clicking the selected dock again clears the selection (BRK-506). */
+  const toggled = (id: string) => (id === dockId ? null : id);
 
   function link(next: { type?: TypeFilter; dock?: string | null }) {
     const p = new URLSearchParams(params);
@@ -110,9 +112,11 @@ export function FindBoats() {
               return { dock: d, count, tone: count > 0 ? 'ok' : 'empty' };
             })}
             selectedId={dockId}
-            hrefFor={(id) => link({ dock: id })}
+            hrefFor={(id) => link({ dock: toggled(id) })}
             onSelect={(id) =>
-              setParams(new URLSearchParams(link({ dock: id }).slice(1)), { replace: true })
+              setParams(new URLSearchParams(link({ dock: toggled(id) }).slice(1)), {
+                replace: true,
+              })
             }
           />
           <p className="small muted">
