@@ -1,0 +1,213 @@
+package pt.ua.tqs.barkito.bdd;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.jayway.jsonpath.JsonPath;
+import io.cucumber.java.en.Given;
+import io.cucumber.java.en.Then;
+import io.cucumber.java.en.When;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.assertj.core.api.Assertions;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import pt.ua.tqs.barkito.accounts.domain.Role;
+import pt.ua.tqs.barkito.fleet.domain.Boat;
+import pt.ua.tqs.barkito.fleet.domain.BoatRepository;
+import pt.ua.tqs.barkito.fleet.domain.BoatState;
+import pt.ua.tqs.barkito.fleet.domain.BoatStatus;
+import pt.ua.tqs.barkito.fleet.domain.BoatType;
+import pt.ua.tqs.barkito.maintenance.domain.FieldTechnician;
+import pt.ua.tqs.barkito.maintenance.domain.FieldTechnicianRepository;
+import pt.ua.tqs.barkito.maintenance.domain.Ticket;
+import pt.ua.tqs.barkito.maintenance.domain.TicketRepository;
+import pt.ua.tqs.barkito.maintenance.domain.TicketStatus;
+import pt.ua.tqs.barkito.maintenance.domain.TicketType;
+import pt.ua.tqs.barkito.telemetry.adapter.simulator.SimulatedTelemetrySource;
+
+/**
+ * Steps of technician_tickets.feature (US-22). "I" is the Field Technician whose account is the dev
+ * technician token (seeded by the dev profile). Boats and tickets are placed straight in the
+ * repositories; telemetry and the technician's requests then go through the running system.
+ */
+public class TechnicianTicketsSteps {
+
+  /** The subject of the dev technician token ({@link DevTokens}). */
+  private static final String MY_SUBJECT = "dev-technician";
+
+  private static final int LOW_BATTERY_PERCENT = 12;
+
+  private final MockMvc mockMvc;
+  private final DevTokens devTokens;
+  private final BoatRepository boats;
+  private final TicketRepository tickets;
+  private final FieldTechnicianRepository technicians;
+  private final SimulatedTelemetrySource telemetry;
+
+  /** The ticket each scenario gave each boat; a boat may get more tickets later. */
+  private final Map<String, UUID> ticketOfBoat = new HashMap<>();
+
+  private ResultActions response;
+
+  public TechnicianTicketsSteps(
+      MockMvc mockMvc,
+      DevTokens devTokens,
+      BoatRepository boats,
+      TicketRepository tickets,
+      FieldTechnicianRepository technicians,
+      SimulatedTelemetrySource telemetry) {
+    this.mockMvc = mockMvc;
+    this.devTokens = devTokens;
+    this.boats = boats;
+    this.tickets = tickets;
+    this.technicians = technicians;
+    this.telemetry = telemetry;
+  }
+
+  @Given("I have a {word} ticket for the boat {string} due in {int} hour(s)")
+  public void iHaveATicket(String type, String code, int hours) {
+    FieldTechnician me = technicians.findByIdpSubject(MY_SUBJECT).orElseThrow();
+    openTicket(me, TicketType.valueOf(type), code, hours);
+  }
+
+  @Given(
+      "the Field Technician {string} has a {word} ticket for the boat {string} due in {int} hour(s)")
+  public void anotherTechnicianHasATicket(String name, String type, String code, int hours) {
+    FieldTechnician technician =
+        technicians.findAll().stream().filter(t -> t.name().equals(name)).findFirst().orElseThrow();
+    openTicket(technician, TicketType.valueOf(type), code, hours);
+  }
+
+  @Given("telemetry shows the boat {string} at {int} % battery, plugged in: {word}")
+  public void telemetryShowsTheBoat(String code, int battery, String pluggedIn) {
+    telemetry.publish(reading(code, battery, "yes".equals(pluggedIn), ""));
+  }
+
+  @Given("the boat {string} still reports the fault {string}")
+  public void theBoatStillReportsAFault(String code, String fault) {
+    telemetry.publish(reading(code, LOW_BATTERY_PERCENT, true, "\"%s\"".formatted(fault)));
+  }
+
+  @When("I open my tickets")
+  public void iOpenMyTickets() throws Exception {
+    response = mockMvc.perform(asMe(get("/api/v1/technician/tickets")));
+  }
+
+  @When("I add the note {string} to the ticket of {string}")
+  public void iAddANote(String text, String code) throws Exception {
+    response =
+        mockMvc.perform(
+            asMe(post("/api/v1/technician/tickets/{id}/notes", ticketOf(code).id()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"text\": \"%s\"}".formatted(text)));
+  }
+
+  @When("I close the ticket of {string}")
+  public void iCloseTheTicket(String code) throws Exception {
+    response =
+        mockMvc.perform(asMe(post("/api/v1/technician/tickets/{id}/closure", ticketOf(code).id())));
+  }
+
+  @Then("I see the ticket of {string} before the ticket of {string}")
+  public void iSeeTheTicketBefore(String first, String second) throws Exception {
+    List<String> codes = boatCodes();
+    Assertions.assertThat(codes).contains(first, second);
+    Assertions.assertThat(codes.indexOf(first)).isLessThan(codes.indexOf(second));
+  }
+
+  @Then("I do not see the ticket of {string}")
+  public void iDoNotSeeTheTicket(String code) throws Exception {
+    Assertions.assertThat(boatCodes()).doesNotContain(code);
+  }
+
+  @Then("the ticket of {string} is open with the note {string}")
+  public void theTicketIsOpenWithTheNote(String code, String text) throws Exception {
+    String ticket = "$[?(@.boatCode == '%s')]".formatted(code);
+    mockMvc
+        .perform(asMe(get("/api/v1/technician/tickets")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(ticket + ".status").value("OPEN"))
+        .andExpect(jsonPath(ticket + ".notes[0].text").value(text));
+  }
+
+  @Then("the ticket of {string} is closed with its closing time")
+  public void theTicketIsClosed(String code) throws Exception {
+    response.andExpect(status().isOk());
+    Ticket ticket = ticketOf(code);
+    Assertions.assertThat(ticket.status()).isEqualTo(TicketStatus.CLOSED);
+    Assertions.assertThat(ticket.closedAt()).isNotNull();
+  }
+
+  @Then("the ticket of {string} is still open")
+  public void theTicketIsStillOpen(String code) {
+    Assertions.assertThat(ticketOf(code).isOpen()).isTrue();
+  }
+
+  @Then("an open {word} ticket is opened for the boat {string}")
+  public void anOpenTicketIsOpened(String type, String code) {
+    UUID boatId = boats.findByCode(code).orElseThrow().id();
+    Assertions.assertThat(tickets.findAll())
+        .anyMatch(
+            t -> t.boatId().equals(boatId) && t.isOpen() && t.type() == TicketType.valueOf(type));
+  }
+
+  @Then("my request is refused with the status {int}")
+  public void myRequestIsRefused(int status) throws Exception {
+    response.andExpect(status().is(status));
+  }
+
+  private void openTicket(FieldTechnician technician, TicketType type, String code, int hours) {
+    BoatState waiting =
+        type == TicketType.CHARGE ? BoatState.CHARGE_REQUIRED : BoatState.REPAIR_REQUIRED;
+    BoatStatus reading = new BoatStatus(LOW_BATTERY_PERCENT, null, null, true, false, List.of());
+    Boat boat =
+        boats.save(
+            Boat.restore(
+                UUID.randomUUID(), code, BoatType.STANDARD, UUID.randomUUID(), waiting, reading));
+    Instant now = Instant.now();
+    Ticket ticket =
+        tickets.save(
+            new Ticket(
+                UUID.randomUUID(),
+                boat.id(),
+                type,
+                TicketStatus.OPEN,
+                technician.id(),
+                now.minus(Duration.ofHours(1)),
+                now.plus(Duration.ofHours(hours)),
+                null,
+                null));
+    ticketOfBoat.put(code, ticket.id());
+  }
+
+  private Ticket ticketOf(String code) {
+    return tickets.findById(ticketOfBoat.get(code)).orElseThrow();
+  }
+
+  private List<String> boatCodes() throws Exception {
+    String body =
+        response.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    return JsonPath.read(body, "$[*].boatCode");
+  }
+
+  private MockHttpServletRequestBuilder asMe(MockHttpServletRequestBuilder request) {
+    return request.header(HttpHeaders.AUTHORIZATION, devTokens.bearer(Role.TECHNICIAN));
+  }
+
+  private static String reading(String code, int battery, boolean pluggedIn, String faults) {
+    return """
+        {"boat":"%s","battery":%d,"locked":true,"pluggedIn":%b,"faults":[%s]}
+        """
+        .formatted(code, battery, pluggedIn, faults);
+  }
+}
