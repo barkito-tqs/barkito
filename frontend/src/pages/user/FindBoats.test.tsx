@@ -58,10 +58,11 @@ describe('selecting a dock on the map (US-09)', () => {
     expect(dockHeading('Old Market')).not.toBeInTheDocument();
   });
 
-  it('links the selected pin to the page without a dock, for opening in a new tab', () => {
+  it('links the selected pin to the page without a dock and the others to their dock', () => {
     openFindBoats();
     fireEvent.click(oldMarketPin());
 
     expect(oldMarketPin()).not.toHaveAttribute('href', expect.stringContaining('dock='));
+    expect(waterfrontPin()).toHaveAttribute('href', expect.stringContaining('dock='));
   });
 });
