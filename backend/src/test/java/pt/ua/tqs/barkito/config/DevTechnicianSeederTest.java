@@ -6,8 +6,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
-import pt.ua.tqs.barkito.maintenance.adapter.persistence.InMemoryFieldTechnicianRepository;
-import pt.ua.tqs.barkito.maintenance.domain.FieldTechnician;
+import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
+import pt.ua.tqs.barkito.maintenance.repository.InMemoryFieldTechnicianRepository;
 
 class DevTechnicianSeederTest {
 

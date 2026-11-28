@@ -16,10 +16,10 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import pt.ua.tqs.barkito.accounts.domain.Role;
-import pt.ua.tqs.barkito.fleet.domain.Dock;
-import pt.ua.tqs.barkito.fleet.domain.DockRepository;
-import pt.ua.tqs.barkito.fleet.domain.TestDocks;
+import pt.ua.tqs.barkito.accounts.models.Role;
+import pt.ua.tqs.barkito.fleet.models.Dock;
+import pt.ua.tqs.barkito.fleet.models.TestDocks;
+import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 
 public class RegisterBoatSteps {
 

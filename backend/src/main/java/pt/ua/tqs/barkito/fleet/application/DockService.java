@@ -5,11 +5,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
-import pt.ua.tqs.barkito.fleet.domain.Berth;
-import pt.ua.tqs.barkito.fleet.domain.BerthRepository;
-import pt.ua.tqs.barkito.fleet.domain.Dock;
-import pt.ua.tqs.barkito.fleet.domain.DockRepository;
-import pt.ua.tqs.barkito.fleet.domain.Position;
+import pt.ua.tqs.barkito.fleet.models.Berth;
+import pt.ua.tqs.barkito.fleet.models.Dock;
+import pt.ua.tqs.barkito.fleet.models.Position;
+import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
+import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 
 /**
  * US-04: the operator registers docks and their berths. Registering and adding berths are {@code

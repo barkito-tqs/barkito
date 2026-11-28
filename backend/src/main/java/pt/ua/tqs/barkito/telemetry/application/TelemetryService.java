@@ -5,7 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
-import pt.ua.tqs.barkito.telemetry.domain.TelemetrySource;
+import pt.ua.tqs.barkito.telemetry.port.TelemetrySource;
 
 /**
  * Applies each telemetry payload delivered by the {@link TelemetrySource} to the boat that sent it.

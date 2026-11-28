@@ -8,10 +8,10 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import pt.ua.tqs.barkito.fleet.adapter.persistence.InMemoryBerthRepository;
-import pt.ua.tqs.barkito.fleet.adapter.persistence.InMemoryDockRepository;
-import pt.ua.tqs.barkito.fleet.domain.Berth;
-import pt.ua.tqs.barkito.fleet.domain.Position;
+import pt.ua.tqs.barkito.fleet.models.Berth;
+import pt.ua.tqs.barkito.fleet.models.Position;
+import pt.ua.tqs.barkito.fleet.repository.InMemoryBerthRepository;
+import pt.ua.tqs.barkito.fleet.repository.InMemoryDockRepository;
 
 /** US-04: registering docks and berths. */
 class DockServiceTest {
