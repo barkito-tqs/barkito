@@ -12,8 +12,9 @@ import pt.ua.tqs.barkito.maintenance.domain.FieldTechnicianRepository;
 
 /**
  * Development data: the two Field Technicians of the web UI, covering the docks seeded by {@link
- * DevDockSeeder} as in frontend/src/api/mockData.ts, until the operator assigns docks (US-39). Runs
- * only with the {@code dev} profile.
+ * DevDockSeeder} as in frontend/src/api/mockData.ts, until the operator assigns docks (US-39).
+ * Tiago signs in with the technician token of dev-tokens.env (US-22). Runs only with the {@code
+ * dev} profile.
  */
 @Component
 @Profile("dev")
@@ -23,10 +24,12 @@ public class DevTechnicianSeeder implements ApplicationRunner {
       List.of(
           new FieldTechnician(
               UUID.fromString("7ec40000-0000-4000-8000-000000000001"),
+              "dev-technician",
               "Tiago Ferreira",
               Set.of(dock(1), dock(2), dock(6))),
           new FieldTechnician(
               UUID.fromString("7ec40000-0000-4000-8000-000000000002"),
+              "dev-technician-rui",
               "Rui Matos",
               Set.of(dock(3), dock(4), dock(5))));
 

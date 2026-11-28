@@ -81,7 +81,7 @@ public class OpenTicketsSteps {
   @Given("the Field Technician {string} covers the dock {string}")
   public void theTechnicianCoversTheDock(String name, String dock) {
     UUID id = UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8));
-    technicians.save(new FieldTechnician(id, name, Set.of(dockIds.get(dock))));
+    technicians.save(new FieldTechnician(id, "idp-" + id, name, Set.of(dockIds.get(dock))));
   }
 
   @Given("the boat {string} is {word} in a berth of the dock {string}")
