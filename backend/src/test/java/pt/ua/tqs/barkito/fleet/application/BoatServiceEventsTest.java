@@ -90,4 +90,22 @@ class BoatServiceEventsTest {
         .extracting(BoatStateChanged::previousState)
         .containsExactly(BoatState.INACTIVE, BoatState.AVAILABLE);
   }
+
+  @Test
+  void theTechnicianTransitionsPublishTheirChanges() {
+    Boat waitingForCharge = boatIn(BoatState.CHARGE_REQUIRED);
+    Boat waitingForRepair = boatIn(BoatState.REPAIR_REQUIRED);
+    when(boats.findById(waitingForCharge.id())).thenReturn(Optional.of(waitingForCharge));
+    when(boats.findById(waitingForRepair.id())).thenReturn(Optional.of(waitingForRepair));
+
+    assertThat(service.pluggedInByTechnician(waitingForCharge.id()).state())
+        .isEqualTo(BoatState.AVAILABLE);
+    assertThat(service.repaired(waitingForRepair.id()).state()).isEqualTo(BoatState.AVAILABLE);
+
+    ArgumentCaptor<BoatStateChanged> event = ArgumentCaptor.forClass(BoatStateChanged.class);
+    verify(events, times(2)).publishEvent(event.capture());
+    assertThat(event.getAllValues())
+        .extracting(BoatStateChanged::previousState)
+        .containsExactly(BoatState.CHARGE_REQUIRED, BoatState.REPAIR_REQUIRED);
+  }
 }
