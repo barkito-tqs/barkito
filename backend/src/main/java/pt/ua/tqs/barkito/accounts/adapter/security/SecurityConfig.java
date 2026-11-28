@@ -9,7 +9,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
-import pt.ua.tqs.barkito.accounts.domain.Role;
+import pt.ua.tqs.barkito.accounts.models.Role;
 
 /**
  * Who may reach each endpoint (US-02). Every endpoint is granted to one role; anything without a

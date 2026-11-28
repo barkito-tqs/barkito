@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import org.springframework.stereotype.Component;
-import pt.ua.tqs.barkito.telemetry.domain.TelemetrySource;
+import pt.ua.tqs.barkito.telemetry.port.TelemetrySource;
 
 /**
  * An in-process {@link TelemetrySource}: whatever is published is delivered synchronously to every

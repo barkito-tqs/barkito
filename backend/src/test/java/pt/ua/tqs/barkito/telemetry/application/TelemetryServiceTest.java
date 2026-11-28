@@ -16,10 +16,10 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
-import pt.ua.tqs.barkito.fleet.domain.Boat;
-import pt.ua.tqs.barkito.fleet.domain.BoatStatus;
-import pt.ua.tqs.barkito.telemetry.domain.TelemetryReading;
-import pt.ua.tqs.barkito.telemetry.domain.TelemetrySource;
+import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatStatus;
+import pt.ua.tqs.barkito.telemetry.models.TelemetryReading;
+import pt.ua.tqs.barkito.telemetry.port.TelemetrySource;
 
 @ExtendWith(OutputCaptureExtension.class)
 class TelemetryServiceTest {

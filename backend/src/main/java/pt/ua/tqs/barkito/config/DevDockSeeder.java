@@ -6,11 +6,11 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
-import pt.ua.tqs.barkito.fleet.domain.Berth;
-import pt.ua.tqs.barkito.fleet.domain.BerthRepository;
-import pt.ua.tqs.barkito.fleet.domain.Dock;
-import pt.ua.tqs.barkito.fleet.domain.DockRepository;
-import pt.ua.tqs.barkito.fleet.domain.Position;
+import pt.ua.tqs.barkito.fleet.models.Berth;
+import pt.ua.tqs.barkito.fleet.models.Dock;
+import pt.ua.tqs.barkito.fleet.models.Position;
+import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
+import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 
 /**
  * Development data: the six docks of Ria Nova that the web UI also uses, with the same fixed ids

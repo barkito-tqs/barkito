@@ -28,17 +28,17 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import pt.ua.tqs.barkito.accounts.domain.Role;
-import pt.ua.tqs.barkito.fleet.adapter.web.AvailableBoatController;
-import pt.ua.tqs.barkito.fleet.adapter.web.BoatController;
-import pt.ua.tqs.barkito.fleet.adapter.web.DockController;
+import pt.ua.tqs.barkito.accounts.models.Role;
 import pt.ua.tqs.barkito.fleet.application.AvailableBoatService;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.application.DockService;
-import pt.ua.tqs.barkito.fleet.domain.Boat;
-import pt.ua.tqs.barkito.fleet.domain.BoatType;
-import pt.ua.tqs.barkito.maintenance.adapter.web.TicketController;
+import pt.ua.tqs.barkito.fleet.controller.AvailableBoatController;
+import pt.ua.tqs.barkito.fleet.controller.BoatController;
+import pt.ua.tqs.barkito.fleet.controller.DockController;
+import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.maintenance.application.TicketService;
+import pt.ua.tqs.barkito.maintenance.controller.TicketController;
 
 /**
  * The authorization matrix (US-02): every endpoint lets in only its role. Add a row to {@link

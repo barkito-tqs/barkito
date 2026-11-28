@@ -13,18 +13,18 @@ import org.springframework.stereotype.Service;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.application.DockDetails;
 import pt.ua.tqs.barkito.fleet.application.DockService;
-import pt.ua.tqs.barkito.fleet.domain.Boat;
-import pt.ua.tqs.barkito.fleet.domain.BoatStateChanged;
-import pt.ua.tqs.barkito.fleet.domain.BoatStatus;
-import pt.ua.tqs.barkito.fleet.domain.Dock;
-import pt.ua.tqs.barkito.fleet.domain.Position;
-import pt.ua.tqs.barkito.maintenance.domain.FieldTechnician;
-import pt.ua.tqs.barkito.maintenance.domain.FieldTechnicianRepository;
-import pt.ua.tqs.barkito.maintenance.domain.MaintenanceRules;
-import pt.ua.tqs.barkito.maintenance.domain.TechnicianAssignment;
-import pt.ua.tqs.barkito.maintenance.domain.Ticket;
-import pt.ua.tqs.barkito.maintenance.domain.TicketRepository;
-import pt.ua.tqs.barkito.maintenance.domain.TicketType;
+import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatStateChanged;
+import pt.ua.tqs.barkito.fleet.models.BoatStatus;
+import pt.ua.tqs.barkito.fleet.models.Dock;
+import pt.ua.tqs.barkito.fleet.models.Position;
+import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
+import pt.ua.tqs.barkito.maintenance.models.MaintenanceRules;
+import pt.ua.tqs.barkito.maintenance.models.TechnicianAssignment;
+import pt.ua.tqs.barkito.maintenance.models.Ticket;
+import pt.ua.tqs.barkito.maintenance.models.TicketType;
+import pt.ua.tqs.barkito.maintenance.repository.FieldTechnicianRepository;
+import pt.ua.tqs.barkito.maintenance.repository.TicketRepository;
 
 /**
  * US-21: opens a ticket whenever a boat enters a state that waits for a Field Technician, assigns

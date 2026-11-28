@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import pt.ua.tqs.barkito.fleet.adapter.persistence.InMemoryBerthRepository;
-import pt.ua.tqs.barkito.fleet.adapter.persistence.InMemoryDockRepository;
-import pt.ua.tqs.barkito.fleet.domain.Berth;
-import pt.ua.tqs.barkito.fleet.domain.Dock;
+import pt.ua.tqs.barkito.fleet.models.Berth;
+import pt.ua.tqs.barkito.fleet.models.Dock;
+import pt.ua.tqs.barkito.fleet.repository.InMemoryBerthRepository;
+import pt.ua.tqs.barkito.fleet.repository.InMemoryDockRepository;
 
 class DevDockSeederTest {
 
