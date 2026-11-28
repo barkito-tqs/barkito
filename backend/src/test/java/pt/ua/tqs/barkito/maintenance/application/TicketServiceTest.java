@@ -46,6 +46,7 @@ import pt.ua.tqs.barkito.maintenance.domain.MaintenanceRules;
 import pt.ua.tqs.barkito.maintenance.domain.OperatingHours;
 import pt.ua.tqs.barkito.maintenance.domain.SlaPolicy;
 import pt.ua.tqs.barkito.maintenance.domain.Ticket;
+import pt.ua.tqs.barkito.maintenance.domain.TicketNoteRepository;
 import pt.ua.tqs.barkito.maintenance.domain.TicketRepository;
 import pt.ua.tqs.barkito.maintenance.domain.TicketStatus;
 import pt.ua.tqs.barkito.maintenance.domain.TicketType;
@@ -65,11 +66,14 @@ class TicketServiceTest {
   private static final Berth MARKET_BERTH = Berth.create(OLD_MARKET.id(), 1);
 
   private static final FieldTechnician TIAGO =
-      new FieldTechnician(UUID.randomUUID(), "Tiago Ferreira", Set.of(OLD_MARKET.id()));
+      new FieldTechnician(
+          UUID.randomUUID(), "idp-tiago-ferreira", "Tiago Ferreira", Set.of(OLD_MARKET.id()));
   private static final FieldTechnician RUI =
-      new FieldTechnician(UUID.randomUUID(), "Rui Matos", Set.of(UNIVERSITY.id()));
+      new FieldTechnician(UUID.randomUUID(), "idp-rui-matos", "Rui Matos", Set.of(UNIVERSITY.id()));
 
   @Mock private TicketRepository tickets;
+
+  @Mock private TicketNoteRepository notes;
 
   @Mock private FieldTechnicianRepository technicians;
 
@@ -92,7 +96,8 @@ class TicketServiceTest {
   }
 
   private TicketService serviceWith(MaintenanceRules rules) {
-    return new TicketService(tickets, technicians, docks, boats, rules, Clock.fixed(TEN_AM, ZONE));
+    return new TicketService(
+        tickets, notes, technicians, docks, boats, rules, Clock.fixed(TEN_AM, ZONE));
   }
 
   private static Boat boat(BoatState state, BoatStatus status) {
@@ -200,6 +205,7 @@ class TicketServiceTest {
         technicianId,
         TEN_AM,
         TEN_AM,
+        null,
         null);
   }
 
@@ -293,6 +299,7 @@ class TicketServiceTest {
         technicianId,
         TEN_AM,
         TEN_AM.plus(Duration.ofHours(24)),
+        null,
         null);
   }
 }
