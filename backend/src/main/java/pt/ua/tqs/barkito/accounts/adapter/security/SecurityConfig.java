@@ -44,6 +44,9 @@ class SecurityConfig {
                     // US-21: the operator follows the tickets
                     .requestMatchers("/api/v1/tickets/**")
                     .hasRole(Role.OPERATOR.name())
+                    // US-22: a Field Technician works on their own tickets
+                    .requestMatchers("/api/v1/technician/**")
+                    .hasRole(Role.TECHNICIAN.name())
                     .anyRequest()
                     .denyAll())
         .oauth2ResourceServer(

@@ -45,8 +45,10 @@ class TicketControllerTest {
             UUID.randomUUID(),
             OPENED,
             Instant.parse("2026-11-26T19:20:00Z"),
-            Instant.parse("2026-11-26T17:50:00Z"));
-    when(ticketService.findAll()).thenReturn(List.of(new TicketDetails(tow, "Tiago Ferreira")));
+            Instant.parse("2026-11-26T17:50:00Z"),
+            null);
+    when(ticketService.findAll())
+        .thenReturn(List.of(new TicketDetails(tow, "B-21", "Tiago Ferreira", List.of())));
 
     mockMvc
         .perform(get("/api/v1/tickets").with(as(Role.OPERATOR)))
@@ -74,8 +76,10 @@ class TicketControllerTest {
             null,
             OPENED,
             OPENED,
+            null,
             null);
-    when(ticketService.findAll()).thenReturn(List.of(new TicketDetails(charge, null)));
+    when(ticketService.findAll())
+        .thenReturn(List.of(new TicketDetails(charge, "B-12", null, List.of())));
 
     mockMvc
         .perform(get("/api/v1/tickets").with(as(Role.OPERATOR)))
