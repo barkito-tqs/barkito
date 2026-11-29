@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import pt.ua.tqs.barkito.accounts.adapter.security.SecuredWebMvcTestConfig;
 import pt.ua.tqs.barkito.fleet.application.BoatNotFoundException;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
+import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
@@ -44,6 +45,8 @@ class ReservationControllerTest {
   private static final String URL = "/api/v1/reservations";
   private static final String CUSTOMER = "user-42";
   private static final UUID BOAT = UUID.fromString("7c9e6679-7425-40de-944b-e07fc1f90ae7");
+  private static final UUID BERTH = UUID.fromString("b0000000-0000-4000-8000-000000000001");
+  private static final UUID DOCK = UUID.fromString("d0c0a000-0000-4000-8000-000000000001");
   private static final Instant TEN_O_CLOCK = Instant.parse("2026-11-29T10:00:00Z");
 
   @Autowired private MockMvc mockMvc;
@@ -51,6 +54,8 @@ class ReservationControllerTest {
   @MockitoBean private ReservationService reservations;
 
   @MockitoBean private BoatService boats;
+
+  @MockitoBean private DockService docks;
 
   /** An end user whose token has the subject {@link #CUSTOMER}. */
   private static RequestPostProcessor endUser() {
@@ -64,7 +69,8 @@ class ReservationControllerTest {
   }
 
   private void theBoatIsR01() {
-    BoatStatus reading = new BoatStatus(80, UUID.randomUUID(), null, true, false, List.of());
+    BoatStatus reading = new BoatStatus(80, BERTH, null, true, false, List.of());
+    when(docks.findDockOfBerth(BERTH)).thenReturn(Optional.of(DOCK));
     when(boats.findById(BOAT))
         .thenReturn(
             Optional.of(
@@ -93,6 +99,7 @@ class ReservationControllerTest {
         .andExpect(jsonPath("$.boatId").value(BOAT.toString()))
         .andExpect(jsonPath("$.boatCode").value("R-01"))
         .andExpect(jsonPath("$.boatType").value("STANDARD"))
+        .andExpect(jsonPath("$.dockId").value(DOCK.toString()))
         .andExpect(jsonPath("$.status").value("ACTIVE"))
         .andExpect(jsonPath("$.startedAt").value("2026-11-29T10:00:00Z"))
         .andExpect(jsonPath("$.expiresAt").value("2026-11-29T10:15:00Z"));

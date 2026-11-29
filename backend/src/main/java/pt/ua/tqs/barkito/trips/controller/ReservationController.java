@@ -4,6 +4,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.Optional;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -14,7 +16,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
+import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.trips.application.NoActiveReservationException;
 import pt.ua.tqs.barkito.trips.application.ReservationService;
 import pt.ua.tqs.barkito.trips.models.Reservation;
@@ -27,10 +31,13 @@ public class ReservationController {
 
   private final ReservationService reservations;
   private final BoatService boats;
+  private final DockService docks;
 
-  public ReservationController(ReservationService reservations, BoatService boats) {
+  public ReservationController(
+      ReservationService reservations, BoatService boats, DockService docks) {
     this.reservations = reservations;
     this.boats = boats;
+    this.docks = docks;
   }
 
   @Operation(
@@ -66,7 +73,12 @@ public class ReservationController {
   }
 
   private ReservationResponse toResponse(Reservation reservation) {
-    String boatCode = boats.findById(reservation.boatId()).map(Boat::code).orElse(null);
-    return ReservationResponse.from(reservation, boatCode);
+    Optional<Boat> boat = boats.findById(reservation.boatId());
+    UUID dockId =
+        boat.flatMap(Boat::status)
+            .map(BoatStatus::berthId)
+            .flatMap(docks::findDockOfBerth)
+            .orElse(null);
+    return ReservationResponse.from(reservation, boat.map(Boat::code).orElse(null), dockId);
   }
 }
