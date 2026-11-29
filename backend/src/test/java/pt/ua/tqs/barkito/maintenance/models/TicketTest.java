@@ -1,6 +1,7 @@
 package pt.ua.tqs.barkito.maintenance.models;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.time.ZoneId;
@@ -71,5 +72,42 @@ class TicketTest {
 
     assertThat(ticket.onSiteDueAt()).isNull();
     assertThat(ticket.technicianId()).isNull();
+  }
+
+  @Test
+  void closingATicketRecordsTheClosingTime() {
+    Ticket ticket =
+        Ticket.open(
+            UUID.randomUUID(),
+            TicketType.CHARGE,
+            UUID.randomUUID(),
+            TEN_AM,
+            MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.CHARGE),
+            OperatingHours.DEFAULT,
+            ZONE);
+    Instant closingTime = TEN_AM.plusSeconds(40 * 60);
+
+    Ticket closed = ticket.close(closingTime);
+
+    assertThat(closed.status()).isEqualTo(TicketStatus.CLOSED);
+    assertThat(closed.isOpen()).isFalse();
+    assertThat(closed.closedAt()).isEqualTo(closingTime);
+    assertThat(ticket.closedAt()).isNull();
+  }
+
+  @Test
+  void aClosedTicketCannotBeClosedAgain() {
+    Ticket closed =
+        Ticket.open(
+                UUID.randomUUID(),
+                TicketType.CHARGE,
+                UUID.randomUUID(),
+                TEN_AM,
+                MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.CHARGE),
+                OperatingHours.DEFAULT,
+                ZONE)
+            .close(TEN_AM);
+
+    assertThatThrownBy(() -> closed.close(TEN_AM)).isInstanceOf(TicketActionRefusedException.class);
   }
 }

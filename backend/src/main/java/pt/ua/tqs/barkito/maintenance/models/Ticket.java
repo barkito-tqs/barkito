@@ -7,7 +7,8 @@ import java.util.UUID;
 
 /**
  * Work for a Field Technician on one boat (US-21). The technician is null only when no Field
- * Technician exists to take it; the on-site deadline exists only for towing (BR18).
+ * Technician exists to take it; the on-site deadline exists only for towing (BR18); the closing
+ * time exists once the ticket is closed, for the time-to-repair KPI (US-22).
  */
 public record Ticket(
     UUID id,
@@ -17,7 +18,8 @@ public record Ticket(
     UUID technicianId,
     Instant openedAt,
     Instant dueAt,
-    Instant onSiteDueAt) {
+    Instant onSiteDueAt,
+    Instant closedAt) {
 
   public Ticket {
     Objects.requireNonNull(id);
@@ -45,12 +47,23 @@ public record Ticket(
         technicianId,
         openedAt,
         policy.dueAt(openedAt, hours, zone),
-        policy.onSiteDueAt(openedAt).orElse(null));
+        policy.onSiteDueAt(openedAt).orElse(null),
+        null);
   }
 
   /** The same ticket, assigned to a technician (BR17). */
   public Ticket assignTo(UUID newTechnicianId) {
-    return new Ticket(id, boatId, type, status, newTechnicianId, openedAt, dueAt, onSiteDueAt);
+    return new Ticket(
+        id, boatId, type, status, newTechnicianId, openedAt, dueAt, onSiteDueAt, closedAt);
+  }
+
+  /** US-22: the ticket closed at {@code at}. A closed ticket cannot be closed again. */
+  public Ticket close(Instant at) {
+    if (!isOpen()) {
+      throw new TicketActionRefusedException("This ticket is already closed.");
+    }
+    return new Ticket(
+        id, boatId, type, TicketStatus.CLOSED, technicianId, openedAt, dueAt, onSiteDueAt, at);
   }
 
   public boolean isOpen() {

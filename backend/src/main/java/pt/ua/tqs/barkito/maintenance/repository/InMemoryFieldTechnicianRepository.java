@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.maintenance.repository;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Repository;
@@ -24,5 +25,12 @@ public class InMemoryFieldTechnicianRepository implements FieldTechnicianReposit
     return technicians.values().stream()
         .sorted(Comparator.comparing(FieldTechnician::name))
         .toList();
+  }
+
+  @Override
+  public Optional<FieldTechnician> findByIdpSubject(String idpSubject) {
+    return technicians.values().stream()
+        .filter(technician -> technician.idpSubject().equals(idpSubject))
+        .findFirst();
   }
 }

@@ -36,4 +36,12 @@ class TicketTypeTest {
       assertThat(MaintenanceRules.DEFAULT.slaPolicyFor(type).type()).isEqualTo(type);
     }
   }
+
+  @Test
+  void aBoatWaitsForATicketOnlyInItsState() {
+    assertThat(TicketType.CHARGE.isWaitingIn(BoatState.CHARGE_REQUIRED)).isTrue();
+    assertThat(TicketType.CHARGE.isWaitingIn(BoatState.CHARGING)).isFalse();
+    assertThat(TicketType.REPAIR.isWaitingIn(BoatState.REPAIR_REQUIRED)).isTrue();
+    assertThat(TicketType.REPAIR.isWaitingIn(BoatState.RETIRED)).isFalse();
+  }
 }

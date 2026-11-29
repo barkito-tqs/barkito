@@ -16,6 +16,11 @@ public enum TicketType {
     this.waitingState = waitingState;
   }
 
+  /** Whether a boat in this state still waits for a ticket of this type (US-22). */
+  public boolean isWaitingIn(BoatState state) {
+    return waitingState == state;
+  }
+
   /** US-21: the ticket to open when a boat enters this state, if the state waits for one. */
   public static Optional<TicketType> forState(BoatState state) {
     for (TicketType type : values()) {

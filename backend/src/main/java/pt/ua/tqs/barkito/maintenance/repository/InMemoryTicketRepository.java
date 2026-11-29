@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.maintenance.repository;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Repository;
@@ -23,6 +24,19 @@ public class InMemoryTicketRepository implements TicketRepository {
   @Override
   public List<Ticket> findAll() {
     return tickets.values().stream().sorted(Comparator.comparing(Ticket::dueAt)).toList();
+  }
+
+  @Override
+  public Optional<Ticket> findById(UUID id) {
+    return Optional.ofNullable(tickets.get(id));
+  }
+
+  @Override
+  public List<Ticket> findOpenByTechnician(UUID technicianId) {
+    return findAll().stream()
+        .filter(Ticket::isOpen)
+        .filter(ticket -> technicianId.equals(ticket.technicianId()))
+        .toList();
   }
 
   @Override

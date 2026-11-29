@@ -22,13 +22,17 @@ import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
 import pt.ua.tqs.barkito.maintenance.models.MaintenanceRules;
 import pt.ua.tqs.barkito.maintenance.models.TechnicianAssignment;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
+import pt.ua.tqs.barkito.maintenance.models.TicketActionRefusedException;
+import pt.ua.tqs.barkito.maintenance.models.TicketNote;
 import pt.ua.tqs.barkito.maintenance.models.TicketType;
 import pt.ua.tqs.barkito.maintenance.repository.FieldTechnicianRepository;
+import pt.ua.tqs.barkito.maintenance.repository.TicketNoteRepository;
 import pt.ua.tqs.barkito.maintenance.repository.TicketRepository;
 
 /**
  * US-21: opens a ticket whenever a boat enters a state that waits for a Field Technician, assigns
- * it (BR17) and gives it an SLA deadline (BR18).
+ * it (BR17) and gives it an SLA deadline (BR18). US-22: each technician works on their own tickets:
+ * lists them, adds notes and closes them.
  */
 @Service
 public class TicketService {
@@ -36,6 +40,7 @@ public class TicketService {
   private static final Logger LOG = LoggerFactory.getLogger(TicketService.class);
 
   private final TicketRepository tickets;
+  private final TicketNoteRepository notes;
   private final FieldTechnicianRepository technicians;
   private final DockService docks;
   private final BoatService boats;
@@ -44,12 +49,14 @@ public class TicketService {
 
   public TicketService(
       TicketRepository tickets,
+      TicketNoteRepository notes,
       FieldTechnicianRepository technicians,
       DockService docks,
       BoatService boats,
       MaintenanceRules rules,
       Clock clock) {
     this.tickets = tickets;
+    this.notes = notes;
     this.technicians = technicians;
     this.docks = docks;
     this.boats = boats;
@@ -174,13 +181,104 @@ public class TicketService {
         .orElseGet(() -> dockPositions.get(boat.homeDockId()));
   }
 
-  /** The operator's ticket list, ordered by SLA deadline, with the name of each technician. */
+  /** The operator's ticket list, ordered by SLA deadline. */
   public List<TicketDetails> findAll() {
     Map<UUID, String> names =
         technicians.findAll().stream()
             .collect(Collectors.toMap(FieldTechnician::id, FieldTechnician::name));
     return tickets.findAll().stream()
-        .map(ticket -> new TicketDetails(ticket, names.get(ticket.technicianId())))
+        .map(ticket -> details(ticket, names.get(ticket.technicianId())))
         .toList();
+  }
+
+  /** US-22: the open tickets of the signed-in technician, ordered by SLA deadline. */
+  public List<TicketDetails> findAssignedTo(String idpSubject) {
+    FieldTechnician technician = signedIn(idpSubject);
+    return tickets.findOpenByTechnician(technician.id()).stream()
+        .map(ticket -> details(ticket, technician.name()))
+        .toList();
+  }
+
+  /**
+   * US-22: records what the technician did on one of their open tickets, which stays open. The
+   * ticket is checked again under the same lock as {@link #close}, so a note never lands on a
+   * ticket that closed meanwhile.
+   */
+  public TicketDetails addNote(String idpSubject, UUID ticketId, String text) {
+    FieldTechnician technician = signedIn(idpSubject);
+    Ticket ticket;
+    synchronized (this) {
+      ticket = openTicketOf(technician, ticketId);
+      notes.save(TicketNote.write(ticket.id(), technician.id(), text, clock.instant()));
+    }
+    return details(ticket, technician.name());
+  }
+
+  /**
+   * US-22: closes one of the technician's open tickets and records the closing time. Closing a
+   * CHARGE ticket moves the boat to CHARGING (transition 14); closing a REPAIR ticket returns it to
+   * service following BR20 (transition 19). A boat that has already left the state the ticket
+   * waited for (for example, retired meanwhile) is not moved again, so the ticket still closes. TOW
+   * and RETURN tickets close with US-25.
+   *
+   * <p>The boat changes first, outside this service's lock: the fleet publishes the change to
+   * {@link #onBoatStateChanged} while holding its own lock, so taking the two locks in the other
+   * order here could deadlock. If the fleet refuses the change, the ticket stays open. The two
+   * changes are not one transaction until persistence arrives (BRK-413): if storing the closed
+   * ticket fails after the boat moved, closing it again succeeds, because the boat no longer waits.
+   */
+  public TicketDetails close(String idpSubject, UUID ticketId) {
+    FieldTechnician technician = signedIn(idpSubject);
+    Ticket ticket = openTicketOf(technician, ticketId);
+    if (ticket.type() == TicketType.TOW || ticket.type() == TicketType.RETURN) {
+      throw new TicketActionRefusedException(
+          ticket.type() + " tickets are closed with towing and recovery (US-25).");
+    }
+    if (boatStillWaitsFor(ticket)) {
+      if (ticket.type() == TicketType.CHARGE) {
+        boats.pluggedInByTechnician(ticket.boatId());
+      } else {
+        boats.repaired(ticket.boatId());
+      }
+    }
+    Ticket closed;
+    synchronized (this) {
+      Ticket current =
+          tickets.findById(ticketId).orElseThrow(() -> new TicketNotFoundException(ticketId));
+      closed = tickets.save(current.close(clock.instant()));
+    }
+    return details(closed, technician.name());
+  }
+
+  private boolean boatStillWaitsFor(Ticket ticket) {
+    return boats
+        .findById(ticket.boatId())
+        .map(Boat::state)
+        .filter(ticket.type()::isWaitingIn)
+        .isPresent();
+  }
+
+  private FieldTechnician signedIn(String idpSubject) {
+    return technicians
+        .findByIdpSubject(idpSubject)
+        .orElseThrow(FieldTechnicianNotFoundException::new);
+  }
+
+  /** One of the technician's tickets, still open; another technician's ticket is not found. */
+  private Ticket openTicketOf(FieldTechnician technician, UUID ticketId) {
+    Ticket ticket =
+        tickets
+            .findById(ticketId)
+            .filter(t -> technician.id().equals(t.technicianId()))
+            .orElseThrow(() -> new TicketNotFoundException(ticketId));
+    if (!ticket.isOpen()) {
+      throw new TicketActionRefusedException("This ticket is already closed.");
+    }
+    return ticket;
+  }
+
+  private TicketDetails details(Ticket ticket, String technicianName) {
+    String boatCode = boats.findById(ticket.boatId()).map(Boat::code).orElse(null);
+    return new TicketDetails(ticket, boatCode, technicianName, notes.findByTicketId(ticket.id()));
   }
 }

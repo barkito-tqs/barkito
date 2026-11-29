@@ -36,7 +36,7 @@ Until BRK-413 moves persistence to PostgreSQL, the classes in `models` are plain
 | `accounts` | `Role`, JWT security, the rules for who can reach each endpoint | in code |
 | `fleet` | boats, docks, berths, boat lifecycle; publishes `BoatStateChanged` | in code |
 | `telemetry` | parses telemetry readings and applies them to boats | in code |
-| `maintenance` | tickets opened when a boat needs a Field Technician, their assignment (BR17) and SLA deadlines (BR18) | in code |
+| `maintenance` | tickets opened when a boat needs a Field Technician, their assignment (BR17) and SLA deadlines (BR18); each technician's own tickets, notes and closing, which moves the boat through the fleet (US-22) | in code |
 | `trips`, `payments`, `rules`, `extensions` | see the ER diagram's "Tables by module" | planned |
 | `config` | cross-cutting Spring config (OpenAPI, the `Clock`, dev data seeding) | in code |
 
