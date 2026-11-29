@@ -208,4 +208,39 @@ class BoatTest {
   void anAvailableBoatWithNoReadingYetIsNotBookable() {
     assertThat(boatIn(BoatState.AVAILABLE).isBookable()).isFalse();
   }
+
+  @Test
+  void aBookableBoatIsReserved() {
+    Boat boat =
+        Boat.restore(
+            UUID.randomUUID(),
+            "B-16",
+            BoatType.XL,
+            UUID.randomUUID(),
+            BoatState.AVAILABLE,
+            reading(30, List.of()));
+
+    Boat reserved = boat.reserve();
+
+    assertThat(reserved.state()).isEqualTo(BoatState.RESERVED);
+    assertThat(reserved.status()).isEqualTo(boat.status());
+    assertThat(boat.state()).isEqualTo(BoatState.AVAILABLE);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"AVAILABLE, 29", "CHARGING, 80", "RESERVED, 80", "IN_USE, 80", "INACTIVE, 80"})
+  void aBoatThatIsNotBookableIsNotReserved(BoatState state, int battery) {
+    Boat boat =
+        Boat.restore(
+            UUID.randomUUID(),
+            "B-16",
+            BoatType.XL,
+            UUID.randomUUID(),
+            state,
+            reading(battery, List.of()));
+
+    assertThatThrownBy(boat::reserve)
+        .isInstanceOf(BoatTransitionRefusedException.class)
+        .hasMessageContaining("B-16");
+  }
 }

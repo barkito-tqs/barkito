@@ -89,6 +89,18 @@ public final class Boat {
     return new Boat(id, code, type, homeDockId, BoatState.INACTIVE, status);
   }
 
+  /**
+   * Lifecycle transition 5: an end user reserves a boat (US-10). BR5: only a {@linkplain
+   * #isBookable() bookable} boat is reserved.
+   */
+  public Boat reserve() {
+    if (!isBookable()) {
+      throw new BoatTransitionRefusedException(
+          "%s is not available to reserve; pick another boat.".formatted(code));
+    }
+    return new Boat(id, code, type, homeDockId, BoatState.RESERVED, status);
+  }
+
   private BoatState nextState(BoatStatus newStatus) {
     boolean canFail = state == BoatState.AVAILABLE || state == BoatState.CHARGING;
     if (canFail && newStatus.hasFault()) {
