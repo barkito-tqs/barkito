@@ -9,23 +9,27 @@ Map of the code: where things live, which way the dependencies point, and where 
 | Backend | `backend/` | Java 21, Spring Boot, Maven. A modular monolith exposing a REST API under `/api/v1`. |
 | Web UI | `frontend/` | React 18, TypeScript, Vite, React Router. Served by nginx in Docker, which proxies `/api` to the backend. |
 | Identity provider | external | Keycloak (OpenID Connect). Issues the JWTs whose roles the backend checks. |
-| Database | planned for I3 | PostgreSQL. Until then the repositories are in memory and data resets on restart. |
+| Database | planned for I3 | PostgreSQL, accessed through Spring Data JPA. Until then the repositories are in memory and data resets on restart. |
 
 `docker-compose.yml` runs the backend and the web UI. Telemetry arrives through a port; today the source is an in-process simulator.
 
 ## Backend modules
 
-Each module is a package `pt.ua.tqs.barkito.<module>` with three layers:
+Each module is a package `pt.ua.tqs.barkito.<module>` with these packages:
 
 ```
 <module>/
-├── domain/        entities, value objects, enums, ports (repository interfaces), domain exceptions
-├── application/   services (use cases), application exceptions, results returned to adapters
-└── adapter/
-    ├── web/          REST controllers, request/response records, @RestControllerAdvice
-    ├── persistence/  implementations of the domain's repository ports
-    └── <other>/      other adapters, e.g. telemetry/adapter/simulator, accounts/adapter/security
+├── controller/    REST controllers, request/response records, @RestControllerAdvice
+├── application/   services (use cases), application exceptions, results returned to controllers
+├── models/        JPA entities, value objects, enums, domain exceptions
+├── repository/    Spring Data repositories (interfaces extending JpaRepository)
+├── port/          interfaces for external integrations, only in modules that have one (TelemetrySource)
+└── adapter/       implementations of those ports and other infrastructure, e.g. telemetry/adapter/simulator, accounts/adapter/security
 ```
+
+Persistence has no port: services use the Spring Data repositories and JPA entities directly. Every other external integration (fleet simulator, payment gateway, metrics store, WebSocket push) sits behind a port in `port/`, so it can be replaced by a fake in tests.
+
+Until BRK-413 moves persistence to PostgreSQL, the classes in `models` are plain Java and each `repository` holds a plain interface with an in-memory implementation. The JPA conventions below apply from then on.
 
 | Module | Holds | Status |
 |---|---|---|
@@ -40,20 +44,23 @@ Each module is a package `pt.ua.tqs.barkito.<module>` with three layers:
 
 [`ArchitectureTest`](../backend/src/test/java/pt/ua/tqs/barkito/ArchitectureTest.java) (ArchUnit) enforces these, and the build fails when one is broken:
 
-- `domain` does not depend on its own `application` or `adapter`, or on Spring. It may use other modules' `domain` types.
-- `application` depends on no `adapter`.
+- `models` depends on no other package of its module. It may use JPA annotations, but not Spring beans or web types. It may use other modules' `models` types.
+- `repository` depends only on `models`.
+- `application` depends on `models`, `repository` and `port`, never on `controller` or `adapter`.
+- `controller` depends on `application` and `models`, never on `repository`.
 - A module's adapters do not depend on another module's adapters.
 - There are no dependency cycles between modules.
 
-A module uses another module through its `application` services or `domain` types. For example, `TelemetryService` calls `fleet.application.BoatService.recordStatus`, and `TelemetryReading` carries a `fleet.domain.BoatStatus`.
+A module uses another module through its `application` services or `models` types, never through its `repository`. Only the cross-cutting `config` package (the dev seeders) may use any module's repositories. For example, `TelemetryService` calls `fleet.application.BoatService.recordStatus`, and `TelemetryReading` carries a `fleet.models.BoatStatus`.
 
 The fleet publishes every change of a boat's state as a `BoatStateChanged` event through Spring's `ApplicationEventPublisher`; other modules react with an `@EventListener` in their `application` layer (for example `TicketService` opens a ticket when a boat enters `REPAIR_REQUIRED`). Listeners run synchronously, inside the lock of `BoatService`.
 
 ### Conventions
 
-- **Domain objects** are immutable: records, or final classes whose transitions return a new instance (`Boat.activate()` returns a new `Boat`). Factories are named after the domain action (`Boat.register`, `Dock.register`). `restore` rebuilds an object for persistence and tests.
+- **Entities** are JPA `@Entity` classes in `models`. A state change goes through a method named after the domain action, which checks the business rule and refuses an invalid change (`boat.activate()` throws `BoatTransitionRefusedException`). Entities have no public setters for state that a rule guards. Factories are named after the domain action (`Boat.register`, `Dock.register`). Value objects and enums that are not stored on their own are records or enums.
 - **Business rule constants** live on the domain type they constrain, as named constants that cite the rule ID from [`business-rules.md`](business-rules.md) (`Boat.MIN_BOOKABLE_BATTERY_PERCENT`, BR5).
-- **Ports** are interfaces in `domain` (`BoatRepository`, `TelemetrySource`). Adapters implement them as Spring beans. Services receive the ports through their constructor.
+- **Repositories** in `repository` extend `JpaRepository<Entity, Id>` (`BoatRepository`). Tables and columns take the names in the ER diagram. Services receive repositories through their constructor.
+- **Ports** are interfaces in `port`, only for external integrations (`TelemetrySource`). Adapters in `adapter` implement them as Spring beans. Services receive the ports through their constructor.
 - **Services** in `application` are `@Service` classes, one per aggregate or use case group (`BoatService`, `DockService`). They throw application exceptions such as `DockNotFoundException` or `DuplicateDockNameException`. The domain throws its own, such as `BoatTransitionRefusedException`.
 - **Controllers** map `/api/v1/<resource>`. They take `@Valid` request records and return response records built with `XResponse.from(...)`, never domain objects. They are documented with springdoc `@Operation`/`@ApiResponse`. An action on a resource is a `POST` to a sub-resource noun (`POST /boats/{id}/activation`).
 - **Errors** are RFC 9457 Problem Details. Each module has one `@RestControllerAdvice` (for example `FleetExceptionHandler`) that maps its exceptions: not found → 404, conflict with current state → 409, a broken business rule → 422, bean validation → 400.
@@ -66,12 +73,13 @@ Tests mirror the main package. Each test runs at the narrowest level that proves
 
 | What | Where | How |
 |---|---|---|
-| Domain and services | `<module>/domain`, `<module>/application` | Plain JUnit 5 and Mockito, no Spring. |
-| Controllers | `<module>/adapter/web/*ControllerTest` | `@WebMvcTest` with `SecuredWebMvcTestConfig` and `TestRoles.as(Role)`. The service is a `@MockitoBean`. |
+| Entities and services | `<module>/models`, `<module>/application` | Plain JUnit 5 and Mockito, no Spring. Services get a mocked repository. |
+| Repositories | `<module>/repository/*RepositoryTest` | `@DataJpaTest` against PostgreSQL in Testcontainers, run separately from unit tests. Only for custom queries. |
+| Controllers | `<module>/controller/*ControllerTest` | `@WebMvcTest` with `SecuredWebMvcTestConfig` and `TestRoles.as(Role)`. The service is a `@MockitoBean`. |
 | Endpoint authorization | `accounts/adapter/security/EndpointAuthorizationTest` | One row per endpoint and role. Every new endpoint adds a row. |
 | Acceptance (Gherkin) | `src/test/resources/features/<module>/*.feature`, steps in `bdd/` | Cucumber with Spring. |
 | Architecture | `ArchitectureTest` | ArchUnit. |
-| Persistence and API integration | planned with PostgreSQL | Testcontainers, run separately from unit tests. |
+| API integration | planned with PostgreSQL | Testcontainers, run separately from unit tests. |
 
 ## Web UI
 
@@ -94,18 +102,22 @@ frontend/src/
 ## Where to add
 
 **A new endpoint**
-1. Add the use case to the module's service in `application`, and the logic it needs to `domain`.
-2. Add the controller method, the request/response records and the springdoc annotations in `adapter/web`.
+1. Add the use case to the module's service in `application`, and the rule it needs to the entity in `models`.
+2. Add the controller method, the request/response records and the springdoc annotations in `controller`.
 3. Map any new exception in the module's `@RestControllerAdvice`.
 4. Add the role rule in `SecurityConfig` and a row in `EndpointAuthorizationTest`.
-5. Tests: domain/service unit tests, a `@WebMvcTest`, and a Cucumber scenario if it is a core story.
+5. Tests: entity/service unit tests, a `@WebMvcTest`, and a Cucumber scenario if it is a core story.
 
 **A new entity or aggregate**
-1. Add the domain type and its repository port in `<module>/domain`.
-2. Add the adapter in `<module>/adapter/persistence`. Use the table and column names in the ER diagram.
+1. Add the `@Entity` in `<module>/models`. Use the table and column names in the ER diagram.
+2. Add its `JpaRepository` interface in `<module>/repository`, and a `@DataJpaTest` for any custom query.
+
+**A new external integration**
+1. Add the port interface in `<module>/port`, named after what the module needs (`PaymentGateway`), not after the provider.
+2. Add the adapter in `<module>/adapter/<name>` and a fake for tests.
 
 **A new module**
-1. Create `pt.ua.tqs.barkito.<module>` with `domain`, `application` and `adapter`. `ArchitectureTest` covers it automatically.
+1. Create `pt.ua.tqs.barkito.<module>` with `controller`, `application`, `models` and `repository`, plus `port` and `adapter` only if it has an external integration. `ArchitectureTest` covers it automatically.
 2. Take the module name and its tables from the ER diagram's "Tables by module".
 
 **A new screen**

@@ -11,9 +11,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import pt.ua.tqs.barkito.fleet.domain.BoatStatus;
-import pt.ua.tqs.barkito.fleet.domain.Position;
-import pt.ua.tqs.barkito.telemetry.domain.TelemetryReading;
+import pt.ua.tqs.barkito.fleet.models.BoatStatus;
+import pt.ua.tqs.barkito.fleet.models.Position;
+import pt.ua.tqs.barkito.telemetry.models.TelemetryReading;
 import tools.jackson.databind.ObjectMapper;
 
 @ExtendWith(OutputCaptureExtension.class)

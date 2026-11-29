@@ -4,7 +4,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
-import pt.ua.tqs.barkito.accounts.domain.Role;
+import pt.ua.tqs.barkito.accounts.models.Role;
 
 /** Authenticates a MockMvc request as a user with one role, skipping the token decoder. */
 public final class TestRoles {

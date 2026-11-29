@@ -2,7 +2,7 @@ package pt.ua.tqs.barkito.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import pt.ua.tqs.barkito.maintenance.domain.MaintenanceRules;
+import pt.ua.tqs.barkito.maintenance.models.MaintenanceRules;
 
 /**
  * The single source of the maintenance rule parameters (BR6, BR17, BR18). The rules of use (US-26)

@@ -16,13 +16,13 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
-import pt.ua.tqs.barkito.fleet.domain.Boat;
-import pt.ua.tqs.barkito.fleet.domain.BoatRepository;
-import pt.ua.tqs.barkito.fleet.domain.BoatState;
-import pt.ua.tqs.barkito.fleet.domain.BoatStatus;
-import pt.ua.tqs.barkito.fleet.domain.BoatTransitionRefusedException;
-import pt.ua.tqs.barkito.fleet.domain.BoatType;
-import pt.ua.tqs.barkito.fleet.domain.DockRepository;
+import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatState;
+import pt.ua.tqs.barkito.fleet.models.BoatStatus;
+import pt.ua.tqs.barkito.fleet.models.BoatTransitionRefusedException;
+import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
+import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 
 @ExtendWith(MockitoExtension.class)
 class BoatServiceActivationTest {

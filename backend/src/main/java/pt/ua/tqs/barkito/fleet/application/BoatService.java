@@ -6,12 +6,12 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
-import pt.ua.tqs.barkito.fleet.domain.Boat;
-import pt.ua.tqs.barkito.fleet.domain.BoatRepository;
-import pt.ua.tqs.barkito.fleet.domain.BoatStateChanged;
-import pt.ua.tqs.barkito.fleet.domain.BoatStatus;
-import pt.ua.tqs.barkito.fleet.domain.BoatType;
-import pt.ua.tqs.barkito.fleet.domain.DockRepository;
+import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatStateChanged;
+import pt.ua.tqs.barkito.fleet.models.BoatStatus;
+import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
+import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 
 /**
  * Fleet use cases for the operator. Every change of a boat's state is published as a {@link

@@ -7,8 +7,8 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
-import pt.ua.tqs.barkito.maintenance.domain.FieldTechnician;
-import pt.ua.tqs.barkito.maintenance.domain.FieldTechnicianRepository;
+import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
+import pt.ua.tqs.barkito.maintenance.repository.FieldTechnicianRepository;
 
 /**
  * Development data: the two Field Technicians of the web UI, covering the docks seeded by {@link

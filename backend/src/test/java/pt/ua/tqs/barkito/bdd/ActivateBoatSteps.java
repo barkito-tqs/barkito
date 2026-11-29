@@ -10,8 +10,8 @@ import java.util.UUID;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import pt.ua.tqs.barkito.accounts.domain.Role;
-import pt.ua.tqs.barkito.fleet.domain.BoatRepository;
+import pt.ua.tqs.barkito.accounts.models.Role;
+import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.telemetry.adapter.simulator.SimulatedTelemetrySource;
 
 public class ActivateBoatSteps {

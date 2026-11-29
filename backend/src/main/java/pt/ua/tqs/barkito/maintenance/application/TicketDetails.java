@@ -2,8 +2,8 @@ package pt.ua.tqs.barkito.maintenance.application;
 
 import java.util.List;
 import java.util.Objects;
-import pt.ua.tqs.barkito.maintenance.domain.Ticket;
-import pt.ua.tqs.barkito.maintenance.domain.TicketNote;
+import pt.ua.tqs.barkito.maintenance.models.Ticket;
+import pt.ua.tqs.barkito.maintenance.models.TicketNote;
 
 /**
  * A ticket with the code of its boat, the name of its Field Technician (null when it has none) and

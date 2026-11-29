@@ -7,15 +7,15 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import pt.ua.tqs.barkito.fleet.adapter.persistence.InMemoryBerthRepository;
-import pt.ua.tqs.barkito.fleet.adapter.persistence.InMemoryBoatRepository;
-import pt.ua.tqs.barkito.fleet.adapter.persistence.InMemoryDockRepository;
-import pt.ua.tqs.barkito.fleet.domain.Berth;
-import pt.ua.tqs.barkito.fleet.domain.Boat;
-import pt.ua.tqs.barkito.fleet.domain.BoatState;
-import pt.ua.tqs.barkito.fleet.domain.BoatStatus;
-import pt.ua.tqs.barkito.fleet.domain.BoatType;
-import pt.ua.tqs.barkito.fleet.domain.TestDocks;
+import pt.ua.tqs.barkito.fleet.models.Berth;
+import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatState;
+import pt.ua.tqs.barkito.fleet.models.BoatStatus;
+import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.fleet.models.TestDocks;
+import pt.ua.tqs.barkito.fleet.repository.InMemoryBerthRepository;
+import pt.ua.tqs.barkito.fleet.repository.InMemoryBoatRepository;
+import pt.ua.tqs.barkito.fleet.repository.InMemoryDockRepository;
 
 class AvailableBoatServiceTest {
 

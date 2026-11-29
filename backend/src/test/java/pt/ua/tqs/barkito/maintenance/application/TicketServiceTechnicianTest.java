@@ -27,20 +27,20 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.application.DockService;
-import pt.ua.tqs.barkito.fleet.domain.Boat;
-import pt.ua.tqs.barkito.fleet.domain.BoatState;
-import pt.ua.tqs.barkito.fleet.domain.BoatTransitionRefusedException;
-import pt.ua.tqs.barkito.fleet.domain.BoatType;
-import pt.ua.tqs.barkito.maintenance.domain.FieldTechnician;
-import pt.ua.tqs.barkito.maintenance.domain.FieldTechnicianRepository;
-import pt.ua.tqs.barkito.maintenance.domain.MaintenanceRules;
-import pt.ua.tqs.barkito.maintenance.domain.Ticket;
-import pt.ua.tqs.barkito.maintenance.domain.TicketActionRefusedException;
-import pt.ua.tqs.barkito.maintenance.domain.TicketNote;
-import pt.ua.tqs.barkito.maintenance.domain.TicketNoteRepository;
-import pt.ua.tqs.barkito.maintenance.domain.TicketRepository;
-import pt.ua.tqs.barkito.maintenance.domain.TicketStatus;
-import pt.ua.tqs.barkito.maintenance.domain.TicketType;
+import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatState;
+import pt.ua.tqs.barkito.fleet.models.BoatTransitionRefusedException;
+import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
+import pt.ua.tqs.barkito.maintenance.models.MaintenanceRules;
+import pt.ua.tqs.barkito.maintenance.models.Ticket;
+import pt.ua.tqs.barkito.maintenance.models.TicketActionRefusedException;
+import pt.ua.tqs.barkito.maintenance.models.TicketNote;
+import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
+import pt.ua.tqs.barkito.maintenance.models.TicketType;
+import pt.ua.tqs.barkito.maintenance.repository.FieldTechnicianRepository;
+import pt.ua.tqs.barkito.maintenance.repository.TicketNoteRepository;
+import pt.ua.tqs.barkito.maintenance.repository.TicketRepository;
 
 /** US-22: a Field Technician lists, annotates and closes their own tickets. */
 @ExtendWith(MockitoExtension.class)
