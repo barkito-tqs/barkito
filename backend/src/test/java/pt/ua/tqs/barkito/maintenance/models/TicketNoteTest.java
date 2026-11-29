@@ -31,4 +31,16 @@ class TicketNoteTest {
             () -> TicketNote.write(UUID.randomUUID(), UUID.randomUUID(), "  ", NINE_FORTY))
         .isInstanceOf(IllegalArgumentException.class);
   }
+
+  @Test
+  void aNoteHasAtMost1000Characters() {
+    UUID ticket = UUID.randomUUID();
+    UUID technician = UUID.randomUUID();
+
+    assertThat(TicketNote.write(ticket, technician, "a".repeat(1000), NINE_FORTY).text())
+        .hasSize(TicketNote.MAX_TEXT_LENGTH);
+    assertThatThrownBy(() -> TicketNote.write(ticket, technician, "a".repeat(1001), NINE_FORTY))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("1001");
+  }
 }

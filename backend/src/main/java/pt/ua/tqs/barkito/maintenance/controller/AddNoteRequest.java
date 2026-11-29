@@ -2,10 +2,7 @@ package pt.ua.tqs.barkito.maintenance.controller;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import pt.ua.tqs.barkito.maintenance.models.TicketNote;
 
 /** US-22: what the Field Technician did or found. */
-public record AddNoteRequest(@NotBlank @Size(max = AddNoteRequest.MAX_TEXT_LENGTH) String text) {
-
-  /** A few sentences; longer reports belong outside the ticket. */
-  static final int MAX_TEXT_LENGTH = 1000;
-}
+public record AddNoteRequest(@NotBlank @Size(max = TicketNote.MAX_TEXT_LENGTH) String text) {}

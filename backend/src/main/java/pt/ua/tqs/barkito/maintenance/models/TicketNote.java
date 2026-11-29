@@ -8,6 +8,9 @@ import java.util.UUID;
 public record TicketNote(
     UUID id, UUID ticketId, UUID technicianId, String text, Instant createdAt) {
 
+  /** A few sentences; longer reports belong outside the ticket. */
+  public static final int MAX_TEXT_LENGTH = 1000;
+
   public TicketNote {
     Objects.requireNonNull(id);
     Objects.requireNonNull(ticketId);
@@ -16,6 +19,10 @@ public record TicketNote(
     Objects.requireNonNull(createdAt);
     if (text.isBlank()) {
       throw new IllegalArgumentException("A note needs some text");
+    }
+    if (text.length() > MAX_TEXT_LENGTH) {
+      throw new IllegalArgumentException(
+          "A note has at most " + MAX_TEXT_LENGTH + " characters, got " + text.length());
     }
   }
 

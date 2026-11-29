@@ -122,6 +122,29 @@ class TechnicianTicketControllerTest {
   }
 
   @Test
+  void aNoteOf1000CharactersIsAcceptedAndOneOf1001Is400() throws Exception {
+    Ticket repair = ticket(TicketStatus.OPEN, null);
+    String longest = "a".repeat(1000);
+    when(ticketService.addNote(TIAGO, repair.id(), longest))
+        .thenReturn(new TicketDetails(repair, "B-03", "Tiago Ferreira", List.of()));
+
+    mockMvc
+        .perform(
+            post("/api/v1/technician/tickets/{id}/notes", repair.id())
+                .with(as(Role.TECHNICIAN, TIAGO))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(note(longest)))
+        .andExpect(status().isCreated());
+    mockMvc
+        .perform(
+            post("/api/v1/technician/tickets/{id}/notes", repair.id())
+                .with(as(Role.TECHNICIAN, TIAGO))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(note(longest + "a")))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
   void anotherTechniciansTicketIsNotFound() throws Exception {
     UUID id = UUID.randomUUID();
     when(ticketService.addNote(eq(TIAGO), eq(id), anyString()))

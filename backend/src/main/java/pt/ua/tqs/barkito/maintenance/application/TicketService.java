@@ -199,11 +199,18 @@ public class TicketService {
         .toList();
   }
 
-  /** US-22: records what the technician did on one of their open tickets, which stays open. */
+  /**
+   * US-22: records what the technician did on one of their open tickets, which stays open. The
+   * ticket is checked again under the same lock as {@link #close}, so a note never lands on a
+   * ticket that closed meanwhile.
+   */
   public TicketDetails addNote(String idpSubject, UUID ticketId, String text) {
     FieldTechnician technician = signedIn(idpSubject);
-    Ticket ticket = openTicketOf(technician, ticketId);
-    notes.save(TicketNote.write(ticket.id(), technician.id(), text, clock.instant()));
+    Ticket ticket;
+    synchronized (this) {
+      ticket = openTicketOf(technician, ticketId);
+      notes.save(TicketNote.write(ticket.id(), technician.id(), text, clock.instant()));
+    }
     return details(ticket, technician.name());
   }
 
