@@ -210,28 +210,45 @@ public class TicketService {
   /**
    * US-22: closes one of the technician's open tickets and records the closing time. Closing a
    * CHARGE ticket moves the boat to CHARGING (transition 14); closing a REPAIR ticket returns it to
-   * service following BR20 (transition 19). TOW and RETURN tickets close with US-25.
+   * service following BR20 (transition 19). A boat that has already left the state the ticket
+   * waited for (for example, retired meanwhile) is not moved again, so the ticket still closes. TOW
+   * and RETURN tickets close with US-25.
    *
    * <p>The boat changes first, outside this service's lock: the fleet publishes the change to
    * {@link #onBoatStateChanged} while holding its own lock, so taking the two locks in the other
-   * order here could deadlock. If the fleet refuses the change, the ticket stays open.
+   * order here could deadlock. If the fleet refuses the change, the ticket stays open. The two
+   * changes are not one transaction until persistence arrives (BRK-413): if storing the closed
+   * ticket fails after the boat moved, closing it again succeeds, because the boat no longer waits.
    */
   public TicketDetails close(String idpSubject, UUID ticketId) {
     FieldTechnician technician = signedIn(idpSubject);
     Ticket ticket = openTicketOf(technician, ticketId);
-    switch (ticket.type()) {
-      case CHARGE -> boats.pluggedInByTechnician(ticket.boatId());
-      case REPAIR -> boats.repaired(ticket.boatId());
-      case TOW, RETURN ->
-          throw new TicketActionRefusedException(
-              ticket.type() + " tickets are closed with towing and recovery (US-25).");
+    if (ticket.type() == TicketType.TOW || ticket.type() == TicketType.RETURN) {
+      throw new TicketActionRefusedException(
+          ticket.type() + " tickets are closed with towing and recovery (US-25).");
+    }
+    if (boatStillWaitsFor(ticket)) {
+      if (ticket.type() == TicketType.CHARGE) {
+        boats.pluggedInByTechnician(ticket.boatId());
+      } else {
+        boats.repaired(ticket.boatId());
+      }
     }
     Ticket closed;
     synchronized (this) {
-      Ticket current = tickets.findById(ticketId).orElseThrow();
+      Ticket current =
+          tickets.findById(ticketId).orElseThrow(() -> new TicketNotFoundException(ticketId));
       closed = tickets.save(current.close(clock.instant()));
     }
     return details(closed, technician.name());
+  }
+
+  private boolean boatStillWaitsFor(Ticket ticket) {
+    return boats
+        .findById(ticket.boatId())
+        .map(Boat::state)
+        .filter(ticket.type()::isWaitingIn)
+        .isPresent();
   }
 
   private FieldTechnician signedIn(String idpSubject) {

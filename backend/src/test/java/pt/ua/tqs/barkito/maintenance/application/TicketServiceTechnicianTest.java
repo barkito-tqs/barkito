@@ -63,6 +63,14 @@ class TicketServiceTechnicianTest {
           UUID.randomUUID(),
           BoatState.CHARGE_REQUIRED,
           null);
+  private static final Boat B_03 =
+      Boat.restore(
+          UUID.randomUUID(),
+          "B-03",
+          BoatType.STANDARD,
+          UUID.randomUUID(),
+          BoatState.REPAIR_REQUIRED,
+          null);
 
   @Mock private TicketRepository tickets;
 
@@ -89,15 +97,22 @@ class TicketServiceTechnicianTest {
             Clock.fixed(NINE_FORTY, ZONE));
     when(technicians.findByIdpSubject(TIAGO_SUBJECT)).thenReturn(Optional.of(TIAGO));
     when(boats.findById(B_12.id())).thenReturn(Optional.of(B_12));
+    when(boats.findById(B_03.id())).thenReturn(Optional.of(B_03));
     when(tickets.save(any(Ticket.class))).thenAnswer(call -> call.getArgument(0));
   }
 
+  /** A ticket on the boat that waits for its type: B-03 for REPAIR, B-12 for the others. */
   private Ticket ticket(TicketType type, FieldTechnician technician, TicketStatus status) {
+    return ticket(type == TicketType.REPAIR ? B_03 : B_12, type, technician, status);
+  }
+
+  private Ticket ticket(
+      Boat boat, TicketType type, FieldTechnician technician, TicketStatus status) {
     Instant opened = NINE_FORTY.minusSeconds(3600);
     Ticket ticket =
         new Ticket(
             UUID.randomUUID(),
-            B_12.id(),
+            boat.id(),
             type,
             status,
             technician.id(),
@@ -191,7 +206,7 @@ class TicketServiceTechnicianTest {
 
     service.close(TIAGO_SUBJECT, repair.id());
 
-    verify(boats).repaired(B_12.id());
+    verify(boats).repaired(B_03.id());
     verify(tickets).save(any(Ticket.class));
   }
 
@@ -213,11 +228,39 @@ class TicketServiceTechnicianTest {
   @Test
   void whenTheBoatRefusesTheTicketStaysOpen() {
     Ticket repair = ticket(TicketType.REPAIR, TIAGO, TicketStatus.OPEN);
-    when(boats.repaired(B_12.id()))
+    when(boats.repaired(B_03.id()))
         .thenThrow(new BoatTransitionRefusedException("B-12 still reports a fault: MOTOR."));
 
     assertThatThrownBy(() -> service.close(TIAGO_SUBJECT, repair.id()))
         .isInstanceOf(BoatTransitionRefusedException.class);
     verify(tickets, never()).save(any());
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = BoatState.class,
+      names = {"CHARGING", "AVAILABLE", "RETIRED"})
+  void aTicketWhoseBoatNoLongerWaitsClosesWithoutMovingTheBoat(BoatState state) {
+    Boat moved =
+        Boat.restore(UUID.randomUUID(), "B-07", BoatType.STANDARD, UUID.randomUUID(), state, null);
+    when(boats.findById(moved.id())).thenReturn(Optional.of(moved));
+    Ticket charge = ticket(moved, TicketType.CHARGE, TIAGO, TicketStatus.OPEN);
+    Ticket repair = ticket(moved, TicketType.REPAIR, TIAGO, TicketStatus.OPEN);
+
+    assertThat(service.close(TIAGO_SUBJECT, charge.id()).ticket().status())
+        .isEqualTo(TicketStatus.CLOSED);
+    assertThat(service.close(TIAGO_SUBJECT, repair.id()).ticket().status())
+        .isEqualTo(TicketStatus.CLOSED);
+    verify(boats, never()).pluggedInByTechnician(any());
+    verify(boats, never()).repaired(any());
+  }
+
+  @Test
+  void aTicketThatDisappearsWhileClosingIsNotFound() {
+    Ticket charge = ticket(TicketType.CHARGE, TIAGO, TicketStatus.OPEN);
+    when(tickets.findById(charge.id())).thenReturn(Optional.of(charge), Optional.empty());
+
+    assertThatThrownBy(() -> service.close(TIAGO_SUBJECT, charge.id()))
+        .isInstanceOf(TicketNotFoundException.class);
   }
 }
