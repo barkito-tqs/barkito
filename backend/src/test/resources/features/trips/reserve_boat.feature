@@ -9,14 +9,14 @@ Feature: Reserve a boat
     And the boat "R-02" of type "XL" is AVAILABLE at the dock "Old Market" with 80 % battery
     And it is 10:00
 
-  @wip @BR8
+  @BR8
   Scenario: A reserved boat is held for 15 minutes
     When the user reserves the boat "R-01"
     Then the reservation is accepted
     And the reservation expires at 10:15
     And the boat "R-01" is RESERVED
 
-  @wip @BR1
+  @BR1
   Scenario Outline: The user must meet the minimum age of the boat type
     Given the user is <age> years old
     When the user reserves the boat "<boat>"
@@ -29,7 +29,7 @@ Feature: Reserve a boat
       | R-02 | 20  | refused with status 422 |
       | R-02 | 21  | accepted                |
 
-  @wip @BR2
+  @BR2
   Scenario Outline: The user needs a valid payment method and no debt
     Given the user has a debt of <debt> €
     When the user reserves the boat "R-01"
@@ -40,40 +40,40 @@ Feature: Reserve a boat
       | 0.00 | accepted                |
       | 0.01 | refused with status 422 |
 
-  @wip @BR2
+  @BR2
   Scenario: The user without a payment method cannot reserve
     Given the user has no payment method
     When the user reserves the boat "R-01"
     Then the reservation is refused with status 422
 
-  @wip @BR3
+  @BR3
   Scenario: An account holds only one active boat
     Given the user has reserved the boat "R-01"
     When the user reserves the boat "R-02"
     Then the reservation is refused with status 409
     And the boat "R-02" is AVAILABLE
 
-  @wip @BR9
+  @BR9
   Scenario: One expired reservation does not block new reservations
     Given a reservation of the user expired today at 09:00
     When the user reserves the boat "R-01"
     Then the reservation is accepted
 
-  @wip @BR9
+  @BR9
   Scenario: Two expired reservations within 24 hours block reservations until 00:00
     Given a reservation of the user expired yesterday at 18:00
     And a reservation of the user expired today at 09:00
     When the user reserves the boat "R-01"
     Then the reservation is refused with status 422
 
-  @wip @BR9
+  @BR9
   Scenario: The block ends at 00:00
     Given a reservation of the user expired yesterday at 09:00
     And a reservation of the user expired yesterday at 09:30
     When the user reserves the boat "R-01"
     Then the reservation is accepted
 
-  @wip @BR5
+  @BR5
   Scenario Outline: Only an available boat with at least 30 % battery can be reserved
     Given the boat "R-03" of type "STANDARD" is <state> at the dock "Old Market" with <battery> % battery
     When the user reserves the boat "R-03"
@@ -86,7 +86,7 @@ Feature: Reserve a boat
       | CHARGING  | 80      | refused with status 409 |
       | RESERVED  | 80      | refused with status 409 |
 
-  @wip @BR6
+  @BR6
   Scenario Outline: Reservations are accepted until 21:45
     Given it is <time>
     When the user reserves the boat "R-01"
@@ -97,7 +97,7 @@ Feature: Reserve a boat
       | 21:45 | accepted                |
       | 21:46 | refused with status 422 |
 
-  @wip @SLO4
+  @SLO4
   Scenario: When several users reserve the same boat at once, exactly one succeeds
     When 5 users reserve the boat "R-01" at the same time
     Then exactly 1 reservation is accepted

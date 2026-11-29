@@ -39,6 +39,8 @@ import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.maintenance.application.TicketService;
 import pt.ua.tqs.barkito.maintenance.controller.TicketController;
+import pt.ua.tqs.barkito.trips.application.ReservationService;
+import pt.ua.tqs.barkito.trips.controller.ReservationController;
 
 /**
  * The authorization matrix (US-02): every endpoint lets in only its role. Add a row to {@link
@@ -48,7 +50,8 @@ import pt.ua.tqs.barkito.maintenance.controller.TicketController;
   BoatController.class,
   AvailableBoatController.class,
   DockController.class,
-  TicketController.class
+  TicketController.class,
+  ReservationController.class
 })
 @Import(SecuredWebMvcTestConfig.class)
 class EndpointAuthorizationTest {
@@ -67,6 +70,8 @@ class EndpointAuthorizationTest {
     new Endpoint(HttpMethod.GET, "/api/v1/docks/" + ID, Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/docks/" + ID + "/berths", Role.OPERATOR),
     new Endpoint(HttpMethod.GET, "/api/v1/tickets", Role.OPERATOR),
+    new Endpoint(HttpMethod.POST, "/api/v1/reservations", Role.END_USER),
+    new Endpoint(HttpMethod.GET, "/api/v1/reservations/current", Role.END_USER),
   };
 
   @Autowired private MockMvc mockMvc;
@@ -78,6 +83,8 @@ class EndpointAuthorizationTest {
   @MockitoBean private DockService dockService;
 
   @MockitoBean private TicketService ticketService;
+
+  @MockitoBean private ReservationService reservationService;
 
   private record Endpoint(HttpMethod method, String path, Role allowed) {
 

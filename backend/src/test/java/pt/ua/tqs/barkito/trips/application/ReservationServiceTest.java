@@ -1,5 +1,13 @@
 package pt.ua.tqs.barkito.trips.application;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -9,22 +17,13 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import static org.mockito.ArgumentMatchers.any;
 import org.mockito.Mock;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 import org.mockito.junit.jupiter.MockitoExtension;
-
 import pt.ua.tqs.barkito.fleet.application.BoatNotFoundException;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.models.Boat;
@@ -166,7 +165,8 @@ class ReservationServiceTest {
 
   @ParameterizedTest(name = "payment method {0}, debt {1} cents -> accepted {2}")
   @CsvSource({"true, 0, true", "true, 1, false", "false, 0, false"})
-  void theCustomerNeedsAValidPaymentMethodAndNoDebt(boolean validPaymentMethod, long debtCents, boolean accepted) {
+  void theCustomerNeedsAValidPaymentMethodAndNoDebt(
+      boolean validPaymentMethod, long debtCents, boolean accepted) {
     boatExists(standard);
     customerIs(new CustomerProfile(LocalDate.of(1990, 1, 1), validPaymentMethod, debtCents));
     ReservationService service = serviceAt("10:00");
@@ -265,7 +265,9 @@ class ReservationServiceTest {
 
   @Test
   void theCurrentReservationIsTheActiveOne() {
-    Reservation active =Reservation.start(CUSTOMER, standard.id(), BoatType.STANDARD, TODAY.atStartOfDay(LISBON).toInstant());
+    Reservation active =
+        Reservation.start(
+            CUSTOMER, standard.id(), BoatType.STANDARD, TODAY.atStartOfDay(LISBON).toInstant());
     when(reservations.findActiveByCustomer(CUSTOMER)).thenReturn(Optional.of(active));
 
     assertThat(serviceAt("10:00").current(CUSTOMER)).contains(active);
