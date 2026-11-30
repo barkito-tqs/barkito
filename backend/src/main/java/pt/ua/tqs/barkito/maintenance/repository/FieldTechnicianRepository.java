@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
 
+/** Reads and stores Field Technicians and the dock each is in charge of (BR17, US-39). */
 public interface FieldTechnicianRepository extends JpaRepository<FieldTechnician, UUID> {
 
   /** Every technician, ordered by name. */
@@ -23,6 +24,9 @@ public interface FieldTechnicianRepository extends JpaRepository<FieldTechnician
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select t from FieldTechnician t order by t.name, t.id")
   List<FieldTechnician> findAllLockedForAssignment();
+
+  /** The technician in charge of this dock, if it has one (BR17, US-39). */
+  Optional<FieldTechnician> findByAssignedDockId(UUID dockId);
 
   /** The technician who signs in with this token subject (US-22). */
   Optional<FieldTechnician> findByIdpSubject(String idpSubject);

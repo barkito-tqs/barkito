@@ -131,8 +131,7 @@ public class TicketService {
 
   /**
    * BR17: assigns the open tickets that were opened while no Field Technician could take them. The
-   * SLA deadlines do not change. Nothing calls it yet: US-39 will, when the operator assigns
-   * technicians to docks.
+   * SLA deadlines do not change. Called when the operator moves a technician to a dock (US-39).
    *
    * @return how many tickets were assigned
    */
