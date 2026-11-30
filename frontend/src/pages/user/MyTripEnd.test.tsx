@@ -1,0 +1,175 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { SessionProvider } from '../../auth/session';
+import { formatCents } from '../../domain/pricing';
+import { MyTrip } from './MyTrip';
+
+const SESSION_KEY = 'barkito.session.userId';
+const FRANCISCA_ID = 'u-francisca';
+
+function reply(status: number, body: unknown) {
+  return Promise.resolve(
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  );
+}
+
+function aTrip(batteryPercent = 60) {
+  return {
+    id: 't-1',
+    boatId: 'b-1',
+    boatCode: 'BK-T01',
+    boatType: 'STANDARD',
+    boatState: 'IN_USE',
+    batteryPercent,
+    status: 'IN_PROGRESS',
+    startedAt: new Date(Date.now() - 12 * 60_000).toISOString(),
+    endedAt: null,
+    priceCents: null,
+  };
+}
+
+function dock(name: string, freeBerths: number) {
+  return { dockId: `id-${name}`, name, latitude: 40.6405, longitude: -8.6538, freeBerths };
+}
+
+interface Api {
+  trip?: ReturnType<typeof aTrip>;
+  freeBerths?: unknown[];
+  ended?: unknown;
+  endStatus?: number;
+}
+
+/** The REST API with the user's trip in progress, the free berths and the answer to ending it. */
+function theApi({ trip = aTrip(), freeBerths = [], ended, endStatus = 200 }: Api) {
+  const fetchMock = vi.fn((url: string) => {
+    if (url === '/api/v1/trips/current') return reply(200, trip);
+    if (url === '/api/v1/docks/free-berths') return reply(200, freeBerths);
+    if (url === '/api/v1/trips/current/end') return reply(endStatus, ended);
+    return reply(404, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+function openMyTrip() {
+  window.localStorage.setItem(SESSION_KEY, FRANCISCA_ID);
+  return render(
+    <MemoryRouter initialEntries={['/trip']}>
+      <SessionProvider>
+        <MyTrip />
+      </SessionProvider>
+    </MemoryRouter>,
+  );
+}
+
+describe('the trip in progress in My Trip (US-13)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    window.localStorage.clear();
+  });
+
+  it('shows the trip from the server', async () => {
+    theApi({});
+
+    openMyTrip();
+
+    expect(await screen.findByRole('heading', { name: /BK-T01/ })).toBeInTheDocument();
+  });
+
+  it('shows how many berths in service each dock has free, from the server (BR14)', async () => {
+    theApi({ freeBerths: [dock('Test Quay', 2), dock('Full Quay', 0)] });
+
+    openMyTrip();
+
+    expect(await screen.findByText('Test Quay — 2 free')).toBeInTheDocument();
+    expect(screen.getByText('Full Quay — full')).toBeInTheDocument();
+  });
+
+  it('warns about a low battery reported by the boat (US-08)', async () => {
+    theApi({ trip: aTrip(15) });
+
+    openMyTrip();
+
+    expect(await screen.findByText('Battery at 15 %.')).toBeInTheDocument();
+  });
+
+  it('lets telemetry decide where the trip ends: no dock, charger or problem to fill in', async () => {
+    theApi({});
+
+    openMyTrip();
+
+    await screen.findByRole('heading', { name: /BK-T01/ });
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByText(/report a problem/i)).not.toBeInTheDocument();
+  });
+
+  it('ends the trip and shows what it cost', async () => {
+    const trip = aTrip();
+    const fetchMock = theApi({
+      trip,
+      ended: {
+        ...trip,
+        status: 'ENDED',
+        boatState: 'CHARGING',
+        endedAt: new Date().toISOString(),
+        priceCents: 750,
+      },
+    });
+
+    openMyTrip();
+    fireEvent.click(await screen.findByRole('button', { name: /end trip/i }));
+
+    expect(await screen.findByText(formatCents(750))).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/trips/current/end',
+      expect.objectContaining({ method: 'POST' }),
+    );
+  });
+
+  it('says why the trip cannot end and shows the nearest dock with a free berth (BR14)', async () => {
+    theApi({
+      endStatus: 409,
+      ended: {
+        status: 409,
+        detail: 'Moor the boat in a free berth of a dock to end your trip.',
+        reason: 'NOT_MOORED',
+        nearestDock: {
+          dockId: 'd-2',
+          name: 'Fish Quay',
+          latitude: 40.636,
+          longitude: -8.6426,
+          freeBerths: 2,
+          distanceMetres: 350,
+        },
+      },
+    });
+
+    openMyTrip();
+    fireEvent.click(await screen.findByRole('button', { name: /end trip/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Moor the boat in a free berth of a dock to end your trip.',
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Nearest dock with a free berth: Fish Quay (2 free, 350 m away).',
+    );
+    expect(screen.getByRole('button', { name: /end trip/i })).toBeEnabled();
+  });
+
+  it('only says why when no dock has a free berth', async () => {
+    theApi({
+      endStatus: 409,
+      ended: { status: 409, detail: 'Moor the boat.', reason: 'NOT_MOORED' },
+    });
+
+    openMyTrip();
+    fireEvent.click(await screen.findByRole('button', { name: /end trip/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Moor the boat.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Nearest dock');
+  });
+});

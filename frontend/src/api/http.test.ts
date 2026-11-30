@@ -46,6 +46,13 @@ describe('REST client', () => {
     expect(error).toMatchObject({ status, message: 'Refused.' });
   });
 
+  it('keeps the other members of the Problem Details for the caller', async () => {
+    const problem = { status: 409, detail: 'Refused.', reason: 'NOT_MOORED' };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(409, problem)));
+
+    await expect(http.post('/trips/current/end')).rejects.toMatchObject({ problem });
+  });
+
   it('falls back to a generic message when the error has no detail', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 400 })));
 

@@ -81,19 +81,3 @@ export function batteryAlert(battery: number): BatteryAlert {
   if (battery <= RULES.userWarnBattery) return 'USER';
   return 'NONE';
 }
-
-/** Straight-line distance between two docks on the map, used to pick the nearest dock. */
-function distance(a: Dock, b: { x: number; y: number }): number {
-  return Math.hypot(a.x - b.x, a.y - b.y);
-}
-
-/** BR14 / US-08: the nearest dock with a free berth in service. */
-export function nearestDockWithFreeBerth(
-  from: { x: number; y: number },
-  docks: Dock[],
-  boats: Boat[],
-): Dock | null {
-  const candidates = docks.filter((d) => freeBerths(d, boats) > 0);
-  if (candidates.length === 0) return null;
-  return candidates.reduce((best, d) => (distance(d, from) < distance(best, from) ? d : best));
-}
