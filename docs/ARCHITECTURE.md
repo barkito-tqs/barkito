@@ -38,7 +38,7 @@ Until BRK-413 moves persistence to PostgreSQL, the classes in `models` are plain
 | `telemetry` | parses telemetry readings and applies them to boats | in code |
 | `maintenance` | tickets opened when a boat needs a Field Technician, their assignment (BR17) and SLA deadlines (BR18); each technician's own tickets, notes and closing, which moves the boat through the fleet (US-22) | in code |
 | `payments` | the saved payment method (US-16) behind the `PaymentGateway` port: `adapter/stripe` when `STRIPE_SECRET_KEY` is set, `adapter/fake` otherwise in the `dev` profile only (other profiles refuse to start without the key) | in code |
-| `trips` | reservations (US-10): BR3, BR6, BR8, BR9; BR2 through `accounts` (`CustomerService.requireCanReserveOrUnlock`, which unlocking in US-12 must call too); BR1 from the birth date behind the temporary `CustomerProfiles` port until US-01 | in code |
+| `trips` | reservations (US-10, US-11): BR3, BR6, BR8, BR9, BR10; cancelling, expiry every 10 s (`ReservationExpiryJob`) and the hold fee, announced as a `ReservationEnded` event for payments (US-19); BR2 through `accounts` (`CustomerService.requireCanReserveOrUnlock`, which unlocking in US-12 must call too); BR1 from the birth date behind the temporary `CustomerProfiles` port until US-01 | in code |
 | `rules`, `extensions` | see the ER diagram's "Tables by module" | planned |
 | `config` | cross-cutting Spring config (OpenAPI, the `Clock`, dev data seeding) | in code |
 
@@ -55,7 +55,7 @@ Until BRK-413 moves persistence to PostgreSQL, the classes in `models` are plain
 
 A module uses another module through its `application` services or `models` types, never through its `repository`. Only the cross-cutting `config` package (the dev seeders) may use any module's repositories. For example, `TelemetryService` calls `fleet.application.BoatService.recordStatus`, and `TelemetryReading` carries a `fleet.models.BoatStatus`.
 
-The fleet publishes every change of a boat's state as a `BoatStateChanged` event through Spring's `ApplicationEventPublisher`; other modules react with an `@EventListener` in their `application` layer (for example `TicketService` opens a ticket when a boat enters `REPAIR_REQUIRED`). Listeners run synchronously, inside the lock of `BoatService`.
+The fleet publishes every change of a boat's state as a `BoatStateChanged` event through Spring's `ApplicationEventPublisher`; other modules react with an `@EventListener` in their `application` layer (for example `TicketService` opens a ticket when a boat enters `REPAIR_REQUIRED`). Listeners run synchronously, inside the lock of `BoatService`. So a listener must never wait for a lock that is held while calling `BoatService` (see `ReservationService` and `TicketService.close`), or the two can deadlock. `trips` publishes `ReservationEnded` the same way when a reservation ends without becoming a trip.
 
 ### Conventions
 

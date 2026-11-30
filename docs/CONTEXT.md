@@ -107,8 +107,11 @@ An end user holds a bookable boat for a short time before unlocking it.
 _Avoid_: Booking, hold
 
 **Hold fee**:
-What the end user pays for the minutes a reservation held the boat.
+What the end user pays for the started minutes a reservation held the boat, at least one and at most fifteen.
 _Avoid_: Reservation fee, cancellation fee
+
+**End reason**:
+Why a reservation ended without becoming a trip: `CANCELLED_BY_USER`, `EXPIRED` or `BOAT_FAULT`.
 
 **Unlock**:
 An end user opens a boat with its unlock code, which starts a trip.
