@@ -34,7 +34,9 @@ import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.trips.models.CustomerProfile;
+import pt.ua.tqs.barkito.trips.models.HoldFee;
 import pt.ua.tqs.barkito.trips.models.Reservation;
+import pt.ua.tqs.barkito.trips.models.ReservationEndReason;
 import pt.ua.tqs.barkito.trips.models.ReservationStatus;
 import pt.ua.tqs.barkito.trips.port.CustomerProfiles;
 import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
@@ -106,7 +108,9 @@ class ReservationServiceTest {
         BoatType.STANDARD,
         ReservationStatus.EXPIRED,
         start,
-        localEnd.atZone(LISBON).toInstant());
+        localEnd.atZone(LISBON).toInstant(),
+        ReservationEndReason.EXPIRED,
+        HoldFee.maxCents(BoatType.STANDARD));
   }
 
   private void assertRefusedBy(ReservationService service, Boat boat, String rule) {

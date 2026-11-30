@@ -38,7 +38,9 @@ import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.trips.adapter.InMemoryCustomerProfiles;
 import pt.ua.tqs.barkito.trips.models.CustomerProfile;
+import pt.ua.tqs.barkito.trips.models.HoldFee;
 import pt.ua.tqs.barkito.trips.models.Reservation;
+import pt.ua.tqs.barkito.trips.models.ReservationEndReason;
 import pt.ua.tqs.barkito.trips.models.ReservationStatus;
 import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
 
@@ -142,7 +144,9 @@ public class ReserveBoatSteps {
             BoatType.STANDARD,
             ReservationStatus.EXPIRED,
             end.minus(Reservation.HOLD),
-            end));
+            end,
+            ReservationEndReason.EXPIRED,
+            HoldFee.maxCents(BoatType.STANDARD)));
   }
 
   @When("the user reserves the boat {string}")

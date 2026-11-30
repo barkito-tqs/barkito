@@ -56,6 +56,8 @@ class InMemoryReservationRepositoryTest {
         BoatType.STANDARD,
         status,
         end.minus(Reservation.HOLD),
-        end);
+        end,
+        null,
+        null);
   }
 }
