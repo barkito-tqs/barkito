@@ -70,6 +70,8 @@ export interface State {
   /** Why the technician's tickets could not be loaded or changed, if they could not. */
   myTicketsError: string | null;
   technicians: Technician[];
+  /** Why the Field Technicians could not be loaded from the API, if they could not (US-39). */
+  techniciansError: string | null;
   settings: Settings;
   notices: Notice[];
   /** Expired reservations per user, for BR9. */
@@ -93,6 +95,7 @@ let state: State = {
   myTickets: [],
   myTicketsError: null,
   technicians: TECHNICIANS,
+  techniciansError: null,
   settings: {
     maxTripMinutes: RULES.maxTripMinutes,
     opensAt: '08:00',
@@ -315,7 +318,7 @@ function openTicket(
   dockId: string | null,
   note?: string,
 ): Ticket {
-  const covering = state.technicians.find((t) => dockId && t.dockIds.includes(dockId));
+  const covering = state.technicians.find((t) => t.dockId === dockId);
   const openCount = (id: string) =>
     state.tickets.filter((t) => t.technicianId === id && !t.closedAt).length;
   const fallback = [...state.technicians].sort((a, b) => openCount(a.id) - openCount(b.id))[0];
@@ -555,10 +558,55 @@ export function reassignTicket(ticketId: string, technicianId: string) {
   set({ tickets: state.tickets.map((t) => (t.id === ticketId ? { ...t, technicianId } : t)) });
 }
 
-export function setTechnicianDocks(technicianId: string, dockIds: string[]) {
-  set({
-    technicians: state.technicians.map((t) => (t.id === technicianId ? { ...t, dockIds } : t)),
-  });
+/** A Field Technician as the REST API returns it (/api/v1/technicians). */
+export interface TechnicianResponse {
+  id: string;
+  name: string;
+  assignedDockId: string;
+}
+
+export function toTechnician(response: TechnicianResponse): Technician {
+  return { id: response.id, name: response.name, dockId: response.assignedDockId };
+}
+
+/** Set once the technicians come from the API, so a later failure keeps them. */
+let techniciansFromApi = false;
+
+/**
+ * US-39: loads the Field Technicians for the operator. On failure the technicians from an earlier
+ * load are kept; before any load the seed technicians are cleared, so they cannot be moved as if
+ * they were real.
+ */
+export async function loadTechnicians(): Promise<void> {
+  try {
+    const technicians = await http.get<TechnicianResponse[]>('/technicians');
+    techniciansFromApi = true;
+    set({ technicians: technicians.map(toTechnician), techniciansError: null });
+  } catch (e) {
+    set({
+      technicians: techniciansFromApi ? state.technicians : [],
+      techniciansError: e instanceof ApiError ? e.message : 'The technicians could not be loaded.',
+    });
+  }
+}
+
+/**
+ * US-39: moves a technician to a dock; new tickets follow the move (BR17). The backend may then
+ * assign tickets that had no technician, so the tickets are reloaded. A dock that already has a
+ * technician (409) or an unknown technician or dock (404) comes back as ApiError, and the
+ * technicians are reloaded, since someone else may have moved meanwhile.
+ */
+export async function setTechnicianDock(technicianId: string, dockId: string): Promise<void> {
+  let response: TechnicianResponse;
+  try {
+    response = await http.put<TechnicianResponse>(`/technicians/${technicianId}/dock`, { dockId });
+  } catch (e) {
+    void loadTechnicians();
+    throw e;
+  }
+  const technician = toTechnician(response);
+  set({ technicians: state.technicians.map((t) => (t.id === technician.id ? technician : t)) });
+  void loadTickets();
 }
 
 // ---------- Technician (US-22) ----------

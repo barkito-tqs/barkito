@@ -50,6 +50,9 @@ class SecurityConfig {
                     // US-16: the end user's saved card
                     .requestMatchers("/api/v1/payment-method/**")
                     .hasRole(Role.END_USER.name())
+                    // US-39: the operator puts the Field Technicians in charge of docks
+                    .requestMatchers("/api/v1/technicians/**")
+                    .hasRole(Role.OPERATOR.name())
                     // US-22: a Field Technician works on their own tickets
                     .requestMatchers("/api/v1/technician/**")
                     .hasRole(Role.TECHNICIAN.name())

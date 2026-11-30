@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.assertj.core.api.Assertions;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -57,6 +58,8 @@ public class OpenTicketsSteps {
   private final MaintenanceRules rules;
   private final Clock clock;
 
+  @Autowired private ScenarioFleet fleet;
+
   private final Map<String, UUID> dockIds = new HashMap<>();
   private final Map<String, UUID> berthOfBoat = new HashMap<>();
 
@@ -92,6 +95,7 @@ public class OpenTicketsSteps {
                 null,
                 new Position(latitude, longitude)));
     dockIds.put(name, dock.id());
+    fleet.dock(name, dock.id());
   }
 
   /** Saving the technician again, with the same id, moves them to another dock. */

@@ -56,6 +56,11 @@ public class FieldTechnician {
     return assignedDockId.equals(dockId);
   }
 
+  /** US-39: the same technician, now in charge of this dock; open tickets are not affected. */
+  public FieldTechnician movedTo(UUID dockId) {
+    return new FieldTechnician(id, idpSubject, name, dockId);
+  }
+
   @Override
   public boolean equals(Object other) {
     return other instanceof FieldTechnician technician && id.equals(technician.id);

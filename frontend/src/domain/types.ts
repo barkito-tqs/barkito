@@ -110,7 +110,8 @@ export interface TechnicianTicket {
 export interface Technician {
   id: string;
   name: string;
-  dockIds: string[];
+  /** The one dock the technician is in charge of; a dock has at most one (BR17). */
+  dockId: string;
 }
 
 /** A saved card as the payment provider describes it (US-16). */

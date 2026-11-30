@@ -39,8 +39,10 @@ import pt.ua.tqs.barkito.fleet.controller.BoatController;
 import pt.ua.tqs.barkito.fleet.controller.DockController;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.maintenance.application.FieldTechnicianService;
 import pt.ua.tqs.barkito.maintenance.application.TicketDetails;
 import pt.ua.tqs.barkito.maintenance.application.TicketService;
+import pt.ua.tqs.barkito.maintenance.controller.FieldTechnicianController;
 import pt.ua.tqs.barkito.maintenance.controller.TechnicianTicketController;
 import pt.ua.tqs.barkito.maintenance.controller.TicketController;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
@@ -66,6 +68,7 @@ import pt.ua.tqs.barkito.trips.models.Reservation;
   TicketController.class,
   PaymentMethodController.class,
   TechnicianTicketController.class,
+  FieldTechnicianController.class,
   ReservationController.class
 })
 @Import(SecuredWebMvcTestConfig.class)
@@ -93,6 +96,8 @@ class EndpointAuthorizationTest {
     new Endpoint(HttpMethod.GET, "/api/v1/reservations/current", Role.END_USER),
     new Endpoint(HttpMethod.GET, "/api/v1/reservations/latest", Role.END_USER),
     new Endpoint(HttpMethod.POST, "/api/v1/reservations/" + ID + "/cancel", Role.END_USER),
+    new Endpoint(HttpMethod.GET, "/api/v1/technicians", Role.OPERATOR),
+    new Endpoint(HttpMethod.PUT, "/api/v1/technicians/" + ID + "/dock", Role.OPERATOR),
     new Endpoint(HttpMethod.GET, "/api/v1/technician/tickets", Role.TECHNICIAN),
     new Endpoint(HttpMethod.POST, "/api/v1/technician/tickets/" + ID + "/notes", Role.TECHNICIAN),
     new Endpoint(HttpMethod.POST, "/api/v1/technician/tickets/" + ID + "/closure", Role.TECHNICIAN),
@@ -107,6 +112,8 @@ class EndpointAuthorizationTest {
   @MockitoBean private DockService dockService;
 
   @MockitoBean private TicketService ticketService;
+
+  @MockitoBean private FieldTechnicianService fieldTechnicianService;
 
   @MockitoBean private PaymentMethodService paymentMethodService;
   @MockitoBean private ReservationService reservationService;

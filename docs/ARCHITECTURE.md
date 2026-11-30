@@ -34,7 +34,7 @@ Persistence has no port: services use the Spring Data repositories and JPA entit
 | `accounts` | `Role`, JWT security, the rules for who can reach each endpoint; `Customer`, the end user's account, with the BR2 check that reserving and unlocking call (`CustomerService.requireCanReserveOrUnlock`) | in code |
 | `fleet` | boats, docks, berths, boat lifecycle; publishes `BoatStateChanged` | in code |
 | `telemetry` | parses telemetry readings and applies them to boats | in code |
-| `maintenance` | tickets opened when a boat needs a Field Technician, their assignment (BR17) and SLA deadlines (BR18); each technician's own tickets, notes and closing, which moves the boat through the fleet (US-22) | in code |
+| `maintenance` | tickets opened when a boat needs a Field Technician, their assignment (BR17) and SLA deadlines (BR18); each technician's own tickets, notes and closing, which moves the boat through the fleet (US-22); the dock each technician is in charge of, set by the operator (US-39) | in code |
 | `payments` | the saved payment method (US-16) behind the `PaymentGateway` port: `adapter/stripe` when `STRIPE_SECRET_KEY` is set, `adapter/fake` otherwise in the `dev` profile only (other profiles refuse to start without the key) | in code |
 | `trips` | reservations (US-10, US-11): BR3, BR6, BR8, BR9, BR10; cancelling, expiry every 10 s (`ReservationExpiryJob`) and the hold fee, announced as a `ReservationEnded` event for payments (US-19); BR2 through `accounts` (`CustomerService.requireCanReserveOrUnlock`, which unlocking in US-12 must call too); BR1 from the birth date behind the temporary `CustomerProfiles` port until US-01 | in code |
 | `rules`, `extensions` | see the ER diagram's "Tables by module" | planned |
