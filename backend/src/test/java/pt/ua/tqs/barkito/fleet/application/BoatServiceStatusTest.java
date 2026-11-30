@@ -74,6 +74,6 @@ class BoatServiceStatusTest {
 
     assertThat(service.recordStatus("B-99", reading())).isEmpty();
 
-    verify(boats, never()).save(any());
+    verify(boats, never()).saveAndFlush(any());
   }
 }

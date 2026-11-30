@@ -75,7 +75,7 @@ class BoatServiceActivationTest {
 
     assertThatThrownBy(() -> service.activate(boat.id()))
         .isInstanceOf(BoatTransitionRefusedException.class);
-    verify(boats, never()).save(any());
+    verify(boats, never()).saveAndFlush(any());
   }
 
   @Test
@@ -85,7 +85,7 @@ class BoatServiceActivationTest {
 
     assertThatThrownBy(() -> service.deactivate(boat.id()))
         .isInstanceOf(BoatTransitionRefusedException.class);
-    verify(boats, never()).save(any());
+    verify(boats, never()).saveAndFlush(any());
   }
 
   @Test

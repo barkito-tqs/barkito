@@ -77,7 +77,7 @@ class BoatServiceReservationTest {
 
     assertThatThrownBy(() -> service.reserve(boat.id()))
         .isInstanceOf(BoatTransitionRefusedException.class);
-    verify(boats, never()).save(any());
+    verify(boats, never()).saveAndFlush(any());
     verify(events, never()).publishEvent(any());
   }
 
