@@ -41,8 +41,8 @@ import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
 
 /**
  * Steps of reserve_boat.feature (US-10). Each scenario acts as an end user of its own, because the
- * in-memory repositories are shared by every scenario. Customer data comes from the temporary
- * profiles, and expired reservations are stored directly, since expiring them is BRK-51.
+ * database is shared by every scenario. Customer data comes from the temporary profiles, and
+ * expired reservations are stored directly, since expiring them is BRK-51.
  */
 public class ReserveBoatSteps {
 
@@ -111,7 +111,7 @@ public class ReserveBoatSteps {
         new Reservation(
             UUID.randomUUID(),
             customer,
-            UUID.randomUUID(),
+            fleet.boat("R-01"),
             BoatType.STANDARD,
             ReservationStatus.EXPIRED,
             end.minus(Reservation.HOLD),

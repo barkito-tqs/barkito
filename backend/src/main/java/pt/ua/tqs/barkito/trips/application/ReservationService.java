@@ -10,7 +10,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.barkito.fleet.application.BoatNotFoundException;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.models.Boat;
@@ -18,6 +20,7 @@ import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.maintenance.models.OperatingHours;
 import pt.ua.tqs.barkito.trips.models.CustomerProfile;
 import pt.ua.tqs.barkito.trips.models.Reservation;
+import pt.ua.tqs.barkito.trips.models.ReservationStatus;
 import pt.ua.tqs.barkito.trips.port.CustomerProfiles;
 import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
 
@@ -27,6 +30,9 @@ public class ReservationService {
 
   /** BR9: two reservations that expire within 24 hours block new ones until 00:00. */
   static final Duration EXPIRY_BLOCK_WINDOW = Duration.ofHours(24);
+
+  /** The unique index that holds one ACTIVE reservation per customer (BR3). */
+  private static final String ONE_ACTIVE_PER_CUSTOMER = "reservation_one_active_per_customer";
 
   /** BR6: the boats operate 08:00 to 22:00 until the client sets other hours (US-26). */
   private static final OperatingHours HOURS = OperatingHours.DEFAULT;
@@ -52,17 +58,19 @@ public class ReservationService {
 
   /**
    * Reserves the boat for the customer, checking first the current state (409) and then the rules
-   * about the customer and the time (422), always in this order. The method is {@code synchronized}
-   * so one customer cannot reserve two boats at once (BR3); the boat itself is changed through
-   * {@link BoatService#reserve}, which lets only one of several simultaneous reservations of the
-   * same boat through (SLO4).
+   * about the customer and the time (422), always in this order. The database guards the races: a
+   * unique index lets a customer hold one ACTIVE reservation (BR3), and the boat itself is changed
+   * through {@link BoatService#reserve}, which lets only one of several simultaneous reservations
+   * of the same boat through (SLO4). Both changes are in one transaction, so a refusal by either
+   * guard leaves no trace of the other.
    */
-  public synchronized Reservation reserve(String customerId, UUID boatId) {
+  @Transactional
+  public Reservation reserve(String customerId, UUID boatId) {
     Boat boat = boats.findById(boatId).orElseThrow(() -> new BoatNotFoundException(boatId));
     if (!boat.isBookable()) {
       throw new BoatNotBookableException(boat.code());
     }
-    if (reservations.findActiveByCustomer(customerId).isPresent()) {
+    if (reservations.findByCustomerIdAndStatus(customerId, ReservationStatus.ACTIVE).isPresent()) {
       throw new ActiveBoatExistsException();
     }
     Instant now = clock.instant();
@@ -74,12 +82,25 @@ public class ReservationService {
     checkAge(profile, boat.type(), localNow.toLocalDate());
 
     Boat reserved = boats.reserve(boatId);
-    return reservations.save(Reservation.start(customerId, reserved.id(), reserved.type(), now));
+    try {
+      return reservations.saveAndFlush(
+          Reservation.start(customerId, reserved.id(), reserved.type(), now));
+    } catch (DataIntegrityViolationException e) {
+      if (violatesOneActivePerCustomer(e)) {
+        throw new ActiveBoatExistsException();
+      }
+      throw e;
+    }
+  }
+
+  private static boolean violatesOneActivePerCustomer(DataIntegrityViolationException e) {
+    return e.getMostSpecificCause().getMessage().contains(ONE_ACTIVE_PER_CUSTOMER);
   }
 
   /** The customer's active reservation, if any. */
+  @Transactional(readOnly = true)
   public Optional<Reservation> current(String customerId) {
-    return reservations.findActiveByCustomer(customerId);
+    return reservations.findByCustomerIdAndStatus(customerId, ReservationStatus.ACTIVE);
   }
 
   /** BR2: a valid payment method and no debt. */
@@ -95,7 +116,9 @@ public class ReservationService {
    * and the latest ended today; the block lasts until the next 00:00.
    */
   private void checkExpiredReservations(String customerId, LocalDate today) {
-    List<Reservation> expired = reservations.findExpiredByCustomer(customerId);
+    List<Reservation> expired =
+        reservations.findByCustomerIdAndStatusOrderByEndedAtDesc(
+            customerId, ReservationStatus.EXPIRED);
     if (expired.size() < 2) {
       return;
     }

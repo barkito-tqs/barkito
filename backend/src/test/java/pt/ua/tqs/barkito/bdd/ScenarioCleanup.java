@@ -5,10 +5,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Removes the docks, berths, boats, tickets and Field Technicians a scenario stored in PostgreSQL,
- * so that the fixed codes and names of the features ("B-16", "Old Market") are free again for the
- * next scenario. The docks and technicians the dev profile seeds, and their boats, stay: other
- * tests read them. Rows go in the order their foreign keys allow.
+ * Removes the docks, berths, boats, reservations, tickets and Field Technicians a scenario stored
+ * in PostgreSQL, so that the fixed codes and names of the features ("B-16", "Old Market") are free
+ * again for the next scenario. The docks and technicians the dev profile seeds, and their boats,
+ * stay: other tests read them. Rows go in the order their foreign keys allow.
  */
 public class ScenarioCleanup {
 
@@ -43,6 +43,8 @@ public class ScenarioCleanup {
         "delete from ticket where boat_id in (%s) or technician_id in (%s)"
             .formatted(scenarioBoats, scenarioTechnicians),
         ticketArgs);
+    jdbc.update(
+        "delete from reservation where boat_id in (%s)".formatted(scenarioBoats), SEEDED_DOCK);
     jdbc.update(
         "delete from technician_dock where dock_id::text not like ? or technician_id in (%s)"
             .formatted(scenarioTechnicians),

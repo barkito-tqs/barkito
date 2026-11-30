@@ -14,26 +14,26 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.context.ImportTestcontainers;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import pt.ua.tqs.barkito.PostgresTestcontainer;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.application.DockDetails;
 import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
+import pt.ua.tqs.barkito.fleet.models.BoatTransitionRefusedException;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.models.TestDocks;
-import pt.ua.tqs.barkito.trips.adapter.InMemoryCustomerProfiles;
-import pt.ua.tqs.barkito.trips.repository.InMemoryReservationRepository;
 
 /**
- * SLO4 and BR3 under load: the real services and PostgreSQL boats, many threads at once.
- * Reservations are still in memory. The database is shared with the other tests, so every boat here
- * has a code and a dock of its own.
+ * SLO4 and BR3 under load: the real services and PostgreSQL, many threads at once. The database is
+ * shared with the other tests, so every boat here has a code and a dock of its own.
  */
 @SpringBootTest
 @ImportTestcontainers(PostgresTestcontainer.class)
@@ -46,16 +46,16 @@ class ReservationConcurrencyIT {
 
   @Autowired private DockService docks;
 
-  private ReservationService service;
+  @Autowired private ReservationService service;
 
-  @BeforeEach
-  void realServices() {
-    service =
-        new ReservationService(
-            new InMemoryReservationRepository(),
-            boats,
-            new InMemoryCustomerProfiles(),
-            Clock.fixed(TEN_O_CLOCK, LISBON));
+  /** The service is the Spring bean, so its transaction is the real one; only the clock is set. */
+  @TestConfiguration
+  static class FixedClock {
+    @Bean
+    @Primary
+    Clock tenOClock() {
+      return Clock.fixed(TEN_O_CLOCK, LISBON);
+    }
   }
 
   /** A boat made the real way: registered, moored in a berth by a reading, then activated. */
@@ -91,7 +91,10 @@ class ReservationConcurrencyIT {
           successes++;
         } catch (java.util.concurrent.ExecutionException refused) {
           assertThat(refused.getCause())
-              .isInstanceOfAny(BoatNotBookableException.class, ActiveBoatExistsException.class);
+              .isInstanceOfAny(
+                  BoatNotBookableException.class,
+                  BoatTransitionRefusedException.class,
+                  ActiveBoatExistsException.class);
         }
       }
       return successes;
@@ -117,14 +120,20 @@ class ReservationConcurrencyIT {
   void oneUserReservingTwoBoatsAtOnceGetsOnlyOne() throws Exception {
     UUID first = anAvailableBoat();
     UUID second = anAvailableBoat();
+    String customer = "user-" + UUID.randomUUID();
     List<Callable<Object>> attempts =
-        List.of(() -> service.reserve("user-1", first), () -> service.reserve("user-1", second));
+        List.of(() -> service.reserve(customer, first), () -> service.reserve(customer, second));
 
     assertThat(successesOf(attempts)).isEqualTo(1);
     long reservedBoats =
         Stream.of(first, second)
             .filter(id -> boats.findById(id).orElseThrow().state() == BoatState.RESERVED)
             .count();
+    long availableBoats =
+        Stream.of(first, second)
+            .filter(id -> boats.findById(id).orElseThrow().state() == BoatState.AVAILABLE)
+            .count();
     assertThat(reservedBoats).isEqualTo(1);
+    assertThat(availableBoats).isEqualTo(1);
   }
 }
