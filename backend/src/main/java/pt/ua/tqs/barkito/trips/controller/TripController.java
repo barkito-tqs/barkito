@@ -48,7 +48,7 @@ public class TripController {
       responseCode = "409",
       description =
           "BR14: the boat is not moored in a free berth in service; the body has the reason and"
-              + " the nearest dock with a free berth")
+              + " the nearest dock with a free berth; or the boat changed meanwhile, so try again")
   @ApiResponse(responseCode = "502", description = "The payment gateway failed; try again")
   @PostMapping("/current/end")
   public TripResponse end(@AuthenticationPrincipal Jwt user) {

@@ -82,6 +82,9 @@ class TripServiceTest {
     lenient()
         .when(trips.findByCustomerIdAndStatus(CUSTOMER, TripStatus.IN_PROGRESS))
         .thenReturn(Optional.of(trip));
+    lenient()
+        .when(trips.findLockedByCustomerIdAndStatus(CUSTOMER, TripStatus.IN_PROGRESS))
+        .thenReturn(Optional.of(trip));
     lenient().when(trips.saveAndFlush(any(Trip.class))).thenAnswer(call -> call.getArgument(0));
     lenient().when(boats.findById(boat.id())).thenReturn(Optional.of(boat));
     lenient().when(docks.lockBerth(BERTH)).thenReturn(Optional.of(new Berth(BERTH, DOCK, 1, true)));
@@ -117,7 +120,7 @@ class TripServiceTest {
 
   @Test
   void withoutATripInProgressNothingIsEndedLockedOrCharged() {
-    when(trips.findByCustomerIdAndStatus(CUSTOMER, TripStatus.IN_PROGRESS))
+    when(trips.findLockedByCustomerIdAndStatus(CUSTOMER, TripStatus.IN_PROGRESS))
         .thenReturn(Optional.empty());
 
     assertThatThrownBy(() -> service.endCurrentTrip(CUSTOMER))

@@ -26,7 +26,8 @@ import pt.ua.tqs.barkito.trips.repository.TripRepository;
  * US-13: an end user ends their trip at a dock. The boat leaves IN_USE (BR20), the trip records the
  * berth and its price (BR11), the boat is locked and the price is settled from the deposit (US-17).
  * All of it runs in one transaction, so when the lock command or the payment gateway fails nothing
- * is ended and the user can try again; both are safe to repeat.
+ * is ended and the user can try again; both are safe to repeat. The trip row is locked first, so
+ * two requests ending one trip (a double click, a retry) end it once.
  */
 @Service
 public class TripService {
@@ -73,7 +74,7 @@ public class TripService {
   public TripDetails endCurrentTrip(String customerId) {
     Trip trip =
         trips
-            .findByCustomerIdAndStatus(customerId, TripStatus.IN_PROGRESS)
+            .findLockedByCustomerIdAndStatus(customerId, TripStatus.IN_PROGRESS)
             .orElseThrow(NoTripInProgressException::new);
     Boat boat = boatOf(trip);
     UUID berthId = freeBerthOf(boat);

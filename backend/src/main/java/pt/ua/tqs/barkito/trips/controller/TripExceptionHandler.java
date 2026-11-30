@@ -1,5 +1,6 @@
 package pt.ua.tqs.barkito.trips.controller;
 
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -26,6 +27,16 @@ public class TripExceptionHandler {
         .ifPresent(
             nearest -> problem.setProperty("nearestDock", NearestDockResponse.from(nearest)));
     return problem;
+  }
+
+  /**
+   * Another request changed the boat (a telemetry reading) while the trip was ending, so nothing
+   * was ended and the user can try again.
+   */
+  @ExceptionHandler(OptimisticLockingFailureException.class)
+  ProblemDetail changedMeanwhile(OptimisticLockingFailureException e) {
+    return ProblemDetail.forStatusAndDetail(
+        HttpStatus.CONFLICT, "The boat changed while the trip was ending. Try again.");
   }
 
   /** The trip did not end, so the user can try again. */

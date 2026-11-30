@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -28,7 +29,10 @@ import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.models.TestDocks;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.payments.application.DepositService;
+import pt.ua.tqs.barkito.payments.models.PaymentKind;
+import pt.ua.tqs.barkito.payments.repository.PaymentRepository;
 import pt.ua.tqs.barkito.trips.models.Trip;
+import pt.ua.tqs.barkito.trips.models.TripStatus;
 import pt.ua.tqs.barkito.trips.repository.TripRepository;
 
 /**
@@ -55,6 +59,8 @@ class TripEndConcurrencyIT {
 
   @Autowired private DepositService deposits;
 
+  @Autowired private PaymentRepository payments;
+
   /** An end user on a trip in a boat that reports being moored in the berth. */
   private String aUserOnATripMooredIn(UUID berth, UUID dock) {
     String subject = "user-" + UUID.randomUUID();
@@ -71,16 +77,9 @@ class TripEndConcurrencyIT {
     return subject;
   }
 
-  @Test
-  void ofFiveBoatsEndingTheirTripsInOneBerthExactlyOneEndsThere() throws Exception {
-    DockDetails dock = docks.register("Concurrency " + UUID.randomUUID(), null, TestDocks.CANAL, 1);
-    UUID berth = dock.berths().get(0).id();
-    List<String> users = new ArrayList<>();
-    for (int i = 0; i < USERS; i++) {
-      users.add(aUserOnATripMooredIn(berth, dock.dock().id()));
-    }
-
-    ExecutorService pool = Executors.newFixedThreadPool(USERS);
+  /** Ends the trips of the users at the same moment; null for each end that succeeded. */
+  private List<Throwable> endAtOnce(List<String> users) throws Exception {
+    ExecutorService pool = Executors.newFixedThreadPool(users.size());
     CountDownLatch start = new CountDownLatch(1);
     try {
       List<Future<TripDetails>> results = new ArrayList<>();
@@ -93,21 +92,61 @@ class TripEndConcurrencyIT {
         results.add(pool.submit(end));
       }
       start.countDown();
-      int ended = 0;
+      List<Throwable> outcomes = new ArrayList<>();
       for (Future<TripDetails> result : results) {
         try {
           result.get();
-          ended++;
-        } catch (ExecutionException refused) {
-          assertThat(refused.getCause())
-              .isInstanceOfSatisfying(
-                  TripEndRefusedException.class,
-                  e -> assertThat(e.reason()).isEqualTo(TripEndRefusal.BERTH_TAKEN));
+          outcomes.add(null);
+        } catch (ExecutionException failed) {
+          outcomes.add(failed.getCause());
         }
       }
-      assertThat(ended).isEqualTo(1);
+      return outcomes;
     } finally {
       pool.shutdownNow();
     }
+  }
+
+  private DockDetails aDockWithOneBerth() {
+    return docks.register("Concurrency " + UUID.randomUUID(), null, TestDocks.CANAL, 1);
+  }
+
+  @Test
+  void ofFiveBoatsEndingTheirTripsInOneBerthExactlyOneEndsThere() throws Exception {
+    DockDetails dock = aDockWithOneBerth();
+    UUID berth = dock.berths().get(0).id();
+    List<String> users = new ArrayList<>();
+    for (int i = 0; i < USERS; i++) {
+      users.add(aUserOnATripMooredIn(berth, dock.dock().id()));
+    }
+
+    List<Throwable> outcomes = endAtOnce(users);
+
+    assertThat(outcomes).filteredOn(Objects::isNull).hasSize(1);
+    assertThat(outcomes)
+        .filteredOn(Objects::nonNull)
+        .allSatisfy(
+            refused ->
+                assertThat(refused)
+                    .isInstanceOfSatisfying(
+                        TripEndRefusedException.class,
+                        e -> assertThat(e.reason()).isEqualTo(TripEndRefusal.BERTH_TAKEN)));
+  }
+
+  /** A double click or a retry: the trip ends once, and the other request finds no trip. */
+  @Test
+  void aTripEndedTwiceAtOnceEndsOnceAndIsSettledOnce() throws Exception {
+    DockDetails dock = aDockWithOneBerth();
+    String user = aUserOnATripMooredIn(dock.berths().get(0).id(), dock.dock().id());
+    UUID trip = trips.findByCustomerIdAndStatus(user, TripStatus.IN_PROGRESS).orElseThrow().id();
+
+    List<Throwable> outcomes = endAtOnce(List.of(user, user));
+
+    assertThat(outcomes).filteredOn(Objects::isNull).hasSize(1);
+    assertThat(outcomes)
+        .filteredOn(Objects::nonNull)
+        .singleElement()
+        .isInstanceOf(NoTripInProgressException.class);
+    assertThat(payments.findByTripIdAndKind(trip, PaymentKind.CAPTURE)).isPresent();
   }
 }
