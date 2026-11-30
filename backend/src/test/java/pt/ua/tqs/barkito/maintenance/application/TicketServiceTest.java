@@ -135,7 +135,7 @@ class TicketServiceTest {
   }
 
   @Test
-  void aBoatOnTheCanalGoesToTheTechnicianOfTheNearestCoveredDock() {
+  void aBoatOnTheCanalGoesToTheTechnicianOfTheNearestDockThatHasOne() {
     Position nearUniversity = new Position(40.6437, -8.6420);
     Boat boat =
         boat(
