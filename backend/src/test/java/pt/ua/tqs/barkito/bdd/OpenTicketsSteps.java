@@ -73,7 +73,11 @@ public class OpenTicketsSteps {
   @Given("the dock {string} is at {double}, {double}")
   public void theDockIsAt(String name, double latitude, double longitude) {
     Dock dock =
-        docks.save(new Dock(UUID.randomUUID(), name, null, new Position(latitude, longitude)));
+        docks.save(
+            Dock.register(
+                name + " #" + UUID.randomUUID().toString().substring(0, 8),
+                null,
+                new Position(latitude, longitude)));
     dockIds.put(name, dock.id());
   }
 
@@ -87,7 +91,7 @@ public class OpenTicketsSteps {
   @Given("the boat {string} is {word} in a berth of the dock {string}")
   public void theBoatIsInABerth(String code, String state, String dock) {
     UUID dockId = dockIds.get(dock);
-    int number = berths.findByDockId(dockId).size() + 1;
+    int number = berths.findByDockIdOrderByNumberAsc(dockId).size() + 1;
     Berth berth = berths.save(Berth.create(dockId, number));
     berthOfBoat.put(code, berth.id());
     BoatStatus reading = new BoatStatus(BATTERY_PERCENT, berth.id(), null, true, true, List.of());

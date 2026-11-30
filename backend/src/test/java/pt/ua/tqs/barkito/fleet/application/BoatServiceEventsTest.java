@@ -51,7 +51,7 @@ class BoatServiceEventsTest {
 
   @BeforeEach
   void saveReturnsTheBoat() {
-    when(boats.save(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
+    when(boats.saveAndFlush(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
   }
 
   @Test

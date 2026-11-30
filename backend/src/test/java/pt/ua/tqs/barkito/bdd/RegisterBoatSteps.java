@@ -33,7 +33,7 @@ public class RegisterBoatSteps {
 
   @Given("the dock {string} exists")
   public void theDockExists(String name) {
-    Dock dock = docks.save(TestDocks.dock(name));
+    Dock dock = docks.save(TestDocks.uniqueDock(name));
     fleet.dock(name, dock.id());
   }
 

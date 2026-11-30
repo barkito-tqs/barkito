@@ -48,24 +48,24 @@ class BoatServiceActivationTest {
   void activatesTheBoatAndSavesIt() {
     Boat boat = boatIn(BoatState.INACTIVE, true);
     when(boats.findById(boat.id())).thenReturn(Optional.of(boat));
-    when(boats.save(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
+    when(boats.saveAndFlush(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
 
     Boat activated = service.activate(boat.id());
 
     assertThat(activated.state()).isEqualTo(BoatState.AVAILABLE);
-    verify(boats).save(activated);
+    verify(boats).saveAndFlush(activated);
   }
 
   @Test
   void deactivatesTheBoatAndSavesIt() {
     Boat boat = boatIn(BoatState.AVAILABLE, true);
     when(boats.findById(boat.id())).thenReturn(Optional.of(boat));
-    when(boats.save(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
+    when(boats.saveAndFlush(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
 
     Boat deactivated = service.deactivate(boat.id());
 
     assertThat(deactivated.state()).isEqualTo(BoatState.INACTIVE);
-    verify(boats).save(deactivated);
+    verify(boats).saveAndFlush(deactivated);
   }
 
   @Test

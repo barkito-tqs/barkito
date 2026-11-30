@@ -13,53 +13,60 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.context.ImportTestcontainers;
+import pt.ua.tqs.barkito.PostgresTestcontainer;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
-import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.application.DockDetails;
+import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
-import pt.ua.tqs.barkito.fleet.repository.InMemoryBoatRepository;
-import pt.ua.tqs.barkito.fleet.repository.InMemoryDockRepository;
+import pt.ua.tqs.barkito.fleet.models.TestDocks;
 import pt.ua.tqs.barkito.trips.adapter.InMemoryCustomerProfiles;
 import pt.ua.tqs.barkito.trips.repository.InMemoryReservationRepository;
 
-/** SLO4 and BR3 under load: the real services and in-memory repositories, many threads at once. */
-class ReservationConcurrencyTest {
+/**
+ * SLO4 and BR3 under load: the real services and PostgreSQL boats, many threads at once.
+ * Reservations are still in memory. The database is shared with the other tests, so every boat here
+ * has a code and a dock of its own.
+ */
+@SpringBootTest
+@ImportTestcontainers(PostgresTestcontainer.class)
+class ReservationConcurrencyIT {
 
   private static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");
   private static final Instant TEN_O_CLOCK = Instant.parse("2026-11-29T10:00:00Z");
 
-  private InMemoryBoatRepository boatRepository;
-  private InMemoryReservationRepository reservationRepository;
+  @Autowired private BoatService boats;
+
+  @Autowired private DockService docks;
+
   private ReservationService service;
 
   @BeforeEach
   void realServices() {
-    boatRepository = new InMemoryBoatRepository();
-    reservationRepository = new InMemoryReservationRepository();
-    BoatService boats = new BoatService(boatRepository, new InMemoryDockRepository(), event -> {});
     service =
         new ReservationService(
-            reservationRepository,
+            new InMemoryReservationRepository(),
             boats,
             new InMemoryCustomerProfiles(),
             Clock.fixed(TEN_O_CLOCK, LISBON));
   }
 
+  /** A boat made the real way: registered, moored in a berth by a reading, then activated. */
   private UUID anAvailableBoat() {
-    BoatStatus reading = new BoatStatus(80, UUID.randomUUID(), null, true, false, List.of());
-    return boatRepository
-        .save(
-            Boat.restore(
-                UUID.randomUUID(),
-                "R-01",
-                BoatType.STANDARD,
-                UUID.randomUUID(),
-                BoatState.AVAILABLE,
-                reading))
-        .id();
+    String name = "Concurrency " + UUID.randomUUID();
+    DockDetails dock = docks.register(name, null, TestDocks.CANAL, 1);
+    String code = "R-" + UUID.randomUUID().toString().substring(0, 8);
+    UUID id = boats.register(code, BoatType.STANDARD, dock.dock().id()).id();
+    UUID berth = dock.berths().get(0).id();
+    boats.recordStatus(code, new BoatStatus(80, berth, null, true, true, List.of()));
+    return boats.activate(id).id();
   }
 
   /** Runs every attempt at the same moment and returns how many succeeded. */
@@ -103,7 +110,7 @@ class ReservationConcurrencyTest {
     }
 
     assertThat(successesOf(attempts)).isEqualTo(1);
-    assertThat(boatRepository.findById(boat).orElseThrow().state()).isEqualTo(BoatState.RESERVED);
+    assertThat(boats.findById(boat).orElseThrow().state()).isEqualTo(BoatState.RESERVED);
   }
 
   @Test
@@ -115,7 +122,9 @@ class ReservationConcurrencyTest {
 
     assertThat(successesOf(attempts)).isEqualTo(1);
     long reservedBoats =
-        boatRepository.findAll().stream().filter(b -> b.state() == BoatState.RESERVED).count();
+        Stream.of(first, second)
+            .filter(id -> boats.findById(id).orElseThrow().state() == BoatState.RESERVED)
+            .count();
     assertThat(reservedBoats).isEqualTo(1);
   }
 }

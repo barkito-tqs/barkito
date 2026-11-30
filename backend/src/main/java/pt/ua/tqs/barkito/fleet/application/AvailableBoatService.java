@@ -7,6 +7,7 @@ import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
@@ -17,6 +18,7 @@ import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 
 /** US-09: the boats an end user can book at a dock. */
 @Service
+@Transactional(readOnly = true)
 public class AvailableBoatService {
 
   private final BoatRepository boats;
@@ -47,8 +49,10 @@ public class AvailableBoatService {
       throw new DockNotFoundException(dockId);
     }
     Set<UUID> berthsOfDock =
-        berths.findByDockId(dockId).stream().map(Berth::id).collect(Collectors.toSet());
-    return boats.findAll().stream()
+        berths.findByDockIdOrderByNumberAsc(dockId).stream()
+            .map(Berth::id)
+            .collect(Collectors.toSet());
+    return boats.findAllByOrderByCodeAsc().stream()
         .filter(
             boat ->
                 boat.status().map(BoatStatus::berthId).filter(berthsOfDock::contains).isPresent())

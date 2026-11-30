@@ -1,6 +1,7 @@
 package pt.ua.tqs.barkito.telemetry.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
@@ -54,6 +56,16 @@ class TelemetryServiceTest {
     service.accept(PAYLOAD);
 
     assertThat(output).contains("Ignoring telemetry for unknown boat").contains("B-99");
+  }
+
+  @Test
+  void aReadingTheDatabaseRefusesIsDroppedAndLogged(CapturedOutput output) {
+    when(parser.parse(PAYLOAD)).thenReturn(Optional.of(new TelemetryReading("B-16", STATUS)));
+    when(boats.recordStatus("B-16", STATUS)).thenThrow(new DataIntegrityViolationException("x"));
+
+    assertThatCode(() -> service.accept(PAYLOAD)).doesNotThrowAnyException();
+
+    assertThat(output).contains("Dropping the telemetry reading").contains("B-16");
   }
 
   @Test

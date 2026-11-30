@@ -252,7 +252,7 @@ class TicketServiceTest {
     BoatRepository boatRepository = mock(BoatRepository.class);
     Boat available = boat(BoatState.AVAILABLE, mooredAt(MARKET_BERTH));
     when(boatRepository.findByCode("B-07")).thenReturn(Optional.of(available));
-    when(boatRepository.save(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
+    when(boatRepository.saveAndFlush(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
     ApplicationEventPublisher events =
         event -> service.onBoatStateChanged((BoatStateChanged) event);
     BoatService fleet = new BoatService(boatRepository, mock(DockRepository.class), events);
@@ -260,7 +260,7 @@ class TicketServiceTest {
     Optional<Boat> updated = fleet.recordStatus("B-07", mooredAt(MARKET_BERTH));
 
     assertThat(updated).map(Boat::state).contains(BoatState.REPAIR_REQUIRED);
-    verify(boatRepository).save(updated.get());
+    verify(boatRepository).saveAndFlush(updated.get());
   }
 
   @Test
