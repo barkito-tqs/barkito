@@ -79,6 +79,26 @@ export interface Ticket {
   notes: string[];
 }
 
+/** A note a Field Technician wrote on a ticket (US-22). */
+export interface TicketNote {
+  text: string;
+  createdAt: number;
+}
+
+/** A ticket of the signed-in Field Technician, from the REST API (US-22). */
+export interface TechnicianTicket {
+  id: string;
+  type: TicketType;
+  boatId: string;
+  boatCode: string | null;
+  openedAt: number;
+  dueAt: number;
+  /** TOW only (BR18). */
+  onSiteDueAt: number | null;
+  closedAt: number | null;
+  notes: TicketNote[];
+}
+
 export interface Technician {
   id: string;
   name: string;

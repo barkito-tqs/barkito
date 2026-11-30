@@ -18,7 +18,7 @@ class InMemoryTicketRepositoryTest {
 
   private static Ticket ticket(TicketType type, TicketStatus status, String dueAt) {
     Instant due = Instant.parse(dueAt);
-    return new Ticket(UUID.randomUUID(), BOAT, type, status, TIAGO, due, due, null);
+    return new Ticket(UUID.randomUUID(), BOAT, type, status, TIAGO, due, due, null, null);
   }
 
   @Test
@@ -54,6 +54,7 @@ class InMemoryTicketRepositoryTest {
             null,
             pending.openedAt(),
             pending.dueAt(),
+            null,
             null));
 
     assertThat(tickets.findOpenUnassigned()).containsExactly(pending);
@@ -67,5 +68,26 @@ class InMemoryTicketRepositoryTest {
     assertThat(tickets.existsOpen(BOAT, TicketType.REPAIR)).isTrue();
     assertThat(tickets.existsOpen(BOAT, TicketType.CHARGE)).isFalse();
     assertThat(tickets.existsOpen(UUID.randomUUID(), TicketType.REPAIR)).isFalse();
+  }
+
+  @Test
+  void findsATicketById() {
+    Ticket ticket =
+        tickets.save(ticket(TicketType.REPAIR, TicketStatus.OPEN, "2026-11-27T20:00:00Z"));
+
+    assertThat(tickets.findById(ticket.id())).contains(ticket);
+    assertThat(tickets.findById(UUID.randomUUID())).isEmpty();
+  }
+
+  @Test
+  void listsTheOpenTicketsOfATechnicianBySlaDeadline() {
+    Ticket later =
+        tickets.save(ticket(TicketType.REPAIR, TicketStatus.OPEN, "2026-11-27T20:00:00Z"));
+    Ticket sooner =
+        tickets.save(ticket(TicketType.CHARGE, TicketStatus.OPEN, "2026-11-26T12:00:00Z"));
+    tickets.save(ticket(TicketType.RETURN, TicketStatus.CLOSED, "2026-11-26T11:00:00Z"));
+
+    assertThat(tickets.findOpenByTechnician(TIAGO)).containsExactly(sooner, later);
+    assertThat(tickets.findOpenByTechnician(UUID.randomUUID())).isEmpty();
   }
 }

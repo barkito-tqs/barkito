@@ -40,7 +40,7 @@ public class DevTokens {
     return bearer(role, "dev-" + role.name().toLowerCase(Locale.ROOT));
   }
 
-  /** The same, for a user of its own, so a scenario's account is not shared with others. */
+  /** The same for a given subject, so a scenario can act as a user of its own. */
   public String bearer(Role role, String subject) {
     Instant now = Instant.now();
     JwtClaimsSet claims =

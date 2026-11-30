@@ -208,4 +208,123 @@ class BoatTest {
   void anAvailableBoatWithNoReadingYetIsNotBookable() {
     assertThat(boatIn(BoatState.AVAILABLE).isBookable()).isFalse();
   }
+
+  @Test
+  void aBookableBoatIsReserved() {
+    Boat boat =
+        Boat.restore(
+            UUID.randomUUID(),
+            "B-16",
+            BoatType.XL,
+            UUID.randomUUID(),
+            BoatState.AVAILABLE,
+            reading(30, List.of()));
+
+    Boat reserved = boat.reserve();
+
+    assertThat(reserved.state()).isEqualTo(BoatState.RESERVED);
+    assertThat(reserved.status()).isEqualTo(boat.status());
+    assertThat(boat.state()).isEqualTo(BoatState.AVAILABLE);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"AVAILABLE, 29", "CHARGING, 80", "RESERVED, 80", "IN_USE, 80", "INACTIVE, 80"})
+  void aBoatThatIsNotBookableIsNotReserved(BoatState state, int battery) {
+    Boat boat =
+        Boat.restore(
+            UUID.randomUUID(),
+            "B-16",
+            BoatType.XL,
+            UUID.randomUUID(),
+            state,
+            reading(battery, List.of()));
+
+    assertThatThrownBy(boat::reserve)
+        .isInstanceOf(BoatTransitionRefusedException.class)
+        .hasMessageContaining("B-16");
+  }
+
+  private static Boat boatReporting(
+      BoatState state, boolean pluggedIn, int batteryPercent, List<String> faults) {
+    BoatStatus status = new BoatStatus(batteryPercent, BERTH, null, true, pluggedIn, faults);
+    return Boat.restore(UUID.randomUUID(), "B-12", BoatType.XL, UUID.randomUUID(), state, status);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"10, CHARGING", "29, CHARGING", "30, AVAILABLE"})
+  void aBoatPluggedInByATechnicianStartsCharging(int batteryPercent, BoatState expected) {
+    Boat boat = boatReporting(BoatState.CHARGE_REQUIRED, true, batteryPercent, List.of());
+
+    assertThat(boat.pluggedInByTechnician().state()).isEqualTo(expected);
+  }
+
+  @Test
+  void aBoatThatDoesNotReportBeingPluggedInIsNotChargedByATechnician() {
+    Boat boat = boatReporting(BoatState.CHARGE_REQUIRED, false, 10, List.of());
+
+    assertThatThrownBy(boat::pluggedInByTechnician)
+        .isInstanceOf(BoatTransitionRefusedException.class)
+        .hasMessageContaining("plugged in");
+  }
+
+  @ParameterizedTest
+  @EnumSource(value = BoatState.class, names = "CHARGE_REQUIRED", mode = EnumSource.Mode.EXCLUDE)
+  void onlyAChargeRequiredBoatIsPluggedInByATechnician(BoatState state) {
+    Boat boat = boatReporting(state, true, 10, List.of());
+
+    assertThatThrownBy(boat::pluggedInByTechnician)
+        .isInstanceOf(BoatTransitionRefusedException.class)
+        .hasMessageContaining(state.name());
+  }
+
+  @Test
+  void aBoatWithoutTelemetryIsNotPluggedInByATechnician() {
+    Boat boat = boatIn(BoatState.CHARGE_REQUIRED);
+
+    assertThatThrownBy(boat::pluggedInByTechnician)
+        .isInstanceOf(BoatTransitionRefusedException.class);
+  }
+
+  /** BR20 after a repair: plugged in charges; not plugged in, 30 % is the boundary. */
+  @ParameterizedTest(name = "plugged in {0}, battery {1} % -> {2}")
+  @CsvSource({
+    "true, 29, CHARGING",
+    "true, 30, AVAILABLE",
+    "false, 29, CHARGE_REQUIRED",
+    "false, 30, AVAILABLE"
+  })
+  void aRepairedBoatFollowsBr20(boolean pluggedIn, int batteryPercent, BoatState expected) {
+    Boat boat = boatReporting(BoatState.REPAIR_REQUIRED, pluggedIn, batteryPercent, List.of());
+
+    Boat repaired = boat.repaired();
+
+    assertThat(repaired.state()).isEqualTo(expected);
+    assertThat(repaired.status()).isEqualTo(boat.status());
+  }
+
+  @Test
+  void aBoatThatStillReportsAFaultIsNotRepaired() {
+    Boat boat = boatReporting(BoatState.REPAIR_REQUIRED, true, FULL_BATTERY, List.of("MOTOR"));
+
+    assertThatThrownBy(boat::repaired)
+        .isInstanceOf(BoatTransitionRefusedException.class)
+        .hasMessageContaining("MOTOR");
+  }
+
+  @Test
+  void aBoatWithoutTelemetryIsNotRepaired() {
+    assertThatThrownBy(boatIn(BoatState.REPAIR_REQUIRED)::repaired)
+        .isInstanceOf(BoatTransitionRefusedException.class)
+        .hasMessageContaining("telemetry");
+  }
+
+  @ParameterizedTest
+  @EnumSource(value = BoatState.class, names = "REPAIR_REQUIRED", mode = EnumSource.Mode.EXCLUDE)
+  void onlyARepairRequiredBoatIsRepaired(BoatState state) {
+    Boat boat = boatReporting(state, true, FULL_BATTERY, List.of());
+
+    assertThatThrownBy(boat::repaired)
+        .isInstanceOf(BoatTransitionRefusedException.class)
+        .hasMessageContaining(state.name());
+  }
 }

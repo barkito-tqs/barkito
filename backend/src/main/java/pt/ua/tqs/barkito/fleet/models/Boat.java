@@ -89,6 +89,67 @@ public final class Boat {
     return new Boat(id, code, type, homeDockId, BoatState.INACTIVE, status);
   }
 
+  /**
+   * Lifecycle transition 5: an end user reserves a boat (US-10). BR5: only a {@linkplain
+   * #isBookable() bookable} boat is reserved.
+   */
+  public Boat reserve() {
+    if (!isBookable()) {
+      throw new BoatTransitionRefusedException(
+          "%s is not available to reserve; pick another boat.".formatted(code));
+    }
+    return new Boat(id, code, type, homeDockId, BoatState.RESERVED, status);
+  }
+
+  /**
+   * Lifecycle transition 14: the Field Technician plugs a CHARGE_REQUIRED boat into its berth's
+   * charger (US-22). The latest reading must show it plugged in. The boat becomes CHARGING and
+   * leaves for AVAILABLE as soon as its battery is at {@link #MIN_BOOKABLE_BATTERY_PERCENT}.
+   */
+  public Boat pluggedInByTechnician() {
+    if (state != BoatState.CHARGE_REQUIRED) {
+      throw new BoatTransitionRefusedException(
+          "%s is %s; only a CHARGE_REQUIRED boat is plugged in by a technician."
+              .formatted(code, state));
+    }
+    if (status == null || !status.pluggedIn()) {
+      throw new BoatTransitionRefusedException(
+          "%s does not report being plugged in yet.".formatted(code));
+    }
+    return new Boat(id, code, type, homeDockId, BoatState.CHARGING, status).applyStatus(status);
+  }
+
+  /**
+   * Lifecycle transition 19: the Field Technician has repaired a REPAIR_REQUIRED boat (US-22). BR20
+   * decides its state from the latest reading: a fault keeps it waiting for a repair, so the repair
+   * is refused; plugged in, it becomes CHARGING (AVAILABLE at {@link
+   * #MIN_BOOKABLE_BATTERY_PERCENT}); not plugged in, AVAILABLE at that battery level and
+   * CHARGE_REQUIRED below it.
+   */
+  public Boat repaired() {
+    if (state != BoatState.REPAIR_REQUIRED) {
+      throw new BoatTransitionRefusedException(
+          "%s is %s; only a REPAIR_REQUIRED boat can be repaired.".formatted(code, state));
+    }
+    if (status == null) {
+      throw new BoatTransitionRefusedException(
+          "%s has not reported telemetry, so its state after the repair is unknown."
+              .formatted(code));
+    }
+    if (status.hasFault()) {
+      throw new BoatTransitionRefusedException(
+          "%s still reports a fault: %s.".formatted(code, String.join(", ", status.faults())));
+    }
+    if (status.pluggedIn()) {
+      return new Boat(id, code, type, homeDockId, BoatState.CHARGING, status).applyStatus(status);
+    }
+    BoatState next =
+        status.batteryPercent() >= MIN_BOOKABLE_BATTERY_PERCENT
+            ? BoatState.AVAILABLE
+            : BoatState.CHARGE_REQUIRED;
+    return new Boat(id, code, type, homeDockId, next, status);
+  }
+
   private BoatState nextState(BoatStatus newStatus) {
     boolean canFail = state == BoatState.AVAILABLE || state == BoatState.CHARGING;
     if (canFail && newStatus.hasFault()) {

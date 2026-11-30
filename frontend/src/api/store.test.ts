@@ -1,4 +1,4 @@
-import { ApiError, activeTripOf, getState, reserve, unlock } from './store';
+import { ApiError, activeTripOf, getState, unlock } from './store';
 
 /** US-12 acceptance criteria against the mock API, at 10:00 so the operating hours (BR6) allow it. */
 describe('unlock a boat with its QR code (US-12)', () => {
@@ -22,6 +22,18 @@ describe('unlock a boat with its QR code (US-12)', () => {
     throw new Error('expected the request to be refused');
   }
 
+  /** Reserving moved to the REST API (US-10); here the boat is held directly in the mock state. */
+  function holdFor(userId: string, boatId: string) {
+    getState().reservations.push({ id: 'R-test', boatId, userId, startedAt: Date.now() });
+    Object.assign(
+      getState().boats.find((b) => b.id === boatId)!,
+      {
+        state: 'RESERVED',
+        reservedBy: userId,
+      },
+    );
+  }
+
   const codeOf = (boatId: string) => getState().boats.find((b) => b.id === boatId)!.unlockCode;
 
   it('refuses an unknown code and sends no unlock', () => {
@@ -31,7 +43,7 @@ describe('unlock a boat with its QR code (US-12)', () => {
 
   it('refuses a boat reserved by someone else and keeps it RESERVED', () => {
     getState().users.push({ ...getState().users[0], id: 'u-other', name: 'Other User' });
-    reserve('u-other', 'B-04');
+    holdFor('u-other', 'B-04');
     expectRefused(() => unlock('u-francisca', codeOf('B-04'), 1), 409);
     expect(getState().boats.find((b) => b.id === 'B-04')!.state).toBe('RESERVED');
   });

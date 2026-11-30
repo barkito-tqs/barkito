@@ -78,6 +78,15 @@ public class BoatService {
   }
 
   /**
+   * US-10: reserves a boat (BR5). Synchronized with {@link #recordStatus} so that, of several
+   * simultaneous reservations of one boat, exactly one succeeds (SLO4).
+   */
+  public synchronized Boat reserve(UUID id) {
+    Boat boat = find(id);
+    return save(boat, boat.reserve());
+  }
+
+  /**
    * Stores the updated boat and, when its state changed, publishes the change. Listeners run before
    * this returns, still inside the caller's lock.
    */
@@ -87,6 +96,18 @@ public class BoatService {
       events.publishEvent(new BoatStateChanged(saved, before.state()));
     }
     return saved;
+  }
+
+  /** US-22: the Field Technician plugged in a CHARGE_REQUIRED boat (lifecycle transition 14). */
+  public synchronized Boat pluggedInByTechnician(UUID id) {
+    Boat boat = find(id);
+    return save(boat, boat.pluggedInByTechnician());
+  }
+
+  /** US-22: the Field Technician repaired a REPAIR_REQUIRED boat (transition 19, BR20). */
+  public synchronized Boat repaired(UUID id) {
+    Boat boat = find(id);
+    return save(boat, boat.repaired());
   }
 
   private Boat find(UUID id) {

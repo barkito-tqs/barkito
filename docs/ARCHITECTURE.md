@@ -36,9 +36,10 @@ Until BRK-413 moves persistence to PostgreSQL, the classes in `models` are plain
 | `accounts` | `Role`, JWT security, the rules for who can reach each endpoint; `Customer`, the end user's account, with the BR2 check that reserving and unlocking call (`CustomerService.requireCanReserveOrUnlock`) | in code |
 | `fleet` | boats, docks, berths, boat lifecycle; publishes `BoatStateChanged` | in code |
 | `telemetry` | parses telemetry readings and applies them to boats | in code |
-| `maintenance` | tickets opened when a boat needs a Field Technician, their assignment (BR17) and SLA deadlines (BR18) | in code |
+| `maintenance` | tickets opened when a boat needs a Field Technician, their assignment (BR17) and SLA deadlines (BR18); each technician's own tickets, notes and closing, which moves the boat through the fleet (US-22) | in code |
 | `payments` | the saved payment method (US-16) behind the `PaymentGateway` port: `adapter/stripe` when `STRIPE_SECRET_KEY` is set, `adapter/fake` otherwise | in code |
-| `trips`, `rules`, `extensions` | see the ER diagram's "Tables by module" | planned |
+| `trips` | reservations (US-10): BR3, BR6, BR8, BR9, and BR2 through `accounts` | in code |
+| `rules`, `extensions` | see the ER diagram's "Tables by module" | planned |
 | `config` | cross-cutting Spring config (OpenAPI, the `Clock`, dev data seeding) | in code |
 
 ### Dependency rules

@@ -1,20 +1,13 @@
 import { BatteryWarning, CheckCircle2, Clock, Navigation, QrCode, Ship, Timer } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  ApiError,
-  activeReservationOf,
-  activeTripOf,
-  cancelReservation,
-  endTrip,
-  useStore,
-  type ProblemCategory,
-} from '../../api/store';
+import { currentReservation, type ActiveReservation } from '../../api/reservations';
+import { ApiError, activeTripOf, endTrip, useStore, type ProblemCategory } from '../../api/store';
 import { useUser } from '../../auth/session';
 import { CanalMap } from '../../components/CanalMap';
-import { Alert, Battery, Dialog, Empty, PageHead, TypeChip } from '../../components/ui';
+import { Alert, Battery, Empty, PageHead, TypeChip } from '../../components/ui';
 import { PRICES, formatCents, holdFee, tripCharges } from '../../domain/pricing';
-import { RULES, batteryAlert, freeBerths, nearestDockWithFreeBerth } from '../../domain/rules';
+import { batteryAlert, freeBerths, nearestDockWithFreeBerth } from '../../domain/rules';
 import type { Trip } from '../../domain/types';
 import { formatClock, formatTime } from '../../lib/format';
 import { useNow } from '../../lib/useNow';
@@ -27,17 +20,38 @@ const PROBLEMS: { value: ProblemCategory; label: string }[] = [
   { value: 'OTHER', label: 'Other' },
 ];
 
+/** The user's reservation from the REST API (US-10), loaded when the page opens. */
+function useCurrentReservation() {
+  const [reservation, setReservation] = useState<ActiveReservation | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let current = true;
+    currentReservation()
+      .then((active) => {
+        if (current) setReservation(active);
+      })
+      .catch((e: unknown) => {
+        if (current) setError(e instanceof ApiError ? e.message : 'Something went wrong.');
+      });
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  return { reservation, error };
+}
+
 /** Reservation countdown (US-10, US-11) and the trip in progress (US-08, US-13, US-20, US-38). */
 export function MyTrip() {
   const user = useUser();
-  useStore((s) => s.reservations);
   useStore((s) => s.trips);
   const [ended, setEnded] = useState<Trip | null>(null);
-  const reservation = activeReservationOf(user.id);
+  const { reservation, error } = useCurrentReservation();
   const trip = activeTripOf(user.id);
 
   if (trip) return <TripInProgress trip={trip} onEnded={setEnded} />;
-  if (reservation) return <ReservationCountdown />;
+  if (reservation) return <ReservationCountdown reservation={reservation} />;
   if (ended) {
     return (
       <>
@@ -60,6 +74,7 @@ export function MyTrip() {
   return (
     <>
       <PageHead eyebrow="My trip" title="No Boat Yet" />
+      {error && <Alert tone="danger">{error}</Alert>}
       <div className="card">
         <Empty icon={<Ship aria-hidden="true" />} title="You Have No Reservation or Trip">
           <p>Find a boat at a dock near you, or unlock one that is already in front of you.</p>
@@ -77,30 +92,31 @@ export function MyTrip() {
   );
 }
 
-function ReservationCountdown() {
-  const user = useUser();
+/**
+ * The reservation from the REST API, counting down to its expiry (BR8). Cancelling comes with
+ * BRK-51, so there is no cancel button yet.
+ */
+function ReservationCountdown({ reservation }: { reservation: ActiveReservation }) {
   const now = useNow();
-  const boats = useStore((s) => s.boats);
   const docks = useStore((s) => s.docks);
-  const [confirming, setConfirming] = useState(false);
-  const [cancelledFee, setCancelledFee] = useState<number | null>(null);
-  const reservation = activeReservationOf(user.id);
-  if (!reservation) return null;
-  const boat = boats.find((b) => b.id === reservation.boatId);
-  const dock = docks.find((d) => d.id === boat?.dockId);
-  if (!boat) return null;
+  const dock = docks.find((d) => d.id === reservation.dockId);
 
-  const holdMs = RULES.holdMinutes * 60_000;
-  const elapsed = now - reservation.startedAt;
-  const left = Math.max(0, holdMs - elapsed);
-  const feeSoFar = holdFee(boat.type, elapsed / 1000);
+  const startedAt = Date.parse(reservation.startedAt);
+  const expiresAt = Date.parse(reservation.expiresAt);
+  const holdMs = expiresAt - startedAt;
+  const elapsed = Math.max(0, now - startedAt);
+  const left = Math.max(0, expiresAt - now);
+  const feeSoFar = holdFee(reservation.boatType, elapsed / 1000);
   const progress = Math.min(1, elapsed / holdMs);
+  const title = dock
+    ? `${reservation.boatCode} Is Waiting at ${dock.name}`
+    : `${reservation.boatCode} Is Waiting for You`;
 
   return (
     <>
       <PageHead
         eyebrow="Reservation"
-        title={`${boat.code} Is Waiting at ${dock?.name}`}
+        title={title}
         lead="Walk to the dock and scan the QR code on the boat. If you do not unlock it in time, the reservation expires and you pay the full hold fee."
       />
       <div className="grid-2 grid-split">
@@ -123,32 +139,26 @@ function ReservationCountdown() {
             <div>
               <dt>Boat</dt>
               <dd>
-                <span translate="no">{boat.code}</span> <TypeChip type={boat.type} />
+                <span translate="no">{reservation.boatCode}</span>{' '}
+                <TypeChip type={reservation.boatType} />
               </dd>
             </div>
-            <div>
-              <dt>Dock</dt>
-              <dd>
-                {dock?.name} · {dock?.district}
-              </dd>
-            </div>
+            {dock && (
+              <div>
+                <dt>Dock</dt>
+                <dd>
+                  {dock.name} · {dock.district}
+                </dd>
+              </div>
+            )}
             <div>
               <dt>Hold fee so far</dt>
               <dd>{formatCents(feeSoFar)}</dd>
             </div>
           </dl>
-          <div className="stack-sm">
-            <Link to="/unlock" className="btn btn-primary btn-lg btn-block">
-              <QrCode aria-hidden="true" /> Scan the QR Code
-            </Link>
-            <button
-              type="button"
-              className="btn btn-danger btn-block"
-              onClick={() => setConfirming(true)}
-            >
-              Cancel Reservation
-            </button>
-          </div>
+          <Link to="/unlock" className="btn btn-primary btn-lg btn-block">
+            <QrCode aria-hidden="true" /> Scan the QR Code
+          </Link>
         </section>
         <CanalMap
           label="Dock of your reserved boat"
@@ -160,33 +170,6 @@ function ReservationCountdown() {
           selectedId={dock?.id}
         />
       </div>
-
-      <Dialog open={confirming} onClose={() => setConfirming(false)} labelledBy="cancel-title">
-        <h2 id="cancel-title">Cancel Your Reservation?</h2>
-        <p className="muted">
-          You pay the minutes {boat.code} was held: {formatCents(feeSoFar)} so far (
-          {formatCents(PRICES.holdPerMinute[boat.type])} per started minute). The boat goes back to
-          other users.
-        </p>
-        <div className="dialog-actions">
-          <button type="button" className="btn btn-secondary" onClick={() => setConfirming(false)}>
-            Keep Reservation
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => {
-              setCancelledFee(cancelReservation(user.id));
-              setConfirming(false);
-            }}
-          >
-            Cancel and Pay {formatCents(feeSoFar)}
-          </button>
-        </div>
-      </Dialog>
-      {cancelledFee !== null && (
-        <Alert tone="ok">Reservation cancelled. {formatCents(cancelledFee)} was charged.</Alert>
-      )}
     </>
   );
 }

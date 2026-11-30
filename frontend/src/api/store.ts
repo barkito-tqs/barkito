@@ -3,7 +3,6 @@ import { holdFee, tripCharges } from '../domain/pricing';
 import {
   RULES,
   batteryAlert,
-  canReserveAt,
   canUnlockAt,
   fitsCapacity,
   freeBerths,
@@ -17,6 +16,7 @@ import type {
   Dock,
   Reservation,
   Technician,
+  TechnicianTicket,
   Ticket,
   TicketType,
   Trip,
@@ -61,6 +61,10 @@ export interface State {
   reservations: Reservation[];
   trips: Trip[];
   tickets: Ticket[];
+  /** The open tickets of the signed-in Field Technician, from the API (US-22). */
+  myTickets: TechnicianTicket[];
+  /** Why the technician's tickets could not be loaded or changed, if they could not. */
+  myTicketsError: string | null;
   technicians: Technician[];
   settings: Settings;
   notices: Notice[];
@@ -80,6 +84,8 @@ let state: State = {
   reservations: [],
   trips: seedTrips(now),
   tickets: seedTickets(now),
+  myTickets: [],
+  myTicketsError: null,
   technicians: TECHNICIANS,
   settings: {
     maxTripMinutes: RULES.maxTripMinutes,
@@ -174,44 +180,6 @@ function checkAge(user: User, type: BoatType) {
       `${type === 'XL' ? 'XL' : 'Standard'} boats need a skipper aged ${min} or over.`,
     );
   }
-}
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-const MAX_EXPIRED_PER_DAY = 2;
-
-/** US-10: reserve a boat for up to 15 minutes. */
-export function reserve(userId: string, boatId: string): Reservation {
-  const user = findUser(userId);
-  const boat = findBoat(boatId);
-  checkAccount(user);
-  const recentExpired = (state.expiredReservations[userId] ?? []).filter(
-    (t) => Date.now() - t < DAY_MS,
-  );
-  if (recentExpired.length >= MAX_EXPIRED_PER_DAY) {
-    throw new ApiError(
-      409,
-      'Two reservations expired in the last 24 hours, so reservations are blocked until midnight. You can still unlock a boat at the dock.',
-    );
-  }
-  if (!canReserveAt(new Date())) {
-    throw new ApiError(
-      409,
-      `Reservations are closed. You can still unlock a boat at the dock until ${state.settings.closesAt}.`,
-    );
-  }
-  if (!isBookable(boat)) {
-    throw new ApiError(
-      409,
-      'This boat was just taken or its battery is too low. Pick another boat.',
-    );
-  }
-  checkAge(user, boat.type);
-  const reservation: Reservation = { id: `R-${Date.now()}`, boatId, userId, startedAt: Date.now() };
-  set({
-    reservations: [...state.reservations, reservation],
-    boats: patchBoat(boatId, { state: 'RESERVED', reservedBy: userId }),
-  });
-  return reservation;
 }
 
 /** US-11: cancelling pays the started minutes of hold. Returns the fee in cents. */
@@ -556,32 +524,67 @@ export function setTechnicianDocks(technicianId: string, dockIds: string[]) {
 
 // ---------- Technician (US-22) ----------
 
-export function addTicketNote(ticketId: string, note: string) {
-  if (!note.trim()) return;
-  set({
-    tickets: state.tickets.map((t) =>
-      t.id === ticketId ? { ...t, notes: [...t.notes, note.trim()] } : t,
-    ),
-  });
+/** A ticket as the REST API returns it (/api/v1/technician/tickets). */
+export interface TicketResponse {
+  id: string;
+  boatId: string;
+  boatCode: string | null;
+  type: TicketType;
+  status: 'OPEN' | 'CLOSED';
+  openedAt: string;
+  dueAt: string;
+  onSiteDueAt: string | null;
+  closedAt: string | null;
+  notes: { technicianId: string; text: string; createdAt: string }[];
 }
 
-export function closeTicket(ticketId: string) {
-  const ticket = state.tickets.find((t) => t.id === ticketId);
-  if (!ticket) throw new ApiError(404, 'Unknown ticket.');
-  const boat = findBoat(ticket.boatId);
-  // BR20 after a closed ticket: plugged in → CHARGING or AVAILABLE.
-  const nextState: Boat['state'] = boat.battery >= RULES.minBattery ? 'AVAILABLE' : 'CHARGING';
-  const dockId =
-    boat.dockId ?? state.technicians.find((t) => t.id === ticket.technicianId)?.dockIds[0] ?? null;
-  set({
-    tickets: state.tickets.map((t) => (t.id === ticketId ? { ...t, closedAt: Date.now() } : t)),
-    boats: patchBoat(boat.id, {
-      state: nextState,
-      pluggedIn: true,
-      dockId,
-      berth: boat.berth ?? 1,
-    }),
+const toTime = (iso: string | null) => (iso === null ? null : Date.parse(iso));
+
+export function toTechnicianTicket(response: TicketResponse): TechnicianTicket {
+  return {
+    id: response.id,
+    type: response.type,
+    boatId: response.boatId,
+    boatCode: response.boatCode,
+    openedAt: Date.parse(response.openedAt),
+    dueAt: Date.parse(response.dueAt),
+    onSiteDueAt: toTime(response.onSiteDueAt),
+    closedAt: toTime(response.closedAt),
+    notes: response.notes.map((n) => ({ text: n.text, createdAt: Date.parse(n.createdAt) })),
+  };
+}
+
+function failedWith(e: unknown, fallback: string): string {
+  return e instanceof ApiError ? e.message : fallback;
+}
+
+/** US-22: loads the open tickets of the signed-in technician, most urgent first. */
+export async function loadMyTickets(): Promise<void> {
+  try {
+    const tickets = await http.get<TicketResponse[]>('/technician/tickets');
+    set({ myTickets: tickets.map(toTechnicianTicket), myTicketsError: null });
+  } catch (e) {
+    set({ myTicketsError: failedWith(e, 'Your tickets could not be loaded.') });
+  }
+}
+
+/** US-22: records a note on one of the technician's tickets, which stays open. */
+export async function addMyTicketNote(ticketId: string, text: string): Promise<void> {
+  const response = await http.post<TicketResponse>(`/technician/tickets/${ticketId}/notes`, {
+    text,
   });
+  const ticket = toTechnicianTicket(response);
+  set({ myTickets: state.myTickets.map((t) => (t.id === ticket.id ? ticket : t)) });
+}
+
+/**
+ * US-22: closes one of the technician's tickets; the backend moves the boat (BR20). A refusal (for
+ * example a boat that still reports a fault, 409) comes back as ApiError and leaves it open.
+ */
+export async function closeMyTicket(ticketId: string): Promise<TechnicianTicket> {
+  const response = await http.post<TicketResponse>(`/technician/tickets/${ticketId}/closure`, {});
+  set({ myTickets: state.myTickets.filter((t) => t.id !== ticketId) });
+  return toTechnicianTicket(response);
 }
 
 // ---------- Client manager (US-26 to US-28) ----------
