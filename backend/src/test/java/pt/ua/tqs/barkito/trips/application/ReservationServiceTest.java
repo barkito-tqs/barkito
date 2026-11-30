@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.trips.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -24,6 +25,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import pt.ua.tqs.barkito.accounts.application.CustomerService;
+import pt.ua.tqs.barkito.accounts.models.ReserveOrUnlockRefusedException;
 import pt.ua.tqs.barkito.fleet.application.BoatNotFoundException;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.models.Boat;
@@ -49,6 +52,8 @@ class ReservationServiceTest {
 
   @Mock private CustomerProfiles profiles;
 
+  @Mock private CustomerService customers;
+
   private Boat standard;
 
   @BeforeEach
@@ -67,7 +72,7 @@ class ReservationServiceTest {
   private ReservationService serviceAt(String time) {
     ZonedDateTime now = TODAY.atTime(LocalTime.parse(time)).atZone(LISBON);
     return new ReservationService(
-        reservations, boats, profiles, Clock.fixed(now.toInstant(), LISBON));
+        reservations, boats, profiles, customers, Clock.fixed(now.toInstant(), LISBON));
   }
 
   private void boatExists(Boat boat) {
@@ -89,7 +94,7 @@ class ReservationServiceTest {
   }
 
   private static CustomerProfile aged(int years) {
-    return new CustomerProfile(TODAY.minusYears(years), true, 0);
+    return new CustomerProfile(TODAY.minusYears(years));
   }
 
   private static Reservation expiredAt(LocalDateTime localEnd) {
@@ -163,19 +168,18 @@ class ReservationServiceTest {
     verify(boats, never()).reserve(any());
   }
 
-  @ParameterizedTest(name = "payment method {0}, debt {1} cents -> accepted {2}")
-  @CsvSource({"true, 0, true", "true, 1, false", "false, 0, false"})
-  void theCustomerNeedsAValidPaymentMethodAndNoDebt(
-      boolean validPaymentMethod, long debtCents, boolean accepted) {
+  /**
+   * BR2 itself (card and debt boundaries) is tested in CustomerTest; here, only that it applies.
+   */
+  @Test
+  void anAccountThatCannotPayIsRefusedByBr2() {
     boatExists(standard);
-    customerIs(new CustomerProfile(LocalDate.of(1990, 1, 1), validPaymentMethod, debtCents));
-    ReservationService service = serviceAt("10:00");
+    doThrow(new ReserveOrUnlockRefusedException("Add a payment method."))
+        .when(customers)
+        .requireCanReserveOrUnlock(CUSTOMER);
 
-    if (accepted) {
-      assertThat(service.reserve(CUSTOMER, standard.id())).isNotNull();
-    } else {
-      assertRefusedBy(service, standard, "BR2");
-    }
+    assertRefusedBy(serviceAt("10:00"), standard, "BR2");
+    verify(boats, never()).reserve(any());
   }
 
   @Test
@@ -250,7 +254,7 @@ class ReservationServiceTest {
   @Test
   void aCustomerWhoTurns18TodayCanReserveAStandardBoat() {
     boatExists(standard);
-    customerIs(new CustomerProfile(TODAY.minusYears(18), true, 0));
+    customerIs(new CustomerProfile(TODAY.minusYears(18)));
 
     assertThat(serviceAt("10:00").reserve(CUSTOMER, standard.id())).isNotNull();
   }
@@ -258,7 +262,7 @@ class ReservationServiceTest {
   @Test
   void aCustomerWhoTurns18TomorrowCannotReserveAStandardBoat() {
     boatExists(standard);
-    customerIs(new CustomerProfile(TODAY.minusYears(18).plusDays(1), true, 0));
+    customerIs(new CustomerProfile(TODAY.minusYears(18).plusDays(1)));
 
     assertRefusedBy(serviceAt("10:00"), standard, "BR1");
   }

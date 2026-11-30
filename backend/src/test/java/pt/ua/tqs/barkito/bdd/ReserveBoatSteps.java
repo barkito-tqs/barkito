@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -29,7 +30,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import pt.ua.tqs.barkito.accounts.models.Customer;
 import pt.ua.tqs.barkito.accounts.models.Role;
+import pt.ua.tqs.barkito.accounts.repository.CustomerRepository;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
@@ -41,13 +44,17 @@ import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
 
 /**
  * Steps of reserve_boat.feature (US-10). Each scenario acts as an end user of its own, because the
- * in-memory repositories are shared by every scenario. Customer data comes from the temporary
- * profiles, and expired reservations are stored directly, since expiring them is BRK-51.
+ * in-memory repositories are shared by every scenario. The payment method and the debt (BR2) are
+ * stored on the customer's account (US-16); the birth date (BR1) comes from the temporary profiles
+ * until US-01. Expired reservations are stored directly, since expiring them is BRK-51.
  */
 public class ReserveBoatSteps {
 
   private static final LocalDate TODAY = LocalDate.of(2026, 11, 29);
   private static final String URL = "/api/v1/reservations";
+
+  /** A saved card that is still valid (BR2), with the fake gateway's test card expiry. */
+  private static final YearMonth CARD_EXPIRY = YearMonth.of(2034, 12);
 
   @Autowired private MockMvc mockMvc;
 
@@ -60,6 +67,8 @@ public class ReserveBoatSteps {
   @Autowired private BoatRepository boats;
 
   @Autowired private InMemoryCustomerProfiles profiles;
+
+  @Autowired private CustomerRepository customers;
 
   @Autowired private ReservationRepository reservations;
 
@@ -82,20 +91,38 @@ public class ReserveBoatSteps {
     clock.set(instantAt(TODAY, time));
   }
 
+  @Given("the user has a saved payment method")
+  public void theUserHasASavedPaymentMethod() {
+    saveAccount(customer, true, 0);
+  }
+
   @Given("the user is {int} years old")
   public void theUserIsYearsOld(int age) {
-    profiles.register(customer, new CustomerProfile(today().minusYears(age), true, 0));
+    profiles.register(customer, new CustomerProfile(today().minusYears(age)));
   }
 
   @Given("the user has a debt of {bigdecimal} €")
   public void theUserHasADebtOf(BigDecimal debt) {
-    long cents = debt.movePointRight(2).longValueExact();
-    profiles.register(customer, new CustomerProfile(adultBirthDate(), true, cents));
+    saveAccount(customer, true, debt.movePointRight(2).intValueExact());
   }
 
   @Given("the user has no payment method")
   public void theUserHasNoPaymentMethod() {
-    profiles.register(customer, new CustomerProfile(adultBirthDate(), false, 0));
+    saveAccount(customer, false, 0);
+  }
+
+  /** Stores the account as if the card had been saved through the wallet (US-16). */
+  private void saveAccount(String subject, boolean withCard, int debtCents) {
+    Customer account =
+        customers.findByIdpSubject(subject).orElseGet(() -> Customer.register(subject));
+    customers.save(
+        Customer.restore(
+            account.id(),
+            subject,
+            "cus_test",
+            withCard ? "pm_test" : null,
+            withCard ? CARD_EXPIRY : null,
+            debtCents));
   }
 
   @Given("the user has reserved the boat {string}")
@@ -132,6 +159,7 @@ public class ReserveBoatSteps {
       List<Future<Integer>> results = new ArrayList<>();
       for (int i = 0; i < users; i++) {
         String someone = "user-" + UUID.randomUUID();
+        saveAccount(someone, true, 0);
         Callable<Integer> attempt =
             () -> {
               start.await();
@@ -198,10 +226,5 @@ public class ReserveBoatSteps {
 
   private Instant instantAt(LocalDate date, String time) {
     return date.atTime(LocalTime.parse(time)).atZone(clock.getZone()).toInstant();
-  }
-
-  /** An adult on any date the scenarios use. */
-  private LocalDate adultBirthDate() {
-    return today().minusYears(30);
   }
 }

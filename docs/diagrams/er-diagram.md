@@ -56,5 +56,6 @@ The class diagram and the code use these names, so entities, DTOs and columns ma
 | Ticket states | OPEN, CLOSED; notes in `TicketNote` | US-22 keeps a ticket open with notes; TOW arrival is `arrivedAt` (US-25). |
 | Field Technician | `name`, `idpSubject` | Email and login come from the identity provider; no phone, because no use case needs it and the platform keeps as little personal data as possible. |
 | Per-type prices and age | `BoatTypeRules` in the Rules module | Section 4.3: the operator's prices and the municipality's minimum age are rule parameters. `BoatType` keeps the capacity. |
+| Saved card | `Customer.gatewayCustomerId`, `Customer.paymentMethodId` and `Customer.paymentMethodExpiry` only | US-16: card details go from the browser to Stripe. A payment method can be charged off-session (US-17, US-19) only when it is attached to a Stripe customer, so the customer id is kept too. Brand and last 4 digits are read from Stripe when shown; the expiry is copied when the card is saved, so that BR2 needs no call to Stripe. |
 | Discounts and points | `TripDiscount` and `PointsEntry` in the Extensions module | Extensions stay out of the MVP tables. |
 

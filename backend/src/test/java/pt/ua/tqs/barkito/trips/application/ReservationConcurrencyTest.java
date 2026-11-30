@@ -1,6 +1,7 @@
 package pt.ua.tqs.barkito.trips.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -15,6 +16,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
@@ -45,6 +47,8 @@ class ReservationConcurrencyTest {
             reservationRepository,
             boats,
             new InMemoryCustomerProfiles(),
+            // every account can pay: BR2 is not what this test is about
+            mock(CustomerService.class),
             Clock.fixed(TEN_O_CLOCK, LISBON));
   }
 
