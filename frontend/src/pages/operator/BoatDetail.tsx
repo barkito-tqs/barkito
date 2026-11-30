@@ -15,7 +15,6 @@ import { STATE_LABEL, TICKET_LABEL, formatTime } from '../../lib/format';
 
 type Action = 'activate' | 'deactivate' | 'retire';
 
-const RETIRABLE: BoatState[] = ['INACTIVE', 'REPAIR_REQUIRED', 'TOW_REQUIRED', 'RETURN_REQUIRED'];
 const DEACTIVATABLE: BoatState[] = ['AVAILABLE', 'CHARGING'];
 
 const COPY: Record<
@@ -73,9 +72,8 @@ export function BoatDetail() {
   const open = tickets.filter((t) => t.boatId === boat.id && !t.closedAt);
   const canActivate = boat.state === 'INACTIVE';
   const canDeactivate = DEACTIVATABLE.includes(boat.state);
-  const canRetire = RETIRABLE.includes(boat.state);
 
-  // Retiring has no endpoint yet (US-06), so it still runs against the mock.
+  // Retire stays disabled until its endpoint exists (US-06); see the Retire row below.
   async function confirm() {
     if (!pending || !boat) return;
     const run = { activate: activateBoat, deactivate: deactivateBoat, retire: retireBoat }[pending];
@@ -184,8 +182,10 @@ export function BoatDetail() {
             icon={<Archive aria-hidden="true" />}
             title="Retire"
             text="Remove a lost or irreparable boat from the fleet for good."
-            enabled={canRetire}
-            disabledText="Only an inactive boat, or one that needs repair, towing or return, can be retired."
+            // US-06: no retire endpoint yet, and a retirement kept only in the browser would come
+            // back with the next load from the API.
+            enabled={false}
+            disabledText="Retiring a boat is not available yet (US-06)."
             onClick={() => setPending('retire')}
             danger
           />
