@@ -48,8 +48,10 @@ function QrScanner({
   // Kept in refs so a parent re-render does not restart the camera.
   const onCodeRef = useRef(onCode);
   const onUnavailableRef = useRef(onUnavailable);
-  onCodeRef.current = onCode;
-  onUnavailableRef.current = onUnavailable;
+  useEffect(() => {
+    onCodeRef.current = onCode;
+    onUnavailableRef.current = onUnavailable;
+  });
 
   useEffect(() => {
     let stream: MediaStream | null = null;
