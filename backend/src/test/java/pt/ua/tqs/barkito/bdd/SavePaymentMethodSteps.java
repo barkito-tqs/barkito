@@ -14,6 +14,8 @@ import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -43,6 +45,8 @@ public class SavePaymentMethodSteps {
 
   @Autowired private CustomerRepository customerRepository;
 
+  @Autowired private TestClock clock;
+
   private final String subject = "bdd-end-user-" + UUID.randomUUID();
 
   private MockHttpServletRequestBuilder asEndUser(MockHttpServletRequestBuilder request) {
@@ -69,7 +73,34 @@ public class SavePaymentMethodSteps {
     int debtCents = debtEuros.multiply(CENTS_PER_EURO).intValueExact();
     customerRepository.save(
         Customer.restore(
-            saved.id(), subject, saved.gatewayCustomerId(), saved.paymentMethodId(), debtCents));
+            saved.id(),
+            subject,
+            saved.gatewayCustomerId(),
+            saved.paymentMethodId(),
+            saved.paymentMethodExpiry(),
+            debtCents));
+  }
+
+  /**
+   * BR2: the card's expiry month is set directly, as the fake gateway's test card never expires.
+   */
+  @Given("an end user with a saved card that expires in {int}-{int}")
+  public void anEndUserWithACardThatExpires(int year, int month) throws Exception {
+    theEndUserSavesACard();
+    Customer saved = customerService.findOrRegister(subject);
+    customerRepository.save(
+        Customer.restore(
+            saved.id(),
+            subject,
+            saved.gatewayCustomerId(),
+            saved.paymentMethodId(),
+            YearMonth.of(year, month),
+            saved.debtCents()));
+  }
+
+  @Given("today is {int}-{int}-{int}")
+  public void todayIs(int year, int month, int day) {
+    clock.set(LocalDate.of(year, month, day).atStartOfDay(clock.getZone()).toInstant());
   }
 
   @When("the end user saves a card")

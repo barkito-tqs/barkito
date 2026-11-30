@@ -1,5 +1,7 @@
 package pt.ua.tqs.barkito.accounts.application;
 
+import java.time.Clock;
+import java.time.YearMonth;
 import org.springframework.stereotype.Service;
 import pt.ua.tqs.barkito.accounts.models.Customer;
 import pt.ua.tqs.barkito.accounts.repository.CustomerRepository;
@@ -12,9 +14,11 @@ import pt.ua.tqs.barkito.accounts.repository.CustomerRepository;
 public class CustomerService {
 
   private final CustomerRepository customers;
+  private final Clock clock;
 
-  public CustomerService(CustomerRepository customers) {
+  public CustomerService(CustomerRepository customers, Clock clock) {
     this.customers = customers;
+    this.clock = clock;
   }
 
   /** The account of this token subject, registered now if it does not exist yet. */
@@ -28,9 +32,10 @@ public class CustomerService {
     return customers.save(findOrRegister(idpSubject).linkGatewayCustomer(gatewayCustomerId));
   }
 
-  /** US-16: saves a payment method, replacing the previous one. */
-  public synchronized Customer savePaymentMethod(String idpSubject, String paymentMethodId) {
-    return customers.save(findOrRegister(idpSubject).savePaymentMethod(paymentMethodId));
+  /** US-16: saves a payment method and its expiry, replacing the previous one. */
+  public synchronized Customer savePaymentMethod(
+      String idpSubject, String paymentMethodId, YearMonth expiry) {
+    return customers.save(findOrRegister(idpSubject).savePaymentMethod(paymentMethodId, expiry));
   }
 
   /** US-16: removes the saved payment method. */
@@ -45,6 +50,6 @@ public class CustomerService {
    * @throws pt.ua.tqs.barkito.accounts.models.ReserveOrUnlockRefusedException when refused
    */
   public void requireCanReserveOrUnlock(String idpSubject) {
-    findOrRegister(idpSubject).requireCanReserveOrUnlock();
+    findOrRegister(idpSubject).requireCanReserveOrUnlock(YearMonth.now(clock));
   }
 }

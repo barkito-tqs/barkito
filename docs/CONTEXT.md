@@ -134,7 +134,7 @@ _Avoid_: Complaint, issue
 ## Payments
 
 **Payment method**:
-The card an end user saves in their account.
+The card an end user saves in their account. It is valid until the end of its expiry month (BR2).
 _Avoid_: Wallet, card on file
 
 **Unlock fee**:

@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -51,6 +52,9 @@ public class ReserveBoatSteps {
 
   private static final LocalDate TODAY = LocalDate.of(2026, 11, 29);
   private static final String URL = "/api/v1/reservations";
+
+  /** A saved card that is still valid (BR2), with the fake gateway's test card expiry. */
+  private static final YearMonth CARD_EXPIRY = YearMonth.of(2034, 12);
 
   @Autowired private MockMvc mockMvc;
 
@@ -113,7 +117,12 @@ public class ReserveBoatSteps {
         customers.findByIdpSubject(subject).orElseGet(() -> Customer.register(subject));
     customers.save(
         Customer.restore(
-            account.id(), subject, "cus_test", withCard ? "pm_test" : null, debtCents));
+            account.id(),
+            subject,
+            "cus_test",
+            withCard ? "pm_test" : null,
+            withCard ? CARD_EXPIRY : null,
+            debtCents));
   }
 
   @Given("the user has reserved the boat {string}")

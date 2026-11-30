@@ -40,9 +40,9 @@ public class PaymentMethodService {
   }
 
   /**
-   * Saves the payment method of a confirmed card setup, and detaches the card it replaces. The
-   * detach is best effort: the account is already updated, so a gateway failure there is logged and
-   * not reported to the user.
+   * Saves the payment method of a confirmed card setup with its expiry (BR2), and detaches the card
+   * it replaces. The detach is best effort: the account is already updated, so a gateway failure
+   * there is logged and not reported to the user.
    *
    * @throws CardSetupRefusedException when the setup did not succeed or is not this user's
    */
@@ -52,12 +52,13 @@ public class PaymentMethodService {
       throw new CardSetupRefusedException("Start a card setup before you save a card.");
     }
     String paymentMethodId = gateway.confirmedPaymentMethod(setupId, customer.gatewayCustomerId());
+    CardSummary card = gateway.describe(paymentMethodId);
     String replaced = customer.paymentMethodId();
-    customers.savePaymentMethod(idpSubject, paymentMethodId);
+    customers.savePaymentMethod(idpSubject, paymentMethodId, card.expiry());
     if (replaced != null && !replaced.equals(paymentMethodId)) {
       detachQuietly(replaced);
     }
-    return gateway.describe(paymentMethodId);
+    return card;
   }
 
   /** The saved card, if there is one. */

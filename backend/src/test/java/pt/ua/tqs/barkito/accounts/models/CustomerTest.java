@@ -3,42 +3,71 @@ package pt.ua.tqs.barkito.accounts.models;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.YearMonth;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class CustomerTest {
 
+  private static final YearMonth NOW = YearMonth.of(2026, 11);
+
+  private static Customer withCard(YearMonth expiry, int debtCents) {
+    return Customer.restore(UUID.randomUUID(), "sub", "cus_1", "pm_1", expiry, debtCents);
+  }
+
   private static Customer withCardAndDebt(int debtCents) {
-    return Customer.restore(UUID.randomUUID(), "sub", "cus_1", "pm_1", debtCents);
+    return withCard(NOW.plusYears(1), debtCents);
   }
 
   @Test
   void anAccountWithoutAPaymentMethodCannotReserveOrUnlock() {
     Customer customer = Customer.register("sub").linkGatewayCustomer("cus_1");
 
-    assertThatThrownBy(customer::requireCanReserveOrUnlock)
+    assertThatThrownBy(() -> customer.requireCanReserveOrUnlock(NOW))
         .isInstanceOf(ReserveOrUnlockRefusedException.class)
         .hasMessageContaining("payment method");
   }
 
   @Test
   void anAccountWithAPaymentMethodAndNoDebtCanReserveOrUnlock() {
-    assertThatCode(withCardAndDebt(Customer.MAX_DEBT_CENTS)::requireCanReserveOrUnlock)
+    assertThatCode(() -> withCardAndDebt(Customer.MAX_DEBT_CENTS).requireCanReserveOrUnlock(NOW))
         .doesNotThrowAnyException();
   }
 
   @Test
   void anAccountWithOneCentOfDebtCannotReserveOrUnlock() {
-    assertThatThrownBy(withCardAndDebt(Customer.MAX_DEBT_CENTS + 1)::requireCanReserveOrUnlock)
+    assertThatThrownBy(
+            () -> withCardAndDebt(Customer.MAX_DEBT_CENTS + 1).requireCanReserveOrUnlock(NOW))
         .isInstanceOf(ReserveOrUnlockRefusedException.class)
         .hasMessageContaining("debt");
+  }
+
+  @Test
+  void aCardThatExpiresThisMonthIsStillValid() {
+    assertThatCode(() -> withCard(NOW, 0).requireCanReserveOrUnlock(NOW))
+        .doesNotThrowAnyException();
+  }
+
+  @Test
+  void aCardThatExpiredLastMonthCannotReserveOrUnlock() {
+    assertThatThrownBy(() -> withCard(NOW.minusMonths(1), 0).requireCanReserveOrUnlock(NOW))
+        .isInstanceOf(ReserveOrUnlockRefusedException.class)
+        .hasMessageContaining("expired");
   }
 
   @Test
   void removingThePaymentMethodRefusesAgain() {
     Customer customer = withCardAndDebt(0).removePaymentMethod();
 
-    assertThatThrownBy(customer::requireCanReserveOrUnlock)
+    assertThatThrownBy(() -> customer.requireCanReserveOrUnlock(NOW))
         .isInstanceOf(ReserveOrUnlockRefusedException.class);
+  }
+
+  @Test
+  void aPaymentMethodNeedsItsExpiry() {
+    UUID id = UUID.randomUUID();
+
+    assertThatThrownBy(() -> Customer.restore(id, "sub", "cus_1", "pm_1", null, 0))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 }

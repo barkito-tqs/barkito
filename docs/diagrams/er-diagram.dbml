@@ -12,6 +12,7 @@ Table customer {
   birth_date date [not null, note: 'BR1 minimum age']
   gateway_customer_id varchar [note: 'Stripe customer the payment method is attached to, for off-session charges (US-16)']
   payment_method_id varchar [note: 'Stripe payment method, null until saved (BR2)']
+  payment_method_expiry date [note: 'Last month the card can be charged in, read from Stripe when it is saved; null without a card (BR2)']
   debt_cents int [not null, default: 0, note: 'BR2: > 0 blocks reserve and unlock']
   created_at timestamptz [not null, note: 'BR21, BR22 account age']
 }

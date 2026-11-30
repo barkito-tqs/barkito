@@ -17,7 +17,13 @@ import pt.ua.tqs.barkito.payments.port.PaymentGateway;
  */
 public class FakePaymentGateway implements PaymentGateway {
 
-  static final CardSummary TEST_CARD = new CardSummary("visa", "4242", 12, 2034);
+  /** Stripe's Visa test card; any future expiry is accepted, so the fake uses a distant one. */
+  static final int TEST_CARD_EXPIRY_MONTH = 12;
+
+  static final int TEST_CARD_EXPIRY_YEAR = 2034;
+
+  static final CardSummary TEST_CARD =
+      new CardSummary("visa", "4242", TEST_CARD_EXPIRY_MONTH, TEST_CARD_EXPIRY_YEAR);
 
   private final AtomicInteger sequence = new AtomicInteger();
   private final Map<String, String> setupOwners = new ConcurrentHashMap<>();

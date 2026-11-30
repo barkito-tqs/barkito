@@ -34,3 +34,14 @@ Feature: Save a payment method
       | debt | outcome |
       | 0.00 | can     |
       | 0.01 | cannot  |
+
+  @BR2
+  Scenario Outline: A card is valid until the end of its expiry month
+    Given today is 2026-11-30
+    And an end user with a saved card that expires in <expiry>
+    Then the end user <outcome> reserve or unlock a boat
+
+    Examples:
+      | expiry  | outcome |
+      | 2026-11 | can     |
+      | 2026-10 | cannot  |

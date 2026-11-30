@@ -12,6 +12,9 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
@@ -35,7 +38,9 @@ class PaymentMethodServiceTest {
 
   @BeforeEach
   void setUp() {
-    customers = new CustomerService(new InMemoryCustomerRepository());
+    customers =
+        new CustomerService(
+            new InMemoryCustomerRepository(), Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
     service = new PaymentMethodService(customers, gateway);
     when(gateway.createCustomer(any())).thenReturn("cus_1");
     when(gateway.describe(anyString())).thenReturn(CARD);
@@ -74,6 +79,19 @@ class PaymentMethodServiceTest {
     assertThatThrownBy(() -> service.startCardSetup(USER))
         .isInstanceOf(PaymentGatewayException.class);
     assertThat(customers.findOrRegister(USER).gatewayCustomerId()).isNull();
+  }
+
+  @Test
+  void aGatewayFailureDescribingTheNewCardKeepsTheOldOne() {
+    service.startCardSetup(USER);
+    saveCard("seti_1", "pm_1");
+    when(gateway.confirmedPaymentMethod("seti_2", "cus_1")).thenReturn("pm_2");
+    when(gateway.describe("pm_2"))
+        .thenThrow(new PaymentGatewayException("down", new RuntimeException()));
+
+    assertThatThrownBy(() -> service.save(USER, "seti_2"))
+        .isInstanceOf(PaymentGatewayException.class);
+    assertThat(customers.findOrRegister(USER).paymentMethodId()).isEqualTo("pm_1");
   }
 
   @Test
@@ -165,6 +183,7 @@ class PaymentMethodServiceTest {
 
     assertThat(saved).isEqualTo(CARD);
     assertThat(customers.findOrRegister(USER).paymentMethodId()).isEqualTo("pm_1");
+    assertThat(customers.findOrRegister(USER).paymentMethodExpiry()).isEqualTo(CARD.expiry());
     verify(gateway, never()).detach(anyString());
   }
 
