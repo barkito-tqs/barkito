@@ -1,5 +1,6 @@
 package pt.ua.tqs.barkito.accounts.models;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -71,5 +72,23 @@ class CustomerTest {
 
     assertThatThrownBy(() -> Customer.restore(id, "sub", "cus_1", "pm_1", null, 0))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void addingDebtBlocksReservingOrUnlocking() {
+    Customer customer = withCardAndDebt(0);
+
+    customer.addDebt(1);
+
+    assertThat(customer.debtCents()).isEqualTo(1);
+    assertThatThrownBy(() -> customer.requireCanReserveOrUnlock(NOW))
+        .isInstanceOf(ReserveOrUnlockRefusedException.class);
+  }
+
+  @Test
+  void negativeDebtIsRefused() {
+    Customer customer = withCardAndDebt(0);
+
+    assertThatThrownBy(() -> customer.addDebt(-1)).isInstanceOf(IllegalArgumentException.class);
   }
 }

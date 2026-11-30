@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.accounts.application;
 
 import java.time.Clock;
 import java.time.YearMonth;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.barkito.accounts.models.Customer;
@@ -46,6 +47,18 @@ public class CustomerService {
   public Customer removePaymentMethod(String idpSubject) {
     Customer customer = locked(idpSubject);
     customer.removePaymentMethod();
+    return customer;
+  }
+
+  /** The account with this id. */
+  public Customer find(UUID customerId) {
+    return customers.findById(customerId).orElseThrow();
+  }
+
+  /** BR2: adds an amount that could not be charged to the account's pending debt. */
+  public Customer addDebt(UUID customerId, int cents) {
+    Customer customer = customers.findLockedById(customerId).orElseThrow();
+    customer.addDebt(cents);
     return customer;
   }
 
