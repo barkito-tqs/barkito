@@ -42,7 +42,7 @@ Feature: Tickets opened and assigned automatically
     When telemetry reports a fault on the boat "B-53"
     Then the boat "B-53" has 1 ticket
 
-  @BR17
+  @BR17 @BRK-914
   Scenario: A technician at the maximum of open tickets is skipped
     Given the dock "Foz" is at 41.3500, -8.7000
     And the dock "Leça" is at 41.3600, -8.7100
