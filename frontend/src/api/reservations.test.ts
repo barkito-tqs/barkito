@@ -1,7 +1,9 @@
 import { ApiError } from './http';
 import {
   availableBoats,
+  cancelReservation,
   currentReservation,
+  latestReservation,
   reserveBoat,
   type ActiveReservation,
 } from './reservations';
@@ -15,6 +17,17 @@ const RESERVATION: ActiveReservation = {
   status: 'ACTIVE',
   startedAt: '2026-11-29T10:00:00Z',
   expiresAt: '2026-11-29T10:15:00Z',
+  endedAt: null,
+  endReason: null,
+  holdFeeCents: null,
+};
+
+const CANCELLED: ActiveReservation = {
+  ...RESERVATION,
+  status: 'CANCELLED',
+  endedAt: '2026-11-29T10:04:20Z',
+  endReason: 'CANCELLED_BY_USER',
+  holdFeeCents: 125,
 };
 
 function reply(status: number, body: unknown) {
@@ -87,5 +100,43 @@ describe('reservations through the REST API (US-10)', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
 
     expect((await refusal(currentReservation())).status).toBe(503);
+  });
+});
+
+describe('cancelling and ending reservations through the REST API (US-11)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('cancels a reservation by its id and gives the hold fee', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(reply(200, CANCELLED));
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await cancelReservation('r-1')).toEqual(CANCELLED);
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/reservations/r-1/cancel',
+      expect.objectContaining({ method: 'POST' }),
+    );
+  });
+
+  it('shows why a reservation could not be cancelled', async () => {
+    const detail = 'This reservation has already ended.';
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(409, { status: 409, detail })));
+
+    expect((await refusal(cancelReservation('r-1'))).message).toBe(detail);
+  });
+
+  it('gives the latest reservation in any state', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(reply(200, CANCELLED));
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await latestReservation()).toEqual(CANCELLED);
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/reservations/latest', expect.anything());
+  });
+
+  it('gives null when the user never reserved a boat', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(404, { status: 404 })));
+
+    expect(await latestReservation()).toBeNull();
   });
 });

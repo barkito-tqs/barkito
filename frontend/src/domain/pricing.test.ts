@@ -38,6 +38,15 @@ describe('hold fee (BR8)', () => {
     expect(holdFee('STANDARD', 6 * 60)).toBe(150);
   });
 
+  it('always charges the first minute, even when cancelled at once', () => {
+    expect(holdFee('STANDARD', 0)).toBe(25);
+    expect(holdFee('XL', 1)).toBe(50);
+  });
+
+  it('charges 4 min 20 s on XL as 5 minutes: 2.50 €', () => {
+    expect(holdFee('XL', 260)).toBe(250);
+  });
+
   it('is capped at 15 minutes: Standard 3.75 €, XL 7.50 €', () => {
     expect(holdFee('STANDARD', 20 * 60)).toBe(375);
     expect(holdFee('XL', 15 * 60)).toBe(750);
