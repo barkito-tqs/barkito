@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.assertj.core.api.Assertions;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -49,6 +50,8 @@ public class OpenTicketsSteps {
   private final FieldTechnicianRepository technicians;
   private final SimulatedTelemetrySource telemetry;
 
+  @Autowired private ScenarioFleet fleet;
+
   private final Map<String, UUID> dockIds = new HashMap<>();
   private final Map<String, UUID> berthOfBoat = new HashMap<>();
 
@@ -74,6 +77,7 @@ public class OpenTicketsSteps {
     Dock dock =
         docks.save(new Dock(UUID.randomUUID(), name, null, new Position(latitude, longitude)));
     dockIds.put(name, dock.id());
+    fleet.dock(name, dock.id());
   }
 
   /** The technician keeps the same id in every scenario, so saving them again moves their dock. */
