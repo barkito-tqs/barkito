@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
 
-/** Reads and stores Field Technicians and the docks they cover (BR17, US-39). */
+/** Reads and stores Field Technicians and the dock each is in charge of (BR17, US-39). */
 public interface FieldTechnicianRepository {
 
   FieldTechnician save(FieldTechnician technician);
