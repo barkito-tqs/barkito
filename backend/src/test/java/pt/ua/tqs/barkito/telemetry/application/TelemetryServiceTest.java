@@ -17,6 +17,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.UnexpectedRollbackException;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
@@ -62,6 +63,16 @@ class TelemetryServiceTest {
   void aReadingTheDatabaseRefusesIsDroppedAndLogged(CapturedOutput output) {
     when(parser.parse(PAYLOAD)).thenReturn(Optional.of(new TelemetryReading("B-16", STATUS)));
     when(boats.recordStatus("B-16", STATUS)).thenThrow(new DataIntegrityViolationException("x"));
+
+    assertThatCode(() -> service.accept(PAYLOAD)).doesNotThrowAnyException();
+
+    assertThat(output).contains("Dropping the telemetry reading").contains("B-16");
+  }
+
+  @Test
+  void aReadingWhoseTransactionIsRolledBackIsDroppedAndLogged(CapturedOutput output) {
+    when(parser.parse(PAYLOAD)).thenReturn(Optional.of(new TelemetryReading("B-16", STATUS)));
+    when(boats.recordStatus("B-16", STATUS)).thenThrow(new UnexpectedRollbackException("x"));
 
     assertThatCode(() -> service.accept(PAYLOAD)).doesNotThrowAnyException();
 

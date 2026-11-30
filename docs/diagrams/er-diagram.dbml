@@ -176,11 +176,11 @@ Table ticket {
   on_site_due_at timestamptz [note: 'TOW only']
   arrived_at timestamptz [note: 'PLANNED, added with US-25. TOW only']
   closed_at timestamptz [note: 'time-to-repair KPI']
+  problem_report_id uuid [unique, note: 'PLANNED, added with US-38 (ref: - problem_report.id). Null unless opened by a user report']
 
   indexes {
     technician_id [name: 'ticket_open_by_technician', note: 'partial: WHERE status = OPEN']
   }
-  problem_report_id uuid [unique, note: 'PLANNED, added with US-38 (ref: - problem_report.id). Null unless opened by a user report']
 }
 
 Table ticket_note {

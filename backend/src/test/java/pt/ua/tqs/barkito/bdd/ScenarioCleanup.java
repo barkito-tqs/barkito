@@ -9,6 +9,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * in PostgreSQL, so that the fixed codes and names of the features ("B-16", "Old Market") are free
  * again for the next scenario. The docks and technicians the dev profile seeds, and their boats,
  * stay: other tests read them. Rows go in the order their foreign keys allow.
+ *
+ * <p>It assumes scenarios and integration tests run sequentially in one JVM: parallel execution in
+ * the same JVM would let its blanket deletes remove the rows of other tests. The seeded rows stay
+ * safe only while no scenario touches the seeded {@code BK-*} boats or adds berths to the seeded
+ * {@code d0c0a000-*} docks.
  */
 public class ScenarioCleanup {
 

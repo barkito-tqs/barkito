@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionException;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.telemetry.port.TelemetrySource;
 
@@ -45,7 +46,7 @@ public class TelemetryService {
                 if (boats.recordStatus(reading.boatCode(), reading.status()).isEmpty()) {
                   LOG.warn("Ignoring telemetry for unknown boat {}", reading.boatCode());
                 }
-              } catch (DataAccessException e) {
+              } catch (DataAccessException | TransactionException e) {
                 LOG.warn("Dropping the telemetry reading of boat {}", reading.boatCode(), e);
               }
             });

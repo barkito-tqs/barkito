@@ -233,8 +233,9 @@ class TicketServiceTest {
         .doesNotThrowAnyException();
   }
 
+  /** A non-database failure while choosing; a database error would fail the boat change instead. */
   @Test
-  void aFailureWhileChoosingTheTechnicianStillOpensTheTicketUnassigned() {
+  void aNonDatabaseFailureWhileChoosingTheTechnicianStillOpensTheTicketUnassigned() {
     when(technicians.findAllByOrderByNameAsc())
         .thenThrow(new IllegalStateException("technicians unavailable"));
     Boat boat = boat(BoatState.TOW_REQUIRED, mooredAt(MARKET_BERTH));

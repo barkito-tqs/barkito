@@ -73,10 +73,10 @@ public class TicketService {
    * boat from running together, so they cannot open the same ticket twice.
    *
    * <p>The listener runs inside the fleet's state change, in its transaction, so the boat and its
-   * ticket commit together. A failure here is logged and not thrown, so that a maintenance problem
-   * never fails a telemetry reading or an operator action. A failure to pick the technician still
-   * opens the ticket, unassigned. A failure to store the ticket rolls the boat change back with it:
-   * the failed statement leaves the transaction unable to commit.
+   * ticket commit together. A failure that is not a database error is logged and not thrown, so
+   * that a maintenance problem does not fail a telemetry reading or an operator action. A database
+   * error cannot be swallowed here: it leaves the transaction unable to commit, so the boat change
+   * fails as a whole.
    */
   @EventListener
   public void onBoatStateChanged(BoatStateChanged event) {
@@ -106,8 +106,9 @@ public class TicketService {
 
   /**
    * The technician for a new ticket (BR17), or empty when none can take it. A failure while
-   * choosing is logged and leaves the ticket unassigned, so that {@link #assignUnassignedTickets}
-   * can assign it later.
+   * choosing that is not a database error is logged and leaves the ticket unassigned, so that
+   * {@link #assignUnassignedTickets} can assign it later. A database failure fails the boat change
+   * as a whole.
    */
   private Optional<FieldTechnician> technicianFor(Boat boat, TicketType type) {
     try {
