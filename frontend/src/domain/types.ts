@@ -43,6 +43,8 @@ export interface Boat {
   /** Code printed below the boat's QR code (US-12). */
   unlockCode: string;
   reservedBy: string | null;
+  /** True for a boat from the API that has sent no telemetry yet, so its battery is unknown. */
+  awaitingTelemetry?: boolean;
 }
 
 export interface Reservation {

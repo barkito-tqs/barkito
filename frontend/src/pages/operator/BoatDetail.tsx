@@ -1,14 +1,20 @@
 import { ArrowLeft, Archive, Power, PowerOff, Ship } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ApiError, activateBoat, deactivateBoat, retireBoat, useStore } from '../../api/store';
+import {
+  ApiError,
+  activateBoat,
+  deactivateBoat,
+  loadBoat,
+  retireBoat,
+  useStore,
+} from '../../api/store';
 import { Alert, Battery, Dialog, Empty, StateBadge, TypeChip } from '../../components/ui';
 import type { Boat, BoatState } from '../../domain/types';
 import { STATE_LABEL, TICKET_LABEL, formatTime } from '../../lib/format';
 
 type Action = 'activate' | 'deactivate' | 'retire';
 
-const RETIRABLE: BoatState[] = ['INACTIVE', 'REPAIR_REQUIRED', 'TOW_REQUIRED', 'RETURN_REQUIRED'];
 const DEACTIVATABLE: BoatState[] = ['AVAILABLE', 'CHARGING'];
 
 const COPY: Record<
@@ -44,6 +50,11 @@ export function BoatDetail() {
   const fromDock = docks.find((d) => d.id === params.get('from'));
   const [pending, setPending] = useState<Action | null>(null);
   const [result, setResult] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (boatId) void loadBoat(boatId);
+  }, [boatId]);
 
   if (!boat) {
     return (
@@ -61,13 +72,14 @@ export function BoatDetail() {
   const open = tickets.filter((t) => t.boatId === boat.id && !t.closedAt);
   const canActivate = boat.state === 'INACTIVE';
   const canDeactivate = DEACTIVATABLE.includes(boat.state);
-  const canRetire = RETIRABLE.includes(boat.state);
 
-  function confirm() {
+  // Retire stays disabled until its endpoint exists (US-06); see the Retire row below.
+  async function confirm() {
     if (!pending || !boat) return;
     const run = { activate: activateBoat, deactivate: deactivateBoat, retire: retireBoat }[pending];
+    setBusy(true);
     try {
-      run(boat.id);
+      await run(boat.id);
       setResult({
         tone: 'ok',
         text: `${boat.code}: ${pending === 'retire' ? 'retired' : pending === 'activate' ? 'activated' : 'deactivated'}.`,
@@ -77,6 +89,8 @@ export function BoatDetail() {
         tone: 'danger',
         text: e instanceof ApiError ? e.message : 'Something went wrong.',
       });
+    } finally {
+      setBusy(false);
     }
     setPending(null);
   }
@@ -110,7 +124,7 @@ export function BoatDetail() {
             <div>
               <dt>Battery</dt>
               <dd>
-                <Battery level={boat.battery} />
+                {boat.awaitingTelemetry ? 'No telemetry yet' : <Battery level={boat.battery} />}
               </dd>
             </div>
             <div>
@@ -126,7 +140,7 @@ export function BoatDetail() {
             </div>
             <div>
               <dt>Code below the QR code</dt>
-              <dd className="num">{boat.unlockCode}</dd>
+              <dd className="num">{boat.unlockCode || '—'}</dd>
             </div>
           </dl>
           {open.length > 0 && (
@@ -168,8 +182,10 @@ export function BoatDetail() {
             icon={<Archive aria-hidden="true" />}
             title="Retire"
             text="Remove a lost or irreparable boat from the fleet for good."
-            enabled={canRetire}
-            disabledText="Only an inactive boat, or one that needs repair, towing or return, can be retired."
+            // US-06: no retire endpoint yet, and a retirement kept only in the browser would come
+            // back with the next load from the API.
+            enabled={false}
+            disabledText="Retiring a boat is not available yet (US-06)."
             onClick={() => setPending('retire')}
             danger
           />
@@ -188,7 +204,8 @@ export function BoatDetail() {
               <button
                 type="button"
                 className={`btn ${pending === 'retire' ? 'btn-danger-solid' : 'btn-primary'}`}
-                onClick={confirm}
+                disabled={busy}
+                onClick={() => void confirm()}
               >
                 {COPY[pending].confirm(boat)}
               </button>
