@@ -176,37 +176,28 @@ class DepositServiceTest {
   }
 
   @Test
-  void aFailedCaptureChargesTheWholeDueAndOnlyAFailedChargeBecomesDebt() {
+  void aFailedCaptureIsRethrownAndNothingIsRecordedOrCharged() {
     depositOf(STANDARD_DEPOSIT);
-    doThrow(new PaymentGatewayException("expired", null))
+    doThrow(new PaymentGatewayException("timeout", null))
         .when(gateway)
         .capture(any(), anyInt(), any());
-    when(gateway.charge(any(), any(), anyInt(), any()))
-        .thenThrow(new PaymentGatewayException("declined", null));
 
-    service.settle(TRIP, 1200);
-
-    verify(gateway).charge("cus_1", "pm_1", 1200, "charge-" + TRIP);
-    verify(customers).addDebt(CUSTOMER_ID, 1200);
-    assertThat(statusOf(CAPTURE)).isEqualTo(FAILED);
+    assertThatThrownBy(() -> service.settle(TRIP, STANDARD_DEPOSIT + 1))
+        .isInstanceOf(PaymentGatewayException.class);
+    assertThat(saved).isEmpty();
+    verify(gateway, never()).cancelAuthorisation(any(), any());
+    verify(gateway, never()).charge(any(), any(), anyInt(), any());
   }
 
   @Test
-  void aFailedCaptureReleasesTheAuthorisationAsBestEffort() {
+  void aFailedReleaseIsRethrownAndNothingIsRecorded() {
     depositOf(STANDARD_DEPOSIT);
-    doThrow(new PaymentGatewayException("expired", null))
-        .when(gateway)
-        .capture(any(), anyInt(), any());
-    doThrow(new PaymentGatewayException("unavailable", null))
+    doThrow(new PaymentGatewayException("timeout", null))
         .when(gateway)
         .cancelAuthorisation(any(), any());
-    when(gateway.charge("cus_1", "pm_1", 1200, "charge-" + TRIP)).thenReturn("pi_chg");
 
-    service.settle(TRIP, 1200);
-
-    verify(gateway).cancelAuthorisation("pi_dep", "cancel-" + TRIP);
-    assertThat(amountOf(CHARGE)).isEqualTo(1200);
-    verify(customers, never()).addDebt(any(), anyInt());
+    assertThatThrownBy(() -> service.settle(TRIP, 0)).isInstanceOf(PaymentGatewayException.class);
+    assertThat(saved).isEmpty();
   }
 
   @Test

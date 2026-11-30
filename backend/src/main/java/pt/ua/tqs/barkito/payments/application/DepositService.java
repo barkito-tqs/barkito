@@ -3,8 +3,6 @@ package pt.ua.tqs.barkito.payments.application;
 import java.time.Clock;
 import java.util.EnumSet;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
@@ -32,8 +30,6 @@ import pt.ua.tqs.barkito.payments.repository.PaymentRepository;
 @Service
 @Transactional
 public class DepositService {
-
-  private static final Logger LOG = LoggerFactory.getLogger(DepositService.class);
   private static final String DEPOSIT_KEY = "deposit-";
   private static final String CAPTURE_KEY = "capture-";
   private static final String CANCEL_KEY = "cancel-";
@@ -80,13 +76,15 @@ public class DepositService {
 
   /**
    * Pays for a trip from its deposit: captures up to the deposit, releases the rest, and charges
-   * what exceeds it. When the capture fails, the authorisation is released, as best effort, and the
-   * whole amount due is charged instead. An amount that cannot be charged, or an account with no
-   * saved card, becomes the account's debt. The deposit is read locked, so that two settlements of
-   * the same trip queue and the second one is refused.
+   * what exceeds it. An amount that cannot be charged, or an account with no saved card, becomes
+   * the account's debt. The deposit is read locked, so that two settlements of the same trip queue
+   * and the second one is refused. When the capture or the release fails, nothing is recorded and
+   * nothing is charged: a timeout may hide a capture that went through, so the caller retries, and
+   * the idempotency keys keep the retry from moving the money twice.
    *
    * @throws IllegalStateException when the trip has no deposit or it was already settled
    * @throws IllegalArgumentException when the amount due is negative
+   * @throws PaymentGatewayException when the capture or the release fails
    */
   public void settle(UUID tripId, int amountDueCents) {
     Payment deposit =
@@ -104,29 +102,16 @@ public class DepositService {
     String reference = deposit.gatewayReference();
     int captured = Math.min(amountDueCents, deposit.amountCents());
     int released = deposit.amountCents() - captured;
-    int toCharge;
-    try {
-      if (captured > 0) {
-        gateway.capture(reference, captured, CAPTURE_KEY + tripId);
-      } else {
-        gateway.cancelAuthorisation(reference, CANCEL_KEY + tripId);
-      }
-      if (captured > 0) {
-        record(
-            customerId, tripId, PaymentKind.CAPTURE, PaymentStatus.CAPTURED, captured, reference);
-      }
-      if (released > 0) {
-        record(
-            customerId, tripId, PaymentKind.RELEASE, PaymentStatus.RELEASED, released, reference);
-      }
-      toCharge = amountDueCents - captured;
-    } catch (PaymentGatewayException e) {
-      record(customerId, tripId, PaymentKind.CAPTURE, PaymentStatus.FAILED, captured, reference);
-      if (captured > 0) {
-        cancelQuietly(reference, tripId);
-      }
-      toCharge = amountDueCents;
+    if (captured > 0) {
+      gateway.capture(reference, captured, CAPTURE_KEY + tripId);
+      record(customerId, tripId, PaymentKind.CAPTURE, PaymentStatus.CAPTURED, captured, reference);
+    } else {
+      gateway.cancelAuthorisation(reference, CANCEL_KEY + tripId);
     }
+    if (released > 0) {
+      record(customerId, tripId, PaymentKind.RELEASE, PaymentStatus.RELEASED, released, reference);
+    }
+    int toCharge = amountDueCents - captured;
     if (toCharge > 0) {
       chargeOrRecordDebt(customerId, tripId, toCharge);
     }
@@ -147,14 +132,6 @@ public class DepositService {
     } catch (PaymentGatewayException e) {
       record(customerId, tripId, PaymentKind.CHARGE, PaymentStatus.FAILED, cents, null);
       customers.addDebt(customerId, cents);
-    }
-  }
-
-  private void cancelQuietly(String reference, UUID tripId) {
-    try {
-      gateway.cancelAuthorisation(reference, CANCEL_KEY + tripId);
-    } catch (PaymentGatewayException e) {
-      LOG.warn("Could not release the deposit of trip {} after a failed capture", tripId, e);
     }
   }
 
