@@ -25,6 +25,9 @@ public interface FieldTechnicianRepository extends JpaRepository<FieldTechnician
   @Query("select t from FieldTechnician t order by t.name, t.id")
   List<FieldTechnician> findAllLockedForAssignment();
 
+  /** The technician in charge of this dock, if it has one (BR17, US-39). */
+  Optional<FieldTechnician> findByAssignedDockId(UUID dockId);
+
   /** The technician who signs in with this token subject (US-22). */
   Optional<FieldTechnician> findByIdpSubject(String idpSubject);
 }

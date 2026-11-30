@@ -47,9 +47,8 @@ class FieldTechnicianServiceTest {
   @InjectMocks private FieldTechnicianService service;
 
   @BeforeEach
-  void twoTechnicians() {
+  void tiagoExists() {
     when(technicians.findById(TIAGO.id())).thenReturn(Optional.of(TIAGO));
-    when(technicians.findAllByOrderByNameAsc()).thenReturn(List.of(RUI, TIAGO));
   }
 
   @Test
@@ -69,6 +68,7 @@ class FieldTechnicianServiceTest {
   @Test
   void aDockThatAlreadyHasATechnicianIsRefusedAndNothingChanges() {
     when(docks.findById(STATION.id())).thenReturn(Optional.of(new DockDetails(STATION, List.of())));
+    when(technicians.findByAssignedDockId(STATION.id())).thenReturn(Optional.of(RUI));
 
     assertThatThrownBy(() -> service.assignDock(TIAGO.id(), STATION.id()))
         .isInstanceOf(DockAlreadyAssignedException.class)

@@ -49,9 +49,7 @@ public class FieldTechnicianService {
             .orElseThrow(() -> new FieldTechnicianNotFoundException(technicianId));
     DockDetails dock = docks.findById(dockId).orElseThrow(() -> new DockNotFoundException(dockId));
     Optional<FieldTechnician> inCharge =
-        technicians.findAllByOrderByNameAsc().stream()
-            .filter(other -> other.isAssignedTo(dockId) && !other.id().equals(technicianId))
-            .findFirst();
+        technicians.findByAssignedDockId(dockId).filter(other -> !other.id().equals(technicianId));
     if (inCharge.isPresent()) {
       throw new DockAlreadyAssignedException(dock.dock().name(), inCharge.get().name());
     }
@@ -60,7 +58,7 @@ public class FieldTechnicianService {
       moved = technicians.saveAndFlush(technician.movedTo(dockId));
     } catch (DataIntegrityViolationException e) {
       // Another technician took the dock between the check and the update.
-      throw new DockAlreadyAssignedException(dock.dock().name(), "another technician");
+      throw new DockAlreadyAssignedException(dock.dock().name());
     }
     tickets.assignUnassignedTickets();
     return moved;

@@ -10,4 +10,9 @@ public class DockAlreadyAssignedException extends RuntimeException {
             + technicianName
             + ". Move them to another dock first.");
   }
+
+  /** When the holder is not known, as when the database refuses a second technician. */
+  public DockAlreadyAssignedException(String dockName) {
+    super(dockName + " already has a Field Technician. Move them to another dock first.");
+  }
 }
