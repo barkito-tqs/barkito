@@ -1,16 +1,66 @@
 import { ArrowRight, MapPin, ScanLine, Ship } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ApiError, activeReservationOf, activeTripOf, reserve, useStore } from '../../api/store';
+import {
+  availableBoats,
+  currentReservation,
+  reserveBoat,
+  type ActiveReservation,
+  type AvailableBoat,
+} from '../../api/reservations';
+import { ApiError, activeTripOf, useStore } from '../../api/store';
 import { useUser } from '../../auth/session';
 import { CanalMap } from '../../components/CanalMap';
 import { Alert, Battery, Dialog, Empty, PageHead, TypeChip } from '../../components/ui';
 import { PRICES, formatCents } from '../../domain/pricing';
-import { RULES, freeBerths, isBookable } from '../../domain/rules';
-import type { Boat, BoatType } from '../../domain/types';
+import { RULES, freeBerths } from '../../domain/rules';
+import type { BoatType } from '../../domain/types';
 import { BOAT_TYPE_LABEL } from '../../lib/format';
 
 type TypeFilter = BoatType | 'ALL';
+
+/** A boat the user picked to reserve, with the dock it is moored at. */
+interface Pick {
+  boat: AvailableBoat;
+  dockId: string;
+}
+
+const errorMessage = (e: unknown) =>
+  e instanceof ApiError ? e.message : 'Something went wrong. Try again.';
+
+/**
+ * The bookable boats of every dock and the user's reservation, from the REST API (US-09, US-10).
+ * The docks themselves come from the store: they have the ids the backend seeds.
+ */
+function useBookableBoats(dockIds: string[]) {
+  const [boatsByDock, setBoatsByDock] = useState<Record<string, AvailableBoat[]>>({});
+  const [reservation, setReservation] = useState<ActiveReservation | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const key = dockIds.join(',');
+
+  useEffect(() => {
+    let current = true;
+    const ids = key ? key.split(',') : [];
+    Promise.all([
+      Promise.all(ids.map((id) => availableBoats(id).then((boats) => [id, boats] as const))),
+      currentReservation(),
+    ])
+      .then(([perDock, active]) => {
+        if (!current) return;
+        setBoatsByDock(Object.fromEntries(perDock));
+        setReservation(active);
+        setLoadError(null);
+      })
+      .catch((e: unknown) => {
+        if (current) setLoadError(errorMessage(e));
+      });
+    return () => {
+      current = false;
+    };
+  }, [key]);
+
+  return { boatsByDock, reservation, loadError };
+}
 
 const TYPE_FILTERS: { value: TypeFilter; label: string }[] = [
   { value: 'ALL', label: 'All' },
@@ -23,21 +73,20 @@ export function FindBoats() {
   const user = useUser();
   const docks = useStore((s) => s.docks);
   const boats = useStore((s) => s.boats);
-  useStore((s) => s.reservations);
   useStore((s) => s.trips);
   const [params, setParams] = useSearchParams();
   const type = (params.get('type') as TypeFilter) || 'ALL';
   const dockId = params.get('dock');
-  const [pending, setPending] = useState<Boat | null>(null);
+  const [pending, setPending] = useState<Pick | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
 
-  const reservation = activeReservationOf(user.id);
+  const { boatsByDock, reservation, loadError } = useBookableBoats(docks.map((d) => d.id));
   const trip = activeTripOf(user.id);
 
-  const bookable = boats.filter((b) => isBookable(b) && (type === 'ALL' || b.type === type));
-  const bookableAt = (id: string) => bookable.filter((b) => b.dockId === id);
+  const bookableAt = (id: string) =>
+    (boatsByDock[id] ?? []).filter((b) => type === 'ALL' || b.type === type);
   const selectedDock = docks.find((d) => d.id === dockId) ?? null;
   /** Clicking the selected dock again clears the selection (BRK-506). */
   const toggled = (id: string) => (id === dockId ? null : id);
@@ -53,16 +102,16 @@ export function FindBoats() {
     return `?${p.toString()}`;
   }
 
-  function confirmReserve() {
+  async function confirmReserve() {
     if (!pending) return;
     setBusy(true);
     try {
-      reserve(user.id, pending.id);
+      await reserveBoat(pending.boat.id);
       setPending(null);
       setError(null);
       navigate('/trip');
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -91,6 +140,8 @@ export function FindBoats() {
           </nav>
         }
       />
+
+      {loadError && <Alert tone="danger">{loadError}</Alert>}
 
       {(reservation || trip) && (
         <Alert tone="info">
@@ -166,14 +217,14 @@ export function FindBoats() {
                           {RULES.capacity[b.type]} people
                         </span>
                       </div>
-                      <Battery level={b.battery} />
+                      <Battery level={b.batteryPercent} />
                       <button
                         type="button"
                         className="btn btn-primary btn-sm"
                         disabled={Boolean(reservation || trip)}
                         onClick={() => {
                           setError(null);
-                          setPending(b);
+                          setPending({ boat: b, dockId: selectedDock.id });
                         }}
                       >
                         Reserve
@@ -230,12 +281,13 @@ export function FindBoats() {
       <Dialog open={pending !== null} onClose={() => setPending(null)} labelledBy="reserve-title">
         {pending && (
           <>
-            <h2 id="reserve-title">Reserve {pending.code}?</h2>
+            <h2 id="reserve-title">Reserve {pending.boat.code}?</h2>
             <p className="muted">
               We hold the boat for {RULES.holdMinutes} minutes. You pay{' '}
-              {formatCents(PRICES.holdPerMinute[pending.type])} per started minute until you unlock
-              it, up to {formatCents(PRICES.holdPerMinute[pending.type] * RULES.holdMinutes)}. The
-              hold fee is added to your trip.
+              {formatCents(PRICES.holdPerMinute[pending.boat.type])} per started minute until you
+              unlock it, up to{' '}
+              {formatCents(PRICES.holdPerMinute[pending.boat.type] * RULES.holdMinutes)}. The hold
+              fee is added to your trip.
             </p>
             <dl className="facts">
               <div>
@@ -245,13 +297,14 @@ export function FindBoats() {
               <div>
                 <dt>Type</dt>
                 <dd>
-                  {BOAT_TYPE_LABEL[pending.type]} · up to {RULES.capacity[pending.type]} people
+                  {BOAT_TYPE_LABEL[pending.boat.type]} · up to {RULES.capacity[pending.boat.type]}{' '}
+                  people
                 </dd>
               </div>
               <div>
                 <dt>Battery</dt>
                 <dd>
-                  <Battery level={pending.battery} />
+                  <Battery level={pending.boat.batteryPercent} />
                 </dd>
               </div>
             </dl>
@@ -263,10 +316,10 @@ export function FindBoats() {
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={confirmReserve}
+                onClick={() => void confirmReserve()}
                 disabled={busy}
               >
-                {busy ? 'Reserving…' : `Reserve ${pending.code}`}
+                {busy ? 'Reserving…' : `Reserve ${pending.boat.code}`}
               </button>
             </div>
           </>

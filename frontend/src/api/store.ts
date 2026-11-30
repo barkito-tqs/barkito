@@ -3,7 +3,6 @@ import { holdFee, tripCharges } from '../domain/pricing';
 import {
   RULES,
   batteryAlert,
-  canReserveAt,
   canUnlockAt,
   fitsCapacity,
   freeBerths,
@@ -180,44 +179,6 @@ function checkAge(user: User, type: BoatType) {
       `${type === 'XL' ? 'XL' : 'Standard'} boats need a skipper aged ${min} or over.`,
     );
   }
-}
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-const MAX_EXPIRED_PER_DAY = 2;
-
-/** US-10: reserve a boat for up to 15 minutes. */
-export function reserve(userId: string, boatId: string): Reservation {
-  const user = findUser(userId);
-  const boat = findBoat(boatId);
-  checkAccount(user);
-  const recentExpired = (state.expiredReservations[userId] ?? []).filter(
-    (t) => Date.now() - t < DAY_MS,
-  );
-  if (recentExpired.length >= MAX_EXPIRED_PER_DAY) {
-    throw new ApiError(
-      409,
-      'Two reservations expired in the last 24 hours, so reservations are blocked until midnight. You can still unlock a boat at the dock.',
-    );
-  }
-  if (!canReserveAt(new Date())) {
-    throw new ApiError(
-      409,
-      `Reservations are closed. You can still unlock a boat at the dock until ${state.settings.closesAt}.`,
-    );
-  }
-  if (!isBookable(boat)) {
-    throw new ApiError(
-      409,
-      'This boat was just taken or its battery is too low. Pick another boat.',
-    );
-  }
-  checkAge(user, boat.type);
-  const reservation: Reservation = { id: `R-${Date.now()}`, boatId, userId, startedAt: Date.now() };
-  set({
-    reservations: [...state.reservations, reservation],
-    boats: patchBoat(boatId, { state: 'RESERVED', reservedBy: userId }),
-  });
-  return reservation;
 }
 
 /** US-11: cancelling pays the started minutes of hold. Returns the fee in cents. */

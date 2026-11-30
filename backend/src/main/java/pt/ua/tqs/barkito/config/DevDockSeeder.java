@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Dock;
@@ -19,7 +20,11 @@ import pt.ua.tqs.barkito.fleet.repository.DockRepository;
  */
 @Component
 @Profile("dev")
+@Order(DevDockSeeder.ORDER)
 public class DevDockSeeder implements ApplicationRunner {
+
+  /** Runs before the seeders that need the docks, such as {@link DevBoatSeeder}. */
+  static final int ORDER = 0;
 
   /** A dock to seed: its berths are numbered from 1, the first {@code inService} in service. */
   record SeedDock(
