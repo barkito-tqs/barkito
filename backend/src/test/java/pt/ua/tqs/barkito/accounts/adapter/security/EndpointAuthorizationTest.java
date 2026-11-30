@@ -10,7 +10,9 @@ import static pt.ua.tqs.barkito.accounts.adapter.security.TestRoles.as;
 
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.RequestDispatcher;
+import java.time.Instant;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,10 +39,15 @@ import pt.ua.tqs.barkito.fleet.controller.BoatController;
 import pt.ua.tqs.barkito.fleet.controller.DockController;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.maintenance.application.TicketDetails;
 import pt.ua.tqs.barkito.maintenance.application.TicketService;
+import pt.ua.tqs.barkito.maintenance.controller.TechnicianTicketController;
 import pt.ua.tqs.barkito.maintenance.controller.TicketController;
 import pt.ua.tqs.barkito.trips.application.ReservationService;
 import pt.ua.tqs.barkito.trips.controller.ReservationController;
+import pt.ua.tqs.barkito.maintenance.models.Ticket;
+import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
+import pt.ua.tqs.barkito.maintenance.models.TicketType;
 
 /**
  * The authorization matrix (US-02): every endpoint lets in only its role. Add a row to {@link
@@ -52,6 +59,7 @@ import pt.ua.tqs.barkito.trips.controller.ReservationController;
   DockController.class,
   TicketController.class,
   ReservationController.class
+  TechnicianTicketController.class
 })
 @Import(SecuredWebMvcTestConfig.class)
 class EndpointAuthorizationTest {
@@ -72,6 +80,9 @@ class EndpointAuthorizationTest {
     new Endpoint(HttpMethod.GET, "/api/v1/tickets", Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/reservations", Role.END_USER),
     new Endpoint(HttpMethod.GET, "/api/v1/reservations/current", Role.END_USER),
+    new Endpoint(HttpMethod.GET, "/api/v1/technician/tickets", Role.TECHNICIAN),
+    new Endpoint(HttpMethod.POST, "/api/v1/technician/tickets/" + ID + "/notes", Role.TECHNICIAN),
+    new Endpoint(HttpMethod.POST, "/api/v1/technician/tickets/" + ID + "/closure", Role.TECHNICIAN),
   };
 
   @Autowired private MockMvc mockMvc;
@@ -111,6 +122,19 @@ class EndpointAuthorizationTest {
     Boat boat = Boat.register("B-16", BoatType.XL, ID);
     when(boatService.activate(any())).thenReturn(boat);
     when(boatService.deactivate(any())).thenReturn(boat);
+    Ticket ticket =
+        new Ticket(
+            ID,
+            ID,
+            TicketType.CHARGE,
+            TicketStatus.CLOSED,
+            ID,
+            Instant.EPOCH,
+            Instant.EPOCH,
+            null,
+            Instant.EPOCH);
+    when(ticketService.close(any(), any()))
+        .thenReturn(new TicketDetails(ticket, "B-16", "Tiago Ferreira", List.of()));
   }
 
   @ParameterizedTest

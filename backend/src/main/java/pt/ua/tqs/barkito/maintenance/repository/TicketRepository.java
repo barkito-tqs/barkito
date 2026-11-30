@@ -1,6 +1,7 @@
 package pt.ua.tqs.barkito.maintenance.repository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
 import pt.ua.tqs.barkito.maintenance.models.TicketType;
@@ -13,7 +14,12 @@ public interface TicketRepository {
   /** Every ticket, ordered by SLA deadline. */
   List<Ticket> findAll();
 
-  /** The open tickets assigned to a technician. */
+  Optional<Ticket> findById(UUID id);
+
+  /** The open tickets assigned to a technician, ordered by SLA deadline (US-22). */
+  List<Ticket> findOpenByTechnician(UUID technicianId);
+
+  /** The number of open tickets assigned to a technician. */
   long countOpenByTechnician(UUID technicianId);
 
   /** The open tickets that have no technician, ordered by SLA deadline. */
