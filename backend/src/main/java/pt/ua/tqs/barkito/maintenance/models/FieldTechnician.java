@@ -20,4 +20,9 @@ public record FieldTechnician(UUID id, String idpSubject, String name, UUID assi
   public boolean isAssignedTo(UUID dockId) {
     return assignedDockId.equals(dockId);
   }
+
+  /** US-39: the same technician, now in charge of this dock; open tickets are not affected. */
+  public FieldTechnician movedTo(UUID dockId) {
+    return new FieldTechnician(id, idpSubject, name, dockId);
+  }
 }

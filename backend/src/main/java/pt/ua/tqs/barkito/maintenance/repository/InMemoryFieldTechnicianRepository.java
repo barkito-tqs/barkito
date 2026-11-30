@@ -21,6 +21,11 @@ public class InMemoryFieldTechnicianRepository implements FieldTechnicianReposit
   }
 
   @Override
+  public Optional<FieldTechnician> findById(UUID id) {
+    return Optional.ofNullable(technicians.get(id));
+  }
+
+  @Override
   public List<FieldTechnician> findAll() {
     return technicians.values().stream()
         .sorted(Comparator.comparing(FieldTechnician::name))
