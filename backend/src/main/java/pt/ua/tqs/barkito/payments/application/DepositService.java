@@ -1,0 +1,133 @@
+package pt.ua.tqs.barkito.payments.application;
+
+import java.time.Clock;
+import java.util.EnumSet;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import pt.ua.tqs.barkito.accounts.application.CustomerService;
+import pt.ua.tqs.barkito.accounts.models.Customer;
+import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.payments.models.DepositDeclinedException;
+import pt.ua.tqs.barkito.payments.models.Payment;
+import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
+import pt.ua.tqs.barkito.payments.models.PaymentKind;
+import pt.ua.tqs.barkito.payments.models.PaymentStatus;
+import pt.ua.tqs.barkito.payments.port.PaymentGateway;
+import pt.ua.tqs.barkito.payments.repository.PaymentRepository;
+
+/**
+ * US-17: the deposit of a trip (BR13). Unlocking (US-12) calls {@link #hold} before it sends the
+ * unlock command, and calls {@code settle(tripId, 0)} if the unlock then fails. Ending a trip
+ * (US-13) calls {@link #settle} with the trip price. The deposit pays for the trip up to its amount
+ * and the rest of it is released; what exceeds it is charged at once, and only what cannot be
+ * charged becomes debt (BR2).
+ */
+@Service
+@Transactional
+public class DepositService {
+
+  private final CustomerService customers;
+  private final PaymentGateway gateway;
+  private final PaymentRepository payments;
+  private final Clock clock;
+
+  public DepositService(
+      CustomerService customers, PaymentGateway gateway, PaymentRepository payments, Clock clock) {
+    this.customers = customers;
+    this.gateway = gateway;
+    this.payments = payments;
+    this.clock = clock;
+  }
+
+  /**
+   * Authorises the deposit of the boat type on the account's saved card. Nothing is recorded when
+   * it fails. Callers check {@link CustomerService#requireCanReserveOrUnlock} first.
+   *
+   * @throws DepositDeclinedException when the card declines the deposit
+   * @throws PaymentGatewayException when the gateway fails
+   * @throws IllegalStateException when the account has no payment method
+   */
+  public void hold(String idpSubject, UUID tripId, BoatType type) {
+    Customer customer = customers.findOrRegister(idpSubject);
+    if (customer.paymentMethodId() == null) {
+      throw new IllegalStateException("A deposit needs a saved payment method");
+    }
+    int cents = type.depositCents();
+    String reference =
+        gateway.authoriseDeposit(customer.gatewayCustomerId(), customer.paymentMethodId(), cents);
+    record(customer.id(), tripId, PaymentKind.DEPOSIT, PaymentStatus.AUTHORISED, cents, reference);
+  }
+
+  /**
+   * Pays for a trip from its deposit: captures up to the deposit, releases the rest, and charges
+   * what exceeds it. When the capture fails, the whole amount due is charged instead. An amount
+   * that cannot be charged becomes the account's debt.
+   *
+   * @throws IllegalStateException when the trip has no deposit or it was already settled
+   * @throws IllegalArgumentException when the amount due is negative
+   */
+  public void settle(UUID tripId, int amountDueCents) {
+    Payment deposit =
+        payments
+            .findByTripIdAndKind(tripId, PaymentKind.DEPOSIT)
+            .orElseThrow(() -> new IllegalStateException("This trip has no deposit"));
+    if (payments.existsByTripIdAndKindIn(
+        tripId, EnumSet.of(PaymentKind.CAPTURE, PaymentKind.RELEASE))) {
+      throw new IllegalStateException("This trip's deposit was already settled");
+    }
+    if (amountDueCents < 0) {
+      throw new IllegalArgumentException("The amount due cannot be negative");
+    }
+    UUID customerId = deposit.customerId();
+    String reference = deposit.gatewayReference();
+    int captured = Math.min(amountDueCents, deposit.amountCents());
+    int released = deposit.amountCents() - captured;
+    int toCharge;
+    try {
+      if (captured > 0) {
+        gateway.capture(reference, captured);
+      } else {
+        gateway.cancelAuthorisation(reference);
+      }
+      if (captured > 0) {
+        record(
+            customerId, tripId, PaymentKind.CAPTURE, PaymentStatus.CAPTURED, captured, reference);
+      }
+      if (released > 0) {
+        record(
+            customerId, tripId, PaymentKind.RELEASE, PaymentStatus.RELEASED, released, reference);
+      }
+      toCharge = amountDueCents - captured;
+    } catch (PaymentGatewayException e) {
+      record(customerId, tripId, PaymentKind.CAPTURE, PaymentStatus.FAILED, captured, reference);
+      toCharge = amountDueCents;
+    }
+    if (toCharge > 0) {
+      chargeOrRecordDebt(customerId, tripId, toCharge);
+    }
+  }
+
+  private void chargeOrRecordDebt(UUID customerId, UUID tripId, int cents) {
+    Customer customer = customers.find(customerId);
+    try {
+      String reference =
+          gateway.charge(customer.gatewayCustomerId(), customer.paymentMethodId(), cents);
+      record(customerId, tripId, PaymentKind.CHARGE, PaymentStatus.CAPTURED, cents, reference);
+    } catch (PaymentGatewayException e) {
+      record(customerId, tripId, PaymentKind.CHARGE, PaymentStatus.FAILED, cents, null);
+      customers.addDebt(customerId, cents);
+    }
+  }
+
+  private void record(
+      UUID customerId,
+      UUID tripId,
+      PaymentKind kind,
+      PaymentStatus status,
+      int cents,
+      String reference) {
+    payments.save(
+        Payment.record(customerId, tripId, kind, status, cents, reference, clock.instant()));
+  }
+}

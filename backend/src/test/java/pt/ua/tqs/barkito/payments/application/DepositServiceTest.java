@@ -1,0 +1,187 @@
+package pt.ua.tqs.barkito.payments.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static pt.ua.tqs.barkito.payments.models.PaymentKind.CAPTURE;
+import static pt.ua.tqs.barkito.payments.models.PaymentKind.CHARGE;
+import static pt.ua.tqs.barkito.payments.models.PaymentKind.DEPOSIT;
+import static pt.ua.tqs.barkito.payments.models.PaymentKind.RELEASE;
+import static pt.ua.tqs.barkito.payments.models.PaymentStatus.AUTHORISED;
+import static pt.ua.tqs.barkito.payments.models.PaymentStatus.FAILED;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import pt.ua.tqs.barkito.accounts.application.CustomerService;
+import pt.ua.tqs.barkito.accounts.models.Customer;
+import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.payments.models.DepositDeclinedException;
+import pt.ua.tqs.barkito.payments.models.Payment;
+import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
+import pt.ua.tqs.barkito.payments.models.PaymentKind;
+import pt.ua.tqs.barkito.payments.models.PaymentStatus;
+import pt.ua.tqs.barkito.payments.port.PaymentGateway;
+import pt.ua.tqs.barkito.payments.repository.PaymentRepository;
+
+class DepositServiceTest {
+
+  private static final Instant NOW = Instant.parse("2026-11-30T10:00:00Z");
+  private static final UUID CUSTOMER_ID = UUID.randomUUID();
+  private static final UUID TRIP = UUID.randomUUID();
+  private static final int STANDARD_DEPOSIT = 3000;
+
+  private final PaymentGateway gateway = mock(PaymentGateway.class);
+  private final PaymentRepository payments = mock(PaymentRepository.class);
+  private final CustomerService customers = mock(CustomerService.class);
+  private final List<Payment> saved = new ArrayList<>();
+  private final DepositService service =
+      new DepositService(customers, gateway, payments, Clock.fixed(NOW, ZoneOffset.UTC));
+
+  @BeforeEach
+  void setUp() {
+    Customer customer =
+        Customer.restore(CUSTOMER_ID, "user", "cus_1", "pm_1", YearMonth.of(2034, 12), 0);
+    lenient().when(customers.findOrRegister("user")).thenReturn(customer);
+    lenient().when(customers.find(CUSTOMER_ID)).thenReturn(customer);
+    lenient()
+        .when(payments.save(any(Payment.class)))
+        .thenAnswer(
+            invocation -> {
+              Payment payment = invocation.getArgument(0);
+              saved.add(payment);
+              return payment;
+            });
+  }
+
+  private void depositOf(int cents) {
+    when(payments.findByTripIdAndKind(TRIP, DEPOSIT))
+        .thenReturn(
+            Optional.of(
+                Payment.record(CUSTOMER_ID, TRIP, DEPOSIT, AUTHORISED, cents, "pi_dep", NOW)));
+  }
+
+  private Optional<Payment> rowOf(PaymentKind kind) {
+    return saved.stream().filter(payment -> payment.kind() == kind).findFirst();
+  }
+
+  private int amountOf(PaymentKind kind) {
+    return rowOf(kind).map(Payment::amountCents).orElse(0);
+  }
+
+  private PaymentStatus statusOf(PaymentKind kind) {
+    return rowOf(kind).orElseThrow().status();
+  }
+
+  @ParameterizedTest
+  @CsvSource({"STANDARD, 3000", "XL, 6000"})
+  void holdAuthorisesTheDepositOfTheBoatType(BoatType type, int cents) {
+    when(gateway.authoriseDeposit("cus_1", "pm_1", cents)).thenReturn("pi_dep");
+
+    service.hold("user", TRIP, type);
+
+    assertThat(saved)
+        .singleElement()
+        .extracting(Payment::kind, Payment::status, Payment::amountCents, Payment::gatewayReference)
+        .containsExactly(DEPOSIT, AUTHORISED, cents, "pi_dep");
+  }
+
+  @Test
+  void aDeclinedDepositIsRefusedAndNothingIsRecorded() {
+    when(gateway.authoriseDeposit(any(), any(), anyInt()))
+        .thenThrow(new DepositDeclinedException("declined"));
+
+    assertThatThrownBy(() -> service.hold("user", TRIP, BoatType.STANDARD))
+        .isInstanceOf(DepositDeclinedException.class);
+    assertThat(saved).isEmpty();
+  }
+
+  @ParameterizedTest
+  @CsvSource({"2999, 1", "3000, 0"})
+  void settlingWithinTheDepositCapturesTheDueAndReleasesTheRest(int due, int released) {
+    depositOf(STANDARD_DEPOSIT);
+
+    service.settle(TRIP, due);
+
+    verify(gateway).capture("pi_dep", due);
+    verify(gateway, never()).charge(any(), any(), anyInt());
+    assertThat(amountOf(CAPTURE)).isEqualTo(due);
+    assertThat(amountOf(RELEASE)).isEqualTo(released);
+    verify(customers, never()).addDebt(any(), anyInt());
+  }
+
+  @Test
+  void theExcessAboveTheDepositIsChargedAtOnce() {
+    depositOf(STANDARD_DEPOSIT);
+    when(gateway.charge("cus_1", "pm_1", 1)).thenReturn("pi_chg");
+
+    service.settle(TRIP, STANDARD_DEPOSIT + 1);
+
+    verify(gateway).capture("pi_dep", STANDARD_DEPOSIT);
+    assertThat(amountOf(CHARGE)).isEqualTo(1);
+    verify(customers, never()).addDebt(any(), anyInt());
+  }
+
+  @Test
+  void anExcessThatCannotBeChargedBecomesDebt() {
+    depositOf(STANDARD_DEPOSIT);
+    when(gateway.charge(any(), any(), anyInt()))
+        .thenThrow(new PaymentGatewayException("declined", null));
+
+    service.settle(TRIP, STANDARD_DEPOSIT + 1);
+
+    verify(customers).addDebt(CUSTOMER_ID, 1);
+    assertThat(statusOf(CHARGE)).isEqualTo(FAILED);
+  }
+
+  @Test
+  void nothingDueCancelsTheAuthorisation() {
+    depositOf(STANDARD_DEPOSIT);
+
+    service.settle(TRIP, 0);
+
+    verify(gateway).cancelAuthorisation("pi_dep");
+    verify(gateway, never()).capture(any(), anyInt());
+    assertThat(amountOf(RELEASE)).isEqualTo(STANDARD_DEPOSIT);
+  }
+
+  @Test
+  void aFailedCaptureChargesTheWholeDueAndOnlyAFailedChargeBecomesDebt() {
+    depositOf(STANDARD_DEPOSIT);
+    doThrow(new PaymentGatewayException("expired", null)).when(gateway).capture(any(), anyInt());
+    when(gateway.charge(any(), any(), anyInt()))
+        .thenThrow(new PaymentGatewayException("declined", null));
+
+    service.settle(TRIP, 1200);
+
+    verify(gateway).charge("cus_1", "pm_1", 1200);
+    verify(customers).addDebt(CUSTOMER_ID, 1200);
+    assertThat(statusOf(CAPTURE)).isEqualTo(FAILED);
+  }
+
+  @Test
+  void aTripIsSettledOnlyOnce() {
+    depositOf(STANDARD_DEPOSIT);
+    when(payments.existsByTripIdAndKindIn(eq(TRIP), any())).thenReturn(true);
+
+    assertThatThrownBy(() -> service.settle(TRIP, 100)).isInstanceOf(IllegalStateException.class);
+    verify(gateway, never()).capture(any(), anyInt());
+  }
+}
