@@ -104,6 +104,40 @@ class ReservationTest {
   }
 
   @Test
+  void convertingIntoATripKeepsTheStartedMinutesAsTheHoldFee() {
+    Reservation reservation = reserved(BoatType.STANDARD);
+    Instant now = TEN_O_CLOCK.plus(Duration.ofMinutes(4).plusSeconds(20));
+
+    reservation.convert(now);
+
+    assertThat(reservation.status()).isEqualTo(ReservationStatus.CONVERTED);
+    assertThat(reservation.endReason()).isNull();
+    assertThat(reservation.holdFeeCents()).isEqualTo(125);
+    assertThat(reservation.endedAt()).isEqualTo(now);
+  }
+
+  @Test
+  void convertingAt1459StillWorks() {
+    Reservation reservation = reserved(BoatType.STANDARD);
+
+    reservation.convert(reservation.expiresAt().minusSeconds(1));
+
+    assertThat(reservation.status()).isEqualTo(ReservationStatus.CONVERTED);
+    assertThat(reservation.holdFeeCents()).isEqualTo(375);
+  }
+
+  @Test
+  void convertingAtTheExpiryExpiresAndIsRefused() {
+    Reservation reservation = reserved(BoatType.STANDARD);
+    Instant expiry = reservation.expiresAt();
+
+    assertThatThrownBy(() -> reservation.convert(expiry))
+        .isInstanceOf(ReservationExpiredException.class);
+    assertThat(reservation.status()).isEqualTo(ReservationStatus.EXPIRED);
+    assertThat(reservation.holdFeeCents()).isEqualTo(375);
+  }
+
+  @Test
   void anEndedReservationCannotEndAgain() {
     Reservation reservation = reserved(BoatType.STANDARD);
     reservation.cancel(TEN_O_CLOCK.plusSeconds(30));
@@ -113,6 +147,7 @@ class ReservationTest {
     assertThatThrownBy(reservation::expire).isInstanceOf(IllegalStateException.class);
     assertThatThrownBy(() -> reservation.cancelForFault(later))
         .isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> reservation.convert(later)).isInstanceOf(IllegalStateException.class);
   }
 
   @Test
