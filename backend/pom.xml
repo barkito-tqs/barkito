@@ -21,6 +21,7 @@
 		<archunit.version>1.5.1</archunit.version>
 		<json-schema-validator.version>3.0.9</json-schema-validator.version>
 		<springdoc.version>3.2.1</springdoc.version>
+		<stripe-java.version>34.2.0</stripe-java.version>
 		<spotless.version>3.12.0</spotless.version>
 		<google-java-format.version>1.28.0</google-java-format.version>
 		<dependency-check.version>13.0.0</dependency-check.version>
@@ -61,6 +62,12 @@
 			<groupId>org.springdoc</groupId>
 			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
 			<version>${springdoc.version}</version>
+		</dependency>
+		<!-- US-16: payment gateway (Stripe), behind payments.port.PaymentGateway -->
+		<dependency>
+			<groupId>com.stripe</groupId>
+			<artifactId>stripe-java</artifactId>
+			<version>${stripe-java.version}</version>
 		</dependency>
 
 		<dependency>
