@@ -197,16 +197,45 @@ public class Boat {
       throw new BoatTransitionRefusedException(
           "%s still reports a fault: %s.".formatted(code, String.join(", ", status.faults())));
     }
+    followChargerAndBattery();
+  }
+
+  /**
+   * Lifecycle transitions 9 to 13: the trip of an IN_USE boat ended at a dock (US-13). BR20: a
+   * fault or a problem the end user reported makes it REPAIR_REQUIRED; otherwise the charger and
+   * the battery decide, as after a repair.
+   */
+  public void endTrip(boolean problemReported) {
+    if (state != BoatState.IN_USE) {
+      throw new BoatTransitionRefusedException(
+          "%s is %s; only an IN_USE boat ends a trip.".formatted(code, state));
+    }
+    if (status == null) {
+      throw new BoatTransitionRefusedException(
+          "%s has not reported telemetry, so where its trip ends is unknown.".formatted(code));
+    }
+    if (problemReported || status.hasFault()) {
+      this.state = BoatState.REPAIR_REQUIRED;
+      return;
+    }
+    followChargerAndBattery();
+  }
+
+  /**
+   * BR20 once faults are ruled out: plugged in, the boat becomes CHARGING (AVAILABLE at {@link
+   * #MIN_BOOKABLE_BATTERY_PERCENT}); not plugged in, AVAILABLE at that battery level and
+   * CHARGE_REQUIRED below it.
+   */
+  private void followChargerAndBattery() {
     if (status.pluggedIn()) {
       this.state = BoatState.CHARGING;
       applyStatus(status);
       return;
     }
-    BoatState next =
+    this.state =
         status.batteryPercent() >= MIN_BOOKABLE_BATTERY_PERCENT
             ? BoatState.AVAILABLE
             : BoatState.CHARGE_REQUIRED;
-    this.state = next;
   }
 
   private BoatState nextState(BoatStatus newStatus) {
