@@ -91,7 +91,7 @@ class TicketServiceTest {
             List.of(
                 new DockDetails(OLD_MARKET, List.of(MARKET_BERTH)),
                 new DockDetails(UNIVERSITY, List.of())));
-    when(technicians.findAll()).thenReturn(List.of(RUI, TIAGO));
+    when(technicians.findAllByOrderByNameAsc()).thenReturn(List.of(RUI, TIAGO));
     when(tickets.save(any(Ticket.class))).thenAnswer(call -> call.getArgument(0));
   }
 
@@ -168,7 +168,8 @@ class TicketServiceTest {
   @Test
   void aBoatWithAnOpenTicketOfTheSameTypeGetsNoSecondOne() {
     Boat boat = boat(BoatState.REPAIR_REQUIRED, mooredAt(MARKET_BERTH));
-    when(tickets.existsOpen(boat.id(), TicketType.REPAIR)).thenReturn(true);
+    when(tickets.existsByBoatIdAndTypeAndStatus(boat.id(), TicketType.REPAIR, TicketStatus.OPEN))
+        .thenReturn(true);
 
     service.onBoatStateChanged(new BoatStateChanged(boat, BoatState.CHARGING));
 
@@ -177,7 +178,7 @@ class TicketServiceTest {
 
   @Test
   void withoutTechniciansTheTicketIsOpenedUnassigned() {
-    when(technicians.findAll()).thenReturn(List.of());
+    when(technicians.findAllByOrderByNameAsc()).thenReturn(List.of());
     Boat boat = boat(BoatState.REPAIR_REQUIRED, mooredAt(MARKET_BERTH));
 
     service.onBoatStateChanged(new BoatStateChanged(boat, BoatState.AVAILABLE));
@@ -189,7 +190,7 @@ class TicketServiceTest {
   void theTicketListNamesEachTechnician() {
     Ticket assigned = ticketFor(TIAGO.id());
     Ticket unassigned = ticketFor(null);
-    when(tickets.findAll()).thenReturn(List.of(assigned, unassigned));
+    when(tickets.findAllByOrderByDueAtAsc()).thenReturn(List.of(assigned, unassigned));
 
     assertThat(service.findAll())
         .extracting(TicketDetails::technicianName)
@@ -234,7 +235,8 @@ class TicketServiceTest {
 
   @Test
   void aFailureWhileChoosingTheTechnicianStillOpensTheTicketUnassigned() {
-    when(technicians.findAll()).thenThrow(new IllegalStateException("technicians unavailable"));
+    when(technicians.findAllByOrderByNameAsc())
+        .thenThrow(new IllegalStateException("technicians unavailable"));
     Boat boat = boat(BoatState.TOW_REQUIRED, mooredAt(MARKET_BERTH));
 
     service.onBoatStateChanged(new BoatStateChanged(boat, BoatState.IN_USE));
@@ -267,7 +269,8 @@ class TicketServiceTest {
   void anUnassignedTicketIsAssignedOnceATechnicianCanTakeIt() {
     Boat boat = boat(BoatState.REPAIR_REQUIRED, mooredAt(MARKET_BERTH));
     Ticket pending = ticketForBoat(boat.id(), null);
-    when(tickets.findOpenUnassigned()).thenReturn(List.of(pending));
+    when(tickets.findByStatusAndTechnicianIdIsNullOrderByDueAtAsc(TicketStatus.OPEN))
+        .thenReturn(List.of(pending));
     when(boats.findById(boat.id())).thenReturn(Optional.of(boat));
 
     int assigned = service.assignUnassignedTickets();
@@ -281,9 +284,10 @@ class TicketServiceTest {
 
   @Test
   void aTicketStaysUnassignedWhileNoTechnicianExists() {
-    when(technicians.findAll()).thenReturn(List.of());
+    when(technicians.findAllByOrderByNameAsc()).thenReturn(List.of());
     Boat boat = boat(BoatState.REPAIR_REQUIRED, mooredAt(MARKET_BERTH));
-    when(tickets.findOpenUnassigned()).thenReturn(List.of(ticketForBoat(boat.id(), null)));
+    when(tickets.findByStatusAndTechnicianIdIsNullOrderByDueAtAsc(TicketStatus.OPEN))
+        .thenReturn(List.of(ticketForBoat(boat.id(), null)));
     when(boats.findById(boat.id())).thenReturn(Optional.of(boat));
 
     assertThat(service.assignUnassignedTickets()).isZero();

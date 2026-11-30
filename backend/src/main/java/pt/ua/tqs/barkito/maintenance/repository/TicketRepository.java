@@ -1,30 +1,37 @@
 package pt.ua.tqs.barkito.maintenance.repository;
 
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
+import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
 import pt.ua.tqs.barkito.maintenance.models.TicketType;
 
-/** Stores tickets; the in-memory implementation is replaced by Spring Data JPA in BRK-413. */
-public interface TicketRepository {
-
-  Ticket save(Ticket ticket);
+/** Stores tickets in PostgreSQL. */
+public interface TicketRepository extends JpaRepository<Ticket, UUID> {
 
   /** Every ticket, ordered by SLA deadline. */
-  List<Ticket> findAll();
+  List<Ticket> findAllByOrderByDueAtAsc();
 
-  Optional<Ticket> findById(UUID id);
+  /** The tickets of a technician in a status, ordered by SLA deadline (US-22). */
+  List<Ticket> findByStatusAndTechnicianIdOrderByDueAtAsc(TicketStatus status, UUID technicianId);
 
-  /** The open tickets assigned to a technician, ordered by SLA deadline (US-22). */
-  List<Ticket> findOpenByTechnician(UUID technicianId);
+  /** The number of tickets of a technician in a status. */
+  long countByStatusAndTechnicianId(TicketStatus status, UUID technicianId);
 
-  /** The number of open tickets assigned to a technician. */
-  long countOpenByTechnician(UUID technicianId);
+  /** The tickets in a status that have no technician, ordered by SLA deadline. */
+  List<Ticket> findByStatusAndTechnicianIdIsNullOrderByDueAtAsc(TicketStatus status);
 
-  /** The open tickets that have no technician, ordered by SLA deadline. */
-  List<Ticket> findOpenUnassigned();
+  /** Whether the boat has a ticket of this type in this status. */
+  boolean existsByBoatIdAndTypeAndStatus(UUID boatId, TicketType type, TicketStatus status);
 
-  /** Whether the boat already has an open ticket of this type. */
-  boolean existsOpen(UUID boatId, TicketType type);
+  /**
+   * The ticket, with its row locked until the transaction ends, so that a note and a closing of one
+   * ticket cannot interleave.
+   */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  Optional<Ticket> findLockedById(UUID id);
 }

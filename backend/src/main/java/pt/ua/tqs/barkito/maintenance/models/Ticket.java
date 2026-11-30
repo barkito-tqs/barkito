@@ -1,5 +1,11 @@
 package pt.ua.tqs.barkito.maintenance.models;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Objects;
@@ -10,24 +16,59 @@ import java.util.UUID;
  * Technician exists to take it; the on-site deadline exists only for towing (BR18); the closing
  * time exists once the ticket is closed, for the time-to-repair KPI (US-22).
  */
-public record Ticket(
-    UUID id,
-    UUID boatId,
-    TicketType type,
-    TicketStatus status,
-    UUID technicianId,
-    Instant openedAt,
-    Instant dueAt,
-    Instant onSiteDueAt,
-    Instant closedAt) {
+@Entity
+@Table(name = "ticket")
+public class Ticket {
 
-  public Ticket {
-    Objects.requireNonNull(id);
-    Objects.requireNonNull(boatId);
-    Objects.requireNonNull(type);
-    Objects.requireNonNull(status);
-    Objects.requireNonNull(openedAt);
-    Objects.requireNonNull(dueAt);
+  @Id private UUID id;
+
+  @Column(name = "boat_id", nullable = false)
+  private UUID boatId;
+
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false)
+  private TicketType type;
+
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false)
+  private TicketStatus status;
+
+  @Column(name = "technician_id")
+  private UUID technicianId;
+
+  @Column(name = "opened_at", nullable = false)
+  private Instant openedAt;
+
+  @Column(name = "due_at", nullable = false)
+  private Instant dueAt;
+
+  @Column(name = "on_site_due_at")
+  private Instant onSiteDueAt;
+
+  @Column(name = "closed_at")
+  private Instant closedAt;
+
+  protected Ticket() {}
+
+  public Ticket(
+      UUID id,
+      UUID boatId,
+      TicketType type,
+      TicketStatus status,
+      UUID technicianId,
+      Instant openedAt,
+      Instant dueAt,
+      Instant onSiteDueAt,
+      Instant closedAt) {
+    this.id = Objects.requireNonNull(id);
+    this.boatId = Objects.requireNonNull(boatId);
+    this.type = Objects.requireNonNull(type);
+    this.status = Objects.requireNonNull(status);
+    this.technicianId = technicianId;
+    this.openedAt = Objects.requireNonNull(openedAt);
+    this.dueAt = Objects.requireNonNull(dueAt);
+    this.onSiteDueAt = onSiteDueAt;
+    this.closedAt = closedAt;
   }
 
   /** A new open ticket with the SLA deadlines of its policy (BR18). */
@@ -51,22 +92,67 @@ public record Ticket(
         null);
   }
 
-  /** The same ticket, assigned to a technician (BR17). */
-  public Ticket assignTo(UUID newTechnicianId) {
-    return new Ticket(
-        id, boatId, type, status, newTechnicianId, openedAt, dueAt, onSiteDueAt, closedAt);
+  public UUID id() {
+    return id;
   }
 
-  /** US-22: the ticket closed at {@code at}. A closed ticket cannot be closed again. */
-  public Ticket close(Instant at) {
+  public UUID boatId() {
+    return boatId;
+  }
+
+  public TicketType type() {
+    return type;
+  }
+
+  public TicketStatus status() {
+    return status;
+  }
+
+  public UUID technicianId() {
+    return technicianId;
+  }
+
+  public Instant openedAt() {
+    return openedAt;
+  }
+
+  public Instant dueAt() {
+    return dueAt;
+  }
+
+  public Instant onSiteDueAt() {
+    return onSiteDueAt;
+  }
+
+  public Instant closedAt() {
+    return closedAt;
+  }
+
+  /** Assigns the ticket to a technician (BR17); its deadlines do not change. */
+  public void assignTo(UUID newTechnicianId) {
+    this.technicianId = newTechnicianId;
+  }
+
+  /** US-22: closes the ticket at {@code at}. A closed ticket cannot be closed again. */
+  public void close(Instant at) {
     if (!isOpen()) {
       throw new TicketActionRefusedException("This ticket is already closed.");
     }
-    return new Ticket(
-        id, boatId, type, TicketStatus.CLOSED, technicianId, openedAt, dueAt, onSiteDueAt, at);
+    this.status = TicketStatus.CLOSED;
+    this.closedAt = at;
   }
 
   public boolean isOpen() {
     return status == TicketStatus.OPEN;
+  }
+
+  @Override
+  public boolean equals(Object other) {
+    return other instanceof Ticket ticket && id.equals(ticket.id);
+  }
+
+  @Override
+  public int hashCode() {
+    return id.hashCode();
   }
 }
