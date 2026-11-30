@@ -9,6 +9,7 @@ import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -30,7 +31,11 @@ import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
+import pt.ua.tqs.barkito.maintenance.models.MaintenanceRules;
+import pt.ua.tqs.barkito.maintenance.models.Ticket;
+import pt.ua.tqs.barkito.maintenance.models.TicketType;
 import pt.ua.tqs.barkito.maintenance.repository.FieldTechnicianRepository;
+import pt.ua.tqs.barkito.maintenance.repository.TicketRepository;
 import pt.ua.tqs.barkito.telemetry.adapter.simulator.SimulatedTelemetrySource;
 
 /**
@@ -48,6 +53,9 @@ public class OpenTicketsSteps {
   private final BoatRepository boats;
   private final FieldTechnicianRepository technicians;
   private final SimulatedTelemetrySource telemetry;
+  private final TicketRepository tickets;
+  private final MaintenanceRules rules;
+  private final Clock clock;
 
   private final Map<String, UUID> dockIds = new HashMap<>();
   private final Map<String, UUID> berthOfBoat = new HashMap<>();
@@ -59,7 +67,10 @@ public class OpenTicketsSteps {
       BerthRepository berths,
       BoatRepository boats,
       FieldTechnicianRepository technicians,
-      SimulatedTelemetrySource telemetry) {
+      SimulatedTelemetrySource telemetry,
+      TicketRepository tickets,
+      MaintenanceRules rules,
+      Clock clock) {
     this.mockMvc = mockMvc;
     this.devTokens = devTokens;
     this.docks = docks;
@@ -67,6 +78,9 @@ public class OpenTicketsSteps {
     this.boats = boats;
     this.technicians = technicians;
     this.telemetry = telemetry;
+    this.tickets = tickets;
+    this.rules = rules;
+    this.clock = clock;
   }
 
   @Given("the dock {string} is at {double}, {double}")
@@ -76,11 +90,27 @@ public class OpenTicketsSteps {
     dockIds.put(name, dock.id());
   }
 
-  /** The technician keeps the same id in every scenario, so saving them again moves their dock. */
-  @Given("the Field Technician {string} covers the dock {string}")
-  public void theTechnicianCoversTheDock(String name, String dock) {
-    UUID id = UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8));
+  /** Saving the technician again, with the same id, moves them to another dock. */
+  @Given("the Field Technician {string} is in charge of the dock {string}")
+  public void theTechnicianIsInChargeOfTheDock(String name, String dock) {
+    UUID id = technicianId(name);
     technicians.save(new FieldTechnician(id, "idp-" + id, name, dockIds.get(dock)));
+  }
+
+  /** Open tickets on other boats, so the technician reaches the maximum (BR17). */
+  @Given("{string} has {int} open tickets")
+  public void theTechnicianHasOpenTickets(String name, int count) {
+    for (int i = 0; i < count; i++) {
+      tickets.save(
+          Ticket.open(
+              UUID.randomUUID(),
+              TicketType.REPAIR,
+              technicianId(name),
+              clock.instant(),
+              rules.slaPolicyFor(TicketType.REPAIR),
+              rules.operatingHours(),
+              clock.getZone()));
+    }
   }
 
   @Given("the boat {string} is {word} in a berth of the dock {string}")
@@ -142,6 +172,11 @@ public class OpenTicketsSteps {
             get("/api/v1/tickets")
                 .header(HttpHeaders.AUTHORIZATION, devTokens.bearer(Role.OPERATOR)))
         .andExpect(status().isOk());
+  }
+
+  /** The technician keeps the same id in every scenario. */
+  private static UUID technicianId(String name) {
+    return UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8));
   }
 
   private UUID idOf(String code) {
