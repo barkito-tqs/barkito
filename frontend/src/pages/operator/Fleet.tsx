@@ -1,7 +1,7 @@
 import { Plus, Ship } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ApiError, registerBoat, useStore } from '../../api/store';
+import { ApiError, loadBoats, registerBoat, useStore } from '../../api/store';
 import { BoatRows } from '../../components/BoatRows';
 import { PAGE_SIZE, Pagination, usePage } from '../../components/Pagination';
 import { Alert, Dialog, Empty, PageHead, Stat } from '../../components/ui';
@@ -25,6 +25,7 @@ const FILTERS: { value: string; label: string; states: BoatState[] }[] = [
 /** US-03, US-07, US-30: the fleet by state and dock, updated live from telemetry. Each boat opens on its own page. */
 export function Fleet() {
   const boats = useStore((s) => s.boats);
+  const error = useStore((s) => s.boatsError);
   const tickets = useStore((s) => s.tickets);
   const [params] = useSearchParams();
   const filter = FILTERS.find((f) => f.value === params.get('state')) ?? FILTERS[0];
@@ -35,6 +36,10 @@ export function Fleet() {
   const count = (states: BoatState[]) => boats.filter((b) => states.includes(b.state)).length;
   const { page, pages, rows } = usePage(shown, PAGE_SIZE);
   const overdue = tickets.filter((t) => !t.closedAt && t.dueAt < Date.now()).length;
+
+  useEffect(() => {
+    void loadBoats();
+  }, []);
 
   return (
     <>
@@ -72,6 +77,7 @@ export function Fleet() {
         />
       </dl>
 
+      {error && <Alert tone="danger">{error}</Alert>}
       {message && <Alert tone="ok">{message}</Alert>}
 
       <div className="row between">
@@ -124,17 +130,21 @@ function RegisterBoatDialog({
   const [type, setType] = useState<BoatType>('STANDARD');
   const [dockId, setDockId] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
+    setBusy(true);
     try {
-      const boat = registerBoat(code, type, dockId);
+      const boat = await registerBoat(code, type, dockId);
       onDone(boat.code);
       setCode('');
       setError(null);
       onClose();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Something went wrong.');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -209,7 +219,7 @@ function RegisterBoatDialog({
           <button type="button" className="btn btn-secondary" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="btn btn-primary">
+          <button type="submit" className="btn btn-primary" disabled={busy}>
             Register Boat
           </button>
         </div>
