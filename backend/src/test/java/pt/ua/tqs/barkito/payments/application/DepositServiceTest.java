@@ -192,6 +192,37 @@ class DepositServiceTest {
   }
 
   @Test
+  void aFailedCaptureReleasesTheAuthorisationAsBestEffort() {
+    depositOf(STANDARD_DEPOSIT);
+    doThrow(new PaymentGatewayException("expired", null))
+        .when(gateway)
+        .capture(any(), anyInt(), any());
+    doThrow(new PaymentGatewayException("unavailable", null))
+        .when(gateway)
+        .cancelAuthorisation(any(), any());
+    when(gateway.charge("cus_1", "pm_1", 1200, "charge-" + TRIP)).thenReturn("pi_chg");
+
+    service.settle(TRIP, 1200);
+
+    verify(gateway).cancelAuthorisation("pi_dep", "cancel-" + TRIP);
+    assertThat(amountOf(CHARGE)).isEqualTo(1200);
+    verify(customers, never()).addDebt(any(), anyInt());
+  }
+
+  @Test
+  void anExcessWithNoSavedCardBecomesDebtWithoutCallingTheGateway() {
+    depositOf(STANDARD_DEPOSIT);
+    when(customers.find(CUSTOMER_ID))
+        .thenReturn(Customer.restore(CUSTOMER_ID, "user", "cus_1", null, null, 0));
+
+    service.settle(TRIP, STANDARD_DEPOSIT + 1);
+
+    verify(gateway, never()).charge(any(), any(), anyInt(), any());
+    verify(customers).addDebt(CUSTOMER_ID, 1);
+    assertThat(statusOf(CHARGE)).isEqualTo(FAILED);
+  }
+
+  @Test
   void aTripIsSettledOnlyOnce() {
     depositOf(STANDARD_DEPOSIT);
     when(payments.existsByTripIdAndKindIn(eq(TRIP), any())).thenReturn(true);
