@@ -17,6 +17,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +26,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.context.ImportTestcontainers;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import pt.ua.tqs.barkito.PostgresTestcontainer;
@@ -46,7 +48,9 @@ import pt.ua.tqs.barkito.trips.models.ReservationStatus;
 /**
  * US-11 against PostgreSQL: cancelling, expiring and fault-cancelling a reservation, with the hold
  * fee and the boat (BR8–BR10), and the races between them. The expiry job is off: each test moves
- * the clock and expires reservations itself.
+ * the clock and expires reservations itself. Every test removes what it stored, because the
+ * integration tests share one database: the REPAIR tickets of its faulty boats would otherwise fill
+ * up the technicians other tests count on (BR17).
  */
 @SpringBootTest(properties = ReservationExpiryJob.ENABLED + "=false")
 @ImportTestcontainers(PostgresTestcontainer.class)
@@ -68,6 +72,12 @@ class ReservationLifecycleIT {
 
   @Autowired private ApplicationEvents events;
 
+  @Autowired private JdbcTemplate jdbc;
+
+  private final List<UUID> createdBoats = new ArrayList<>();
+  private final List<UUID> createdDocks = new ArrayList<>();
+  private final List<String> createdCustomers = new ArrayList<>();
+
   /** The clock each test moves; reservations are accepted from 08:00 to 21:45 (BR6). */
   @TestConfiguration
   static class MovableClock {
@@ -86,10 +96,34 @@ class ReservationLifecycleIT {
     clock.set(LocalDate.of(2026, 12, 1).atTime(10, 0).atZone(LISBON).toInstant());
   }
 
+  @AfterEach
+  void removeWhatTheTestStored() {
+    for (UUID boat : createdBoats) {
+      jdbc.update(
+          "delete from ticket_note where ticket_id in (select id from ticket where boat_id = ?)",
+          boat);
+      jdbc.update("delete from ticket where boat_id = ?", boat);
+      jdbc.update("delete from reservation where boat_id = ?", boat);
+      jdbc.update("delete from boat where id = ?", boat);
+    }
+    for (UUID dock : createdDocks) {
+      jdbc.update("delete from berth where dock_id = ?", dock);
+      jdbc.update("delete from dock where id = ?", dock);
+    }
+    for (String customer : createdCustomers) {
+      jdbc.update("delete from customer where idp_subject = ?", customer);
+    }
+    createdBoats.clear();
+    createdDocks.clear();
+    createdCustomers.clear();
+  }
+
   private TestBoat anAvailableBoat(BoatType type) {
     DockDetails dock = docks.register("Lifecycle " + UUID.randomUUID(), null, TestDocks.CANAL, 1);
     String code = "L-" + UUID.randomUUID().toString().substring(0, 8);
+    createdDocks.add(dock.dock().id());
     UUID id = boats.register(code, type, dock.dock().id()).id();
+    createdBoats.add(id);
     UUID berth = dock.berths().get(0).id();
     boats.recordStatus(code, reading(berth, List.of()));
     boats.activate(id);
@@ -102,6 +136,7 @@ class ReservationLifecycleIT {
 
   private String aCustomerWhoCanPay() {
     String subject = "user-" + UUID.randomUUID();
+    createdCustomers.add(subject);
     customers.linkGatewayCustomer(subject, "cus_test");
     customers.savePaymentMethod(subject, "pm_test", YearMonth.of(2034, 12));
     return subject;
