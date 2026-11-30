@@ -1,16 +1,20 @@
 package pt.ua.tqs.barkito.payments.adapter.stripe;
 
 import com.stripe.StripeClient;
+import com.stripe.exception.CardException;
 import com.stripe.exception.InvalidRequestException;
 import com.stripe.exception.StripeException;
 import com.stripe.model.PaymentMethod;
 import com.stripe.model.SetupIntent;
 import com.stripe.param.CustomerCreateParams;
+import com.stripe.param.PaymentIntentCaptureParams;
+import com.stripe.param.PaymentIntentCreateParams;
 import com.stripe.param.SetupIntentCreateParams;
 import java.util.UUID;
 import pt.ua.tqs.barkito.payments.models.CardSetup;
 import pt.ua.tqs.barkito.payments.models.CardSetupRefusedException;
 import pt.ua.tqs.barkito.payments.models.CardSummary;
+import pt.ua.tqs.barkito.payments.models.DepositDeclinedException;
 import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
 import pt.ua.tqs.barkito.payments.models.SetupMode;
 import pt.ua.tqs.barkito.payments.port.PaymentGateway;
@@ -24,6 +28,7 @@ public class StripePaymentGateway implements PaymentGateway {
 
   private static final String SUCCEEDED = "succeeded";
   private static final String BARKITO_CUSTOMER_ID = "barkito_customer_id";
+  private static final String CURRENCY = "eur";
 
   private final StripeClient stripe;
 
@@ -86,6 +91,51 @@ public class StripePaymentGateway implements PaymentGateway {
   @Override
   public void detach(String paymentMethodId) {
     call(() -> stripe.v1().paymentMethods().detach(paymentMethodId));
+  }
+
+  @Override
+  public String authoriseDeposit(String gatewayCustomerId, String paymentMethodId, int cents) {
+    PaymentIntentCreateParams params =
+        offSessionPayment(gatewayCustomerId, paymentMethodId, cents)
+            .setCaptureMethod(PaymentIntentCreateParams.CaptureMethod.MANUAL)
+            .build();
+    try {
+      return stripe.v1().paymentIntents().create(params).getId();
+    } catch (CardException e) {
+      throw new DepositDeclinedException("Your card declined the deposit.");
+    } catch (StripeException e) {
+      throw unavailable(e);
+    }
+  }
+
+  @Override
+  public void capture(String reference, int cents) {
+    PaymentIntentCaptureParams params =
+        PaymentIntentCaptureParams.builder().setAmountToCapture((long) cents).build();
+    call(() -> stripe.v1().paymentIntents().capture(reference, params));
+  }
+
+  @Override
+  public void cancelAuthorisation(String reference) {
+    call(() -> stripe.v1().paymentIntents().cancel(reference));
+  }
+
+  @Override
+  public String charge(String gatewayCustomerId, String paymentMethodId, int cents) {
+    PaymentIntentCreateParams params =
+        offSessionPayment(gatewayCustomerId, paymentMethodId, cents).build();
+    return call(() -> stripe.v1().paymentIntents().create(params).getId());
+  }
+
+  private static PaymentIntentCreateParams.Builder offSessionPayment(
+      String gatewayCustomerId, String paymentMethodId, int cents) {
+    return PaymentIntentCreateParams.builder()
+        .setAmount((long) cents)
+        .setCurrency(CURRENCY)
+        .setCustomer(gatewayCustomerId)
+        .setPaymentMethod(paymentMethodId)
+        .setConfirm(true)
+        .setOffSession(true);
   }
 
   private static <T> T call(StripeCall<T> call) {
