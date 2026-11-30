@@ -57,7 +57,7 @@ Table boat {
   faults text[] [note: 'DEVIATION: not in the first ER; faults of the last reading. Fault strings are free text, so an array keeps a comma inside a fault']
   last_reading_at timestamptz [note: 'PLANNED, added with US-07 (telemetry_reading)']
   retirement_reason varchar [note: 'PLANNED, added with US-06. IRREPARABLE, LOST, SUNK, STOLEN; set only when RETIRED']
-  version bigint [not null, default: 0, note: 'optimistic lock: a boat is never reserved twice (SLO4)']
+  version bigint [not null, note: 'optimistic lock: a boat is never reserved twice (SLO4). No column default: the code assigns it, 0 for a new boat']
 
   indexes {
     berth_id [name: 'boat_berth']
