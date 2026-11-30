@@ -39,6 +39,11 @@ import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.maintenance.application.TicketService;
 import pt.ua.tqs.barkito.maintenance.controller.TicketController;
+import pt.ua.tqs.barkito.payments.application.PaymentMethodService;
+import pt.ua.tqs.barkito.payments.controller.PaymentMethodController;
+import pt.ua.tqs.barkito.payments.models.CardSetup;
+import pt.ua.tqs.barkito.payments.models.CardSummary;
+import pt.ua.tqs.barkito.payments.models.SetupMode;
 
 /**
  * The authorization matrix (US-02): every endpoint lets in only its role. Add a row to {@link
@@ -48,7 +53,8 @@ import pt.ua.tqs.barkito.maintenance.controller.TicketController;
   BoatController.class,
   AvailableBoatController.class,
   DockController.class,
-  TicketController.class
+  TicketController.class,
+  PaymentMethodController.class
 })
 @Import(SecuredWebMvcTestConfig.class)
 class EndpointAuthorizationTest {
@@ -67,6 +73,10 @@ class EndpointAuthorizationTest {
     new Endpoint(HttpMethod.GET, "/api/v1/docks/" + ID, Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/docks/" + ID + "/berths", Role.OPERATOR),
     new Endpoint(HttpMethod.GET, "/api/v1/tickets", Role.OPERATOR),
+    new Endpoint(HttpMethod.POST, "/api/v1/payment-method/setup-intent", Role.END_USER),
+    new Endpoint(HttpMethod.PUT, "/api/v1/payment-method", Role.END_USER),
+    new Endpoint(HttpMethod.GET, "/api/v1/payment-method", Role.END_USER),
+    new Endpoint(HttpMethod.DELETE, "/api/v1/payment-method", Role.END_USER),
   };
 
   @Autowired private MockMvc mockMvc;
@@ -79,11 +89,13 @@ class EndpointAuthorizationTest {
 
   @MockitoBean private TicketService ticketService;
 
+  @MockitoBean private PaymentMethodService paymentMethodService;
+
   private record Endpoint(HttpMethod method, String path, Role allowed) {
 
     MockHttpServletRequestBuilder toRequest() {
       MockHttpServletRequestBuilder builder = request(method, path);
-      return method == HttpMethod.POST
+      return method == HttpMethod.POST || method == HttpMethod.PUT
           ? builder.contentType(MediaType.APPLICATION_JSON).content("{}")
           : builder;
     }
@@ -104,6 +116,10 @@ class EndpointAuthorizationTest {
     Boat boat = Boat.register("B-16", BoatType.XL, ID);
     when(boatService.activate(any())).thenReturn(boat);
     when(boatService.deactivate(any())).thenReturn(boat);
+    when(paymentMethodService.startCardSetup(any()))
+        .thenReturn(new CardSetup("seti_1", "seti_1_secret", SetupMode.FAKE));
+    when(paymentMethodService.save(any(), any()))
+        .thenReturn(new CardSummary("visa", "4242", 12, 2034));
   }
 
   @ParameterizedTest

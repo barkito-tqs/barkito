@@ -44,6 +44,9 @@ class SecurityConfig {
                     // US-21: the operator follows the tickets
                     .requestMatchers("/api/v1/tickets/**")
                     .hasRole(Role.OPERATOR.name())
+                    // US-16: the end user's saved card
+                    .requestMatchers("/api/v1/payment-method/**")
+                    .hasRole(Role.END_USER.name())
                     .anyRequest()
                     .denyAll())
         .oauth2ResourceServer(
