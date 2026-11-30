@@ -1,12 +1,15 @@
 package pt.ua.tqs.barkito.payments.application;
 
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.accounts.models.Customer;
 import pt.ua.tqs.barkito.payments.models.CardSetup;
 import pt.ua.tqs.barkito.payments.models.CardSetupRefusedException;
 import pt.ua.tqs.barkito.payments.models.CardSummary;
+import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
 import pt.ua.tqs.barkito.payments.port.PaymentGateway;
 
 /**
@@ -16,6 +19,8 @@ import pt.ua.tqs.barkito.payments.port.PaymentGateway;
  */
 @Service
 public class PaymentMethodService {
+
+  private static final Logger LOG = LoggerFactory.getLogger(PaymentMethodService.class);
 
   private final CustomerService customers;
   private final PaymentGateway gateway;
@@ -35,7 +40,9 @@ public class PaymentMethodService {
   }
 
   /**
-   * Saves the payment method of a confirmed card setup, and detaches the card it replaces.
+   * Saves the payment method of a confirmed card setup, and detaches the card it replaces. The
+   * detach is best effort: the account is already updated, so a gateway failure there is logged and
+   * not reported to the user.
    *
    * @throws CardSetupRefusedException when the setup did not succeed or is not this user's
    */
@@ -48,7 +55,7 @@ public class PaymentMethodService {
     String replaced = customer.paymentMethodId();
     customers.savePaymentMethod(idpSubject, paymentMethodId);
     if (replaced != null && !replaced.equals(paymentMethodId)) {
-      gateway.detach(replaced);
+      detachQuietly(replaced);
     }
     return gateway.describe(paymentMethodId);
   }
@@ -59,12 +66,23 @@ public class PaymentMethodService {
         .map(gateway::describe);
   }
 
-  /** Removes the saved card, if there is one, and detaches it at the gateway. */
+  /**
+   * Removes the saved card, if there is one, and detaches it at the gateway. As in {@link #save},
+   * the detach is best effort.
+   */
   public void remove(String idpSubject) {
     String paymentMethodId = customers.findOrRegister(idpSubject).paymentMethodId();
     if (paymentMethodId != null) {
       customers.removePaymentMethod(idpSubject);
+      detachQuietly(paymentMethodId);
+    }
+  }
+
+  private void detachQuietly(String paymentMethodId) {
+    try {
       gateway.detach(paymentMethodId);
+    } catch (PaymentGatewayException e) {
+      LOG.warn("Could not detach payment method {} at the gateway", paymentMethodId, e);
     }
   }
 }
