@@ -6,6 +6,7 @@ import com.stripe.exception.InvalidRequestException;
 import com.stripe.exception.StripeException;
 import com.stripe.model.PaymentMethod;
 import com.stripe.model.SetupIntent;
+import com.stripe.net.RequestOptions;
 import com.stripe.param.CustomerCreateParams;
 import com.stripe.param.PaymentIntentCaptureParams;
 import com.stripe.param.PaymentIntentCreateParams;
@@ -94,13 +95,14 @@ public class StripePaymentGateway implements PaymentGateway {
   }
 
   @Override
-  public String authoriseDeposit(String gatewayCustomerId, String paymentMethodId, int cents) {
+  public String authoriseDeposit(
+      String gatewayCustomerId, String paymentMethodId, int cents, String idempotencyKey) {
     PaymentIntentCreateParams params =
         offSessionPayment(gatewayCustomerId, paymentMethodId, cents)
             .setCaptureMethod(PaymentIntentCreateParams.CaptureMethod.MANUAL)
             .build();
     try {
-      return stripe.v1().paymentIntents().create(params).getId();
+      return stripe.v1().paymentIntents().create(params, once(idempotencyKey)).getId();
     } catch (CardException e) {
       throw new DepositDeclinedException("Your card declined the deposit.");
     } catch (StripeException e) {
@@ -109,22 +111,28 @@ public class StripePaymentGateway implements PaymentGateway {
   }
 
   @Override
-  public void capture(String reference, int cents) {
+  public void capture(String reference, int cents, String idempotencyKey) {
     PaymentIntentCaptureParams params =
         PaymentIntentCaptureParams.builder().setAmountToCapture((long) cents).build();
-    call(() -> stripe.v1().paymentIntents().capture(reference, params));
+    call(() -> stripe.v1().paymentIntents().capture(reference, params, once(idempotencyKey)));
   }
 
   @Override
-  public void cancelAuthorisation(String reference) {
-    call(() -> stripe.v1().paymentIntents().cancel(reference));
+  public void cancelAuthorisation(String reference, String idempotencyKey) {
+    call(() -> stripe.v1().paymentIntents().cancel(reference, once(idempotencyKey)));
   }
 
   @Override
-  public String charge(String gatewayCustomerId, String paymentMethodId, int cents) {
+  public String charge(
+      String gatewayCustomerId, String paymentMethodId, int cents, String idempotencyKey) {
     PaymentIntentCreateParams params =
         offSessionPayment(gatewayCustomerId, paymentMethodId, cents).build();
-    return call(() -> stripe.v1().paymentIntents().create(params).getId());
+    return call(() -> stripe.v1().paymentIntents().create(params, once(idempotencyKey)).getId());
+  }
+
+  /** Stripe answers a repeated request with the same key with the first result, for 24 hours. */
+  private static RequestOptions once(String idempotencyKey) {
+    return RequestOptions.builder().setIdempotencyKey(idempotencyKey).build();
   }
 
   private static PaymentIntentCreateParams.Builder offSessionPayment(

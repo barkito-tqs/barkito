@@ -93,7 +93,8 @@ class DepositServiceTest {
   @ParameterizedTest
   @CsvSource({"STANDARD, 3000", "XL, 6000"})
   void holdAuthorisesTheDepositOfTheBoatType(BoatType type, int cents) {
-    when(gateway.authoriseDeposit("cus_1", "pm_1", cents)).thenReturn("pi_dep");
+    when(gateway.authoriseDeposit("cus_1", "pm_1", cents, "deposit-" + TRIP + "-pm_1"))
+        .thenReturn("pi_dep");
 
     service.hold("user", TRIP, type);
 
@@ -105,7 +106,7 @@ class DepositServiceTest {
 
   @Test
   void aDeclinedDepositIsRefusedAndNothingIsRecorded() {
-    when(gateway.authoriseDeposit(any(), any(), anyInt()))
+    when(gateway.authoriseDeposit(any(), any(), anyInt(), any()))
         .thenThrow(new DepositDeclinedException("declined"));
 
     assertThatThrownBy(() -> service.hold("user", TRIP, BoatType.STANDARD))
@@ -122,7 +123,7 @@ class DepositServiceTest {
 
     assertThatThrownBy(() -> service.hold("user", TRIP, BoatType.STANDARD))
         .isInstanceOf(IllegalStateException.class);
-    verify(gateway, never()).authoriseDeposit(any(), any(), anyInt());
+    verify(gateway, never()).authoriseDeposit(any(), any(), anyInt(), any());
   }
 
   @ParameterizedTest
@@ -132,8 +133,8 @@ class DepositServiceTest {
 
     service.settle(TRIP, due);
 
-    verify(gateway).capture("pi_dep", due);
-    verify(gateway, never()).charge(any(), any(), anyInt());
+    verify(gateway).capture("pi_dep", due, "capture-" + TRIP);
+    verify(gateway, never()).charge(any(), any(), anyInt(), any());
     assertThat(amountOf(CAPTURE)).isEqualTo(due);
     assertThat(amountOf(RELEASE)).isEqualTo(released);
     verify(customers, never()).addDebt(any(), anyInt());
@@ -142,11 +143,11 @@ class DepositServiceTest {
   @Test
   void theExcessAboveTheDepositIsChargedAtOnce() {
     depositOf(STANDARD_DEPOSIT);
-    when(gateway.charge("cus_1", "pm_1", 1)).thenReturn("pi_chg");
+    when(gateway.charge("cus_1", "pm_1", 1, "charge-" + TRIP)).thenReturn("pi_chg");
 
     service.settle(TRIP, STANDARD_DEPOSIT + 1);
 
-    verify(gateway).capture("pi_dep", STANDARD_DEPOSIT);
+    verify(gateway).capture("pi_dep", STANDARD_DEPOSIT, "capture-" + TRIP);
     assertThat(amountOf(CHARGE)).isEqualTo(1);
     verify(customers, never()).addDebt(any(), anyInt());
   }
@@ -154,7 +155,7 @@ class DepositServiceTest {
   @Test
   void anExcessThatCannotBeChargedBecomesDebt() {
     depositOf(STANDARD_DEPOSIT);
-    when(gateway.charge(any(), any(), anyInt()))
+    when(gateway.charge(any(), any(), anyInt(), any()))
         .thenThrow(new PaymentGatewayException("declined", null));
 
     service.settle(TRIP, STANDARD_DEPOSIT + 1);
@@ -169,21 +170,23 @@ class DepositServiceTest {
 
     service.settle(TRIP, 0);
 
-    verify(gateway).cancelAuthorisation("pi_dep");
-    verify(gateway, never()).capture(any(), anyInt());
+    verify(gateway).cancelAuthorisation("pi_dep", "cancel-" + TRIP);
+    verify(gateway, never()).capture(any(), anyInt(), any());
     assertThat(amountOf(RELEASE)).isEqualTo(STANDARD_DEPOSIT);
   }
 
   @Test
   void aFailedCaptureChargesTheWholeDueAndOnlyAFailedChargeBecomesDebt() {
     depositOf(STANDARD_DEPOSIT);
-    doThrow(new PaymentGatewayException("expired", null)).when(gateway).capture(any(), anyInt());
-    when(gateway.charge(any(), any(), anyInt()))
+    doThrow(new PaymentGatewayException("expired", null))
+        .when(gateway)
+        .capture(any(), anyInt(), any());
+    when(gateway.charge(any(), any(), anyInt(), any()))
         .thenThrow(new PaymentGatewayException("declined", null));
 
     service.settle(TRIP, 1200);
 
-    verify(gateway).charge("cus_1", "pm_1", 1200);
+    verify(gateway).charge("cus_1", "pm_1", 1200, "charge-" + TRIP);
     verify(customers).addDebt(CUSTOMER_ID, 1200);
     assertThat(statusOf(CAPTURE)).isEqualTo(FAILED);
   }
@@ -194,6 +197,6 @@ class DepositServiceTest {
     when(payments.existsByTripIdAndKindIn(eq(TRIP), any())).thenReturn(true);
 
     assertThatThrownBy(() -> service.settle(TRIP, 100)).isInstanceOf(IllegalStateException.class);
-    verify(gateway, never()).capture(any(), anyInt());
+    verify(gateway, never()).capture(any(), anyInt(), any());
   }
 }

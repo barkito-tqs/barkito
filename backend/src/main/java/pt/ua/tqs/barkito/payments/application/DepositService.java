@@ -22,13 +22,19 @@ import pt.ua.tqs.barkito.payments.repository.PaymentRepository;
  * (US-13) calls {@link #settle} with the trip price. Both join the caller's transaction: a caller
  * that rolls back after {@link #hold} must call {@code settle(tripId, 0)} first, or the deposit row
  * is lost while the card stays authorised. Callers map {@link DepositDeclinedException} to 422 and
- * {@link PaymentGatewayException} to 502. The deposit pays for the trip up to its amount and the
- * rest of it is released; what exceeds it is charged at once, and only what cannot be charged
- * becomes debt (BR2).
+ * {@link PaymentGatewayException} to 502. Every call to the gateway carries an idempotency key
+ * built from the trip, so a retry after a timeout or a rollback does not move the money twice. The
+ * deposit pays for the trip up to its amount and the rest of it is released; what exceeds it is
+ * charged at once, and only what cannot be charged becomes debt (BR2).
  */
 @Service
 @Transactional
 public class DepositService {
+
+  private static final String DEPOSIT_KEY = "deposit-";
+  private static final String CAPTURE_KEY = "capture-";
+  private static final String CANCEL_KEY = "cancel-";
+  private static final String CHARGE_KEY = "charge-";
 
   private final CustomerService customers;
   private final PaymentGateway gateway;
@@ -61,8 +67,11 @@ public class DepositService {
       throw new IllegalStateException("A deposit needs a saved payment method");
     }
     int cents = type.depositCents();
+    // The card is part of the key: the gateway keeps declines too, and a new card must be tried.
+    String key = DEPOSIT_KEY + tripId + "-" + customer.paymentMethodId();
     String reference =
-        gateway.authoriseDeposit(customer.gatewayCustomerId(), customer.paymentMethodId(), cents);
+        gateway.authoriseDeposit(
+            customer.gatewayCustomerId(), customer.paymentMethodId(), cents, key);
     record(customer.id(), tripId, PaymentKind.DEPOSIT, PaymentStatus.AUTHORISED, cents, reference);
   }
 
@@ -94,9 +103,9 @@ public class DepositService {
     int toCharge;
     try {
       if (captured > 0) {
-        gateway.capture(reference, captured);
+        gateway.capture(reference, captured, CAPTURE_KEY + tripId);
       } else {
-        gateway.cancelAuthorisation(reference);
+        gateway.cancelAuthorisation(reference, CANCEL_KEY + tripId);
       }
       if (captured > 0) {
         record(
@@ -120,7 +129,8 @@ public class DepositService {
     Customer customer = customers.find(customerId);
     try {
       String reference =
-          gateway.charge(customer.gatewayCustomerId(), customer.paymentMethodId(), cents);
+          gateway.charge(
+              customer.gatewayCustomerId(), customer.paymentMethodId(), cents, CHARGE_KEY + tripId);
       record(customerId, tripId, PaymentKind.CHARGE, PaymentStatus.CAPTURED, cents, reference);
     } catch (PaymentGatewayException e) {
       record(customerId, tripId, PaymentKind.CHARGE, PaymentStatus.FAILED, cents, null);

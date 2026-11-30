@@ -67,7 +67,8 @@ public class FakePaymentGateway implements PaymentGateway {
   }
 
   @Override
-  public String authoriseDeposit(String gatewayCustomerId, String paymentMethodId, int cents) {
+  public String authoriseDeposit(
+      String gatewayCustomerId, String paymentMethodId, int cents, String idempotencyKey) {
     if (DECLINING_PAYMENT_METHOD.equals(paymentMethodId)) {
       throw new DepositDeclinedException("Your card declined the deposit.");
     }
@@ -75,17 +76,18 @@ public class FakePaymentGateway implements PaymentGateway {
   }
 
   @Override
-  public void capture(String reference, int cents) {
+  public void capture(String reference, int cents, String idempotencyKey) {
     // Nothing to capture: the fake moves no money.
   }
 
   @Override
-  public void cancelAuthorisation(String reference) {
+  public void cancelAuthorisation(String reference, String idempotencyKey) {
     // Nothing to release: the fake moves no money.
   }
 
   @Override
-  public String charge(String gatewayCustomerId, String paymentMethodId, int cents) {
+  public String charge(
+      String gatewayCustomerId, String paymentMethodId, int cents, String idempotencyKey) {
     if (DECLINING_PAYMENT_METHOD.equals(paymentMethodId)) {
       throw new PaymentGatewayException("The card declined the charge.", null);
     }

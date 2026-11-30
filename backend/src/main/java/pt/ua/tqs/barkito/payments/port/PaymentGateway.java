@@ -7,7 +7,12 @@ import pt.ua.tqs.barkito.payments.models.CardSummary;
 import pt.ua.tqs.barkito.payments.models.DepositDeclinedException;
 import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
 
-/** The payment provider that holds the end users' cards (US-16) and charges them (US-17). */
+/**
+ * The payment provider that holds the end users' cards (US-16) and charges them (US-17). The
+ * operations that move money take an idempotency key: the gateway answers a repeated request with
+ * the same key with the first result instead of moving the money again (a retry after a timeout, or
+ * after the caller's transaction rolled back).
+ */
 public interface PaymentGateway {
 
   /** Creates the gateway's customer for a Barkito account and returns its id. */
@@ -35,17 +40,18 @@ public interface PaymentGateway {
    * @throws DepositDeclinedException when the card declines
    * @throws PaymentGatewayException when the gateway fails
    */
-  String authoriseDeposit(String gatewayCustomerId, String paymentMethodId, int cents);
+  String authoriseDeposit(
+      String gatewayCustomerId, String paymentMethodId, int cents, String idempotencyKey);
 
   /**
    * Captures part or all of an authorisation; the rest of it is released.
    *
    * @throws PaymentGatewayException when the capture fails, for instance after it expired
    */
-  void capture(String reference, int cents);
+  void capture(String reference, int cents, String idempotencyKey);
 
   /** Releases a whole authorisation without capturing any of it. */
-  void cancelAuthorisation(String reference);
+  void cancelAuthorisation(String reference, String idempotencyKey);
 
   /**
    * Charges the saved card at once, off-session.
@@ -53,5 +59,5 @@ public interface PaymentGateway {
    * @return the gateway's reference of the charge
    * @throws PaymentGatewayException when the charge fails, a declined card included
    */
-  String charge(String gatewayCustomerId, String paymentMethodId, int cents);
+  String charge(String gatewayCustomerId, String paymentMethodId, int cents, String idempotencyKey);
 }
