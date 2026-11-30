@@ -43,11 +43,11 @@ import pt.ua.tqs.barkito.maintenance.application.TicketDetails;
 import pt.ua.tqs.barkito.maintenance.application.TicketService;
 import pt.ua.tqs.barkito.maintenance.controller.TechnicianTicketController;
 import pt.ua.tqs.barkito.maintenance.controller.TicketController;
-import pt.ua.tqs.barkito.trips.application.ReservationService;
-import pt.ua.tqs.barkito.trips.controller.ReservationController;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
 import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
 import pt.ua.tqs.barkito.maintenance.models.TicketType;
+import pt.ua.tqs.barkito.trips.application.ReservationService;
+import pt.ua.tqs.barkito.trips.controller.ReservationController;
 
 /**
  * The authorization matrix (US-02): every endpoint lets in only its role. Add a row to {@link
@@ -58,8 +58,8 @@ import pt.ua.tqs.barkito.maintenance.models.TicketType;
   AvailableBoatController.class,
   DockController.class,
   TicketController.class,
+  TechnicianTicketController.class,
   ReservationController.class
-  TechnicianTicketController.class
 })
 @Import(SecuredWebMvcTestConfig.class)
 class EndpointAuthorizationTest {

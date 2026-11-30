@@ -243,7 +243,7 @@ class BoatTest {
         .isInstanceOf(BoatTransitionRefusedException.class)
         .hasMessageContaining("B-16");
   }
-  
+
   private static Boat boatReporting(
       BoatState state, boolean pluggedIn, int batteryPercent, List<String> faults) {
     BoatStatus status = new BoatStatus(batteryPercent, BERTH, null, true, pluggedIn, faults);

@@ -100,7 +100,7 @@ public final class Boat {
     }
     return new Boat(id, code, type, homeDockId, BoatState.RESERVED, status);
   }
-  
+
   /**
    * Lifecycle transition 14: the Field Technician plugs a CHARGE_REQUIRED boat into its berth's
    * charger (US-22). The latest reading must show it plugged in. The boat becomes CHARGING and
