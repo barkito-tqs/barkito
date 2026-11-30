@@ -7,8 +7,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import pt.ua.tqs.barkito.payments.models.CardSetup;
 import pt.ua.tqs.barkito.payments.models.CardSetupRefusedException;
 import pt.ua.tqs.barkito.payments.models.CardSummary;
+import pt.ua.tqs.barkito.payments.models.ChargeDeclinedException;
 import pt.ua.tqs.barkito.payments.models.DepositDeclinedException;
-import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
 import pt.ua.tqs.barkito.payments.models.SetupMode;
 import pt.ua.tqs.barkito.payments.port.PaymentGateway;
 
@@ -89,7 +89,7 @@ public class FakePaymentGateway implements PaymentGateway {
   public String charge(
       String gatewayCustomerId, String paymentMethodId, int cents, String idempotencyKey) {
     if (DECLINING_PAYMENT_METHOD.equals(paymentMethodId)) {
-      throw new PaymentGatewayException("The card declined the charge.", null);
+      throw new ChargeDeclinedException("The card declined the charge.");
     }
     return PAYMENT_PREFIX + sequence.incrementAndGet();
   }

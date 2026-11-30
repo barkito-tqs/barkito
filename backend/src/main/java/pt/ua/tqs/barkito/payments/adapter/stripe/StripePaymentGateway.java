@@ -15,6 +15,7 @@ import java.util.UUID;
 import pt.ua.tqs.barkito.payments.models.CardSetup;
 import pt.ua.tqs.barkito.payments.models.CardSetupRefusedException;
 import pt.ua.tqs.barkito.payments.models.CardSummary;
+import pt.ua.tqs.barkito.payments.models.ChargeDeclinedException;
 import pt.ua.tqs.barkito.payments.models.DepositDeclinedException;
 import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
 import pt.ua.tqs.barkito.payments.models.SetupMode;
@@ -127,7 +128,13 @@ public class StripePaymentGateway implements PaymentGateway {
       String gatewayCustomerId, String paymentMethodId, int cents, String idempotencyKey) {
     PaymentIntentCreateParams params =
         offSessionPayment(gatewayCustomerId, paymentMethodId, cents).build();
-    return call(() -> stripe.v1().paymentIntents().create(params, once(idempotencyKey)).getId());
+    try {
+      return stripe.v1().paymentIntents().create(params, once(idempotencyKey)).getId();
+    } catch (CardException e) {
+      throw new ChargeDeclinedException("Your card declined the charge.");
+    } catch (StripeException e) {
+      throw unavailable(e);
+    }
   }
 
   /** Stripe answers a repeated request with the same key with the first result, for 24 hours. */
@@ -135,6 +142,11 @@ public class StripePaymentGateway implements PaymentGateway {
     return RequestOptions.builder().setIdempotencyKey(idempotencyKey).build();
   }
 
+  /**
+   * A confirmed off-session payment either succeeds or fails with an error: when the card declines
+   * or needs the customer to authenticate, Stripe throws a {@link CardException} instead of
+   * returning an intent that waits for an action. So the returned status is not checked.
+   */
   private static PaymentIntentCreateParams.Builder offSessionPayment(
       String gatewayCustomerId, String paymentMethodId, int cents) {
     return PaymentIntentCreateParams.builder()

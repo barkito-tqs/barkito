@@ -33,6 +33,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.accounts.models.Customer;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.payments.models.ChargeDeclinedException;
 import pt.ua.tqs.barkito.payments.models.DepositDeclinedException;
 import pt.ua.tqs.barkito.payments.models.Payment;
 import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
@@ -156,12 +157,24 @@ class DepositServiceTest {
   void anExcessThatCannotBeChargedBecomesDebt() {
     depositOf(STANDARD_DEPOSIT);
     when(gateway.charge(any(), any(), anyInt(), any()))
-        .thenThrow(new PaymentGatewayException("declined", null));
+        .thenThrow(new ChargeDeclinedException("declined"));
 
     service.settle(TRIP, STANDARD_DEPOSIT + 1);
 
     verify(customers).addDebt(CUSTOMER_ID, 1);
     assertThat(statusOf(CHARGE)).isEqualTo(FAILED);
+  }
+
+  @Test
+  void aChargeThatFailsWithoutADeclineIsRethrownAndBecomesNoDebt() {
+    depositOf(STANDARD_DEPOSIT);
+    when(gateway.charge(any(), any(), anyInt(), any()))
+        .thenThrow(new PaymentGatewayException("timeout", null));
+
+    assertThatThrownBy(() -> service.settle(TRIP, STANDARD_DEPOSIT + 1))
+        .isInstanceOf(PaymentGatewayException.class);
+    verify(customers, never()).addDebt(any(), anyInt());
+    assertThat(rowOf(CHARGE)).isEmpty();
   }
 
   @Test

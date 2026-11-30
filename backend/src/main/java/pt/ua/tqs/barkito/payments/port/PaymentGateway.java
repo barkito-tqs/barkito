@@ -4,6 +4,7 @@ import java.util.UUID;
 import pt.ua.tqs.barkito.payments.models.CardSetup;
 import pt.ua.tqs.barkito.payments.models.CardSetupRefusedException;
 import pt.ua.tqs.barkito.payments.models.CardSummary;
+import pt.ua.tqs.barkito.payments.models.ChargeDeclinedException;
 import pt.ua.tqs.barkito.payments.models.DepositDeclinedException;
 import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
 
@@ -57,7 +58,8 @@ public interface PaymentGateway {
    * Charges the saved card at once, off-session.
    *
    * @return the gateway's reference of the charge
-   * @throws PaymentGatewayException when the charge fails, a declined card included
+   * @throws ChargeDeclinedException when the card declines, so no money moved
+   * @throws PaymentGatewayException when the gateway fails, so the charge may have gone through
    */
   String charge(String gatewayCustomerId, String paymentMethodId, int cents, String idempotencyKey);
 }

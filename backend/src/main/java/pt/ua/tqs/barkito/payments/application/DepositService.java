@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.accounts.models.Customer;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.payments.models.ChargeDeclinedException;
 import pt.ua.tqs.barkito.payments.models.DepositDeclinedException;
 import pt.ua.tqs.barkito.payments.models.Payment;
 import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
@@ -22,10 +23,21 @@ import pt.ua.tqs.barkito.payments.repository.PaymentRepository;
  * (US-13) calls {@link #settle} with the trip price. Both join the caller's transaction: a caller
  * that rolls back after {@link #hold} must call {@code settle(tripId, 0)} first, or the deposit row
  * is lost while the card stays authorised. Callers map {@link DepositDeclinedException} to 422 and
- * {@link PaymentGatewayException} to 502. Every call to the gateway carries an idempotency key
- * built from the trip, so a retry after a timeout or a rollback does not move the money twice. The
- * deposit pays for the trip up to its amount and the rest of it is released; what exceeds it is
- * charged at once, and only what cannot be charged becomes debt (BR2).
+ * {@link PaymentGatewayException} to 502. The deposit pays for the trip up to its amount and the
+ * rest of it is released; what exceeds it is charged at once, and only what the card declines
+ * becomes debt (BR2).
+ *
+ * <p>Failures of the gateway follow one rule. Only a decline, where the gateway answers that no
+ * money moved, is handled here: a declined deposit refuses the unlock and a declined charge becomes
+ * debt. Any other failure (a timeout, a 5xx, an unexpected state) may hide money that did move, so
+ * nothing is compensated: {@link PaymentGatewayException} reaches the caller, which rolls back and
+ * may retry. Every call to the gateway carries an idempotency key built from the trip, so retrying
+ * a whole {@link #settle} within the gateway's 24-hour window does not move the money twice.
+ *
+ * <p>Known limits, left on purpose: an authorisation the gateway made before a timeout, or before
+ * the caller rolled back, stays on the card until it expires (about 7 days) with no money taken;
+ * and a retry after the 24-hour window can fail on a capture that already went through, which is
+ * then resolved by hand but never charges twice.
  */
 @Service
 @Transactional
@@ -76,15 +88,16 @@ public class DepositService {
 
   /**
    * Pays for a trip from its deposit: captures up to the deposit, releases the rest, and charges
-   * what exceeds it. An amount that cannot be charged, or an account with no saved card, becomes
-   * the account's debt. The deposit is read locked, so that two settlements of the same trip queue
-   * and the second one is refused. When the capture or the release fails, nothing is recorded and
+   * what exceeds it. An amount the card declines, or an account with no saved card, becomes the
+   * account's debt. The deposit is read locked, so that two settlements of the same trip queue and
+   * the second one is refused. When the capture or the release fails, nothing is recorded and
    * nothing is charged: a timeout may hide a capture that went through, so the caller retries, and
    * the idempotency keys keep the retry from moving the money twice.
    *
    * @throws IllegalStateException when the trip has no deposit or it was already settled
    * @throws IllegalArgumentException when the amount due is negative
-   * @throws PaymentGatewayException when the capture or the release fails
+   * @throws PaymentGatewayException when the capture, the release or the charge fails without a
+   *     decline
    */
   public void settle(UUID tripId, int amountDueCents) {
     Payment deposit =
@@ -129,7 +142,7 @@ public class DepositService {
           gateway.charge(
               customer.gatewayCustomerId(), customer.paymentMethodId(), cents, CHARGE_KEY + tripId);
       record(customerId, tripId, PaymentKind.CHARGE, PaymentStatus.CAPTURED, cents, reference);
-    } catch (PaymentGatewayException e) {
+    } catch (ChargeDeclinedException e) {
       record(customerId, tripId, PaymentKind.CHARGE, PaymentStatus.FAILED, cents, null);
       customers.addDebt(customerId, cents);
     }
