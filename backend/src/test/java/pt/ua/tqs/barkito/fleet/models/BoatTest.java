@@ -65,8 +65,8 @@ class BoatTest {
   @ParameterizedTest
   @EnumSource(
       value = BoatState.class,
-      names = {"AVAILABLE", "CHARGING"})
-  void faultSendsAvailableOrChargingBoatToRepair(BoatState state) {
+      names = {"AVAILABLE", "CHARGING", "RESERVED"})
+  void faultSendsAvailableChargingOrReservedBoatToRepair(BoatState state) {
     Boat updated = boatIn(state).applyStatus(reading(50, List.of("MOTOR")));
 
     assertThat(updated.state()).isEqualTo(BoatState.REPAIR_REQUIRED);
@@ -82,7 +82,7 @@ class BoatTest {
   @ParameterizedTest
   @EnumSource(
       value = BoatState.class,
-      names = {"INACTIVE", "RESERVED", "IN_USE", "REPAIR_REQUIRED"})
+      names = {"INACTIVE", "IN_USE", "REPAIR_REQUIRED"})
   void otherStatesKeepTheirStateButStoreTheStatus(BoatState state) {
     BoatStatus status = reading(FULL_BATTERY, List.of("MOTOR"));
 
@@ -242,6 +242,24 @@ class BoatTest {
     assertThatThrownBy(boat::reserve)
         .isInstanceOf(BoatTransitionRefusedException.class)
         .hasMessageContaining("B-16");
+  }
+
+  @Test
+  void releasingAReservedBoatMakesItAvailable() {
+    Boat released = boatIn(BoatState.RESERVED).release();
+
+    assertThat(released.state()).isEqualTo(BoatState.AVAILABLE);
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = BoatState.class,
+      names = {"RESERVED"},
+      mode = EnumSource.Mode.EXCLUDE)
+  void onlyAReservedBoatIsReleased(BoatState state) {
+    Boat boat = boatIn(state);
+
+    assertThatThrownBy(boat::release).isInstanceOf(BoatTransitionRefusedException.class);
   }
 
   private static Boat boatReporting(

@@ -87,6 +87,16 @@ public class BoatService {
   }
 
   /**
+   * US-11: the reservation of a RESERVED boat ended, so the boat is AVAILABLE again (transition 6).
+   * The trips module calls this outside its own lock, because the change is published here while
+   * this service's lock is held.
+   */
+  public synchronized Boat release(UUID id) {
+    Boat boat = find(id);
+    return save(boat, boat.release());
+  }
+
+  /**
    * Stores the updated boat and, when its state changed, publishes the change. Listeners run before
    * this returns, still inside the caller's lock.
    */

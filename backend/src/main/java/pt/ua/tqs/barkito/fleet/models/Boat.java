@@ -49,9 +49,10 @@ public final class Boat {
    * boat.
    *
    * <p>Transition 15: a CHARGING boat whose battery reaches {@link #MIN_BOOKABLE_BATTERY_PERCENT}
-   * becomes AVAILABLE. Transitions 16 and 18: a fault on an AVAILABLE or CHARGING boat makes it
-   * REPAIR_REQUIRED, and the fault wins when both happen in one reading. Any other state is kept
-   * and only the reading is stored.
+   * becomes AVAILABLE. Transitions 16, 17 and 18: a fault on an AVAILABLE, RESERVED or CHARGING
+   * boat makes it REPAIR_REQUIRED, and the fault wins when both happen in one reading. A RESERVED
+   * boat's reservation is then cancelled with no fee by the trips module (BR10). Any other state is
+   * kept and only the reading is stored.
    */
   public Boat applyStatus(BoatStatus newStatus) {
     Objects.requireNonNull(newStatus);
@@ -99,6 +100,18 @@ public final class Boat {
           "%s is not available to reserve; pick another boat.".formatted(code));
     }
     return new Boat(id, code, type, homeDockId, BoatState.RESERVED, status);
+  }
+
+  /**
+   * Lifecycle transition 6: the reservation of a RESERVED boat was cancelled or expired (BR8), so
+   * the boat is AVAILABLE again.
+   */
+  public Boat release() {
+    if (state != BoatState.RESERVED) {
+      throw new BoatTransitionRefusedException(
+          "%s is %s; only a RESERVED boat is released.".formatted(code, state));
+    }
+    return new Boat(id, code, type, homeDockId, BoatState.AVAILABLE, status);
   }
 
   /**
@@ -151,7 +164,8 @@ public final class Boat {
   }
 
   private BoatState nextState(BoatStatus newStatus) {
-    boolean canFail = state == BoatState.AVAILABLE || state == BoatState.CHARGING;
+    boolean canFail =
+        state == BoatState.AVAILABLE || state == BoatState.RESERVED || state == BoatState.CHARGING;
     if (canFail && newStatus.hasFault()) {
       return BoatState.REPAIR_REQUIRED;
     }
