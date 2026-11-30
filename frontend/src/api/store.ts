@@ -591,14 +591,22 @@ export async function loadTechnicians(): Promise<void> {
 }
 
 /**
- * US-39: moves a technician to a dock; new tickets follow the move (BR17). A dock that already has
- * a technician (409) or an unknown technician or dock (404) comes back as ApiError.
+ * US-39: moves a technician to a dock; new tickets follow the move (BR17). The backend may then
+ * assign tickets that had no technician, so the tickets are reloaded. A dock that already has a
+ * technician (409) or an unknown technician or dock (404) comes back as ApiError, and the
+ * technicians are reloaded, since someone else may have moved meanwhile.
  */
 export async function setTechnicianDock(technicianId: string, dockId: string): Promise<void> {
-  const technician = toTechnician(
-    await http.put<TechnicianResponse>(`/technicians/${technicianId}/dock`, { dockId }),
-  );
+  let response: TechnicianResponse;
+  try {
+    response = await http.put<TechnicianResponse>(`/technicians/${technicianId}/dock`, { dockId });
+  } catch (e) {
+    void loadTechnicians();
+    throw e;
+  }
+  const technician = toTechnician(response);
   set({ technicians: state.technicians.map((t) => (t.id === technician.id ? technician : t)) });
+  void loadTickets();
 }
 
 // ---------- Technician (US-22) ----------
