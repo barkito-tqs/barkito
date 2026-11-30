@@ -4,6 +4,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.ua.tqs.barkito.accounts.adapter.security.TestRoles.as;
 
@@ -23,6 +24,7 @@ import pt.ua.tqs.barkito.maintenance.application.FieldTechnicianNotFoundExceptio
 import pt.ua.tqs.barkito.maintenance.application.TicketDetails;
 import pt.ua.tqs.barkito.maintenance.application.TicketService;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
+import pt.ua.tqs.barkito.maintenance.models.TicketActionRefusedException;
 import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
 import pt.ua.tqs.barkito.maintenance.models.TicketType;
 
@@ -99,5 +101,21 @@ class TechnicianTicketControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(note(longest + "a")))
         .andExpect(status().isBadRequest());
+  }
+
+  /**
+   * BRK-685 covers a closing refused by the boat; this one covers a closing refused by the ticket.
+   */
+  @Test
+  void closingAnAlreadyClosedTicketIs409() throws Exception {
+    UUID id = UUID.randomUUID();
+    when(ticketService.close(TIAGO, id))
+        .thenThrow(new TicketActionRefusedException("This ticket is already closed."));
+
+    mockMvc
+        .perform(
+            post("/api/v1/technician/tickets/{id}/closure", id).with(as(Role.TECHNICIAN, TIAGO)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.detail").value("This ticket is already closed."));
   }
 }
