@@ -13,6 +13,7 @@ import {
 import type {
   Boat,
   BoatType,
+  CardSummary,
   Dock,
   Reservation,
   Technician,
@@ -657,4 +658,44 @@ function tick() {
 
 if (typeof window !== 'undefined' && import.meta.env.MODE !== 'test') {
   window.setInterval(tick, TICK_MS);
+}
+
+/* ---------- Payment method (US-16) ---------- */
+
+/** A started card setup (POST /api/v1/payment-method/setup-intent). */
+export interface CardSetupResponse {
+  setupId: string;
+  clientSecret: string;
+  /** STRIPE: confirm with Stripe.js. FAKE: the backend has no Stripe key; save it as it is. */
+  mode: 'STRIPE' | 'FAKE';
+}
+
+/** Keeps the account flag that the reserve and unlock mocks check (BR2) in step with the API. */
+function markPaymentMethod(userId: string, hasPaymentMethod: boolean) {
+  set({ users: state.users.map((u) => (u.id === userId ? { ...u, hasPaymentMethod } : u)) });
+}
+
+/** US-16: the saved card of the signed-in end user, or null. */
+export async function loadPaymentMethod(userId: string): Promise<CardSummary | null> {
+  const { card } = await http.get<{ card: CardSummary | null }>('/payment-method');
+  markPaymentMethod(userId, card !== null);
+  return card;
+}
+
+/** US-16: starts a card setup; the card details then go from the browser straight to Stripe. */
+export function startCardSetup(): Promise<CardSetupResponse> {
+  return http.post<CardSetupResponse>('/payment-method/setup-intent');
+}
+
+/** US-16: saves the card of a confirmed setup, replacing the previous one. */
+export async function saveCard(userId: string, setupId: string): Promise<CardSummary> {
+  const card = await http.put<CardSummary>('/payment-method', { setupId });
+  markPaymentMethod(userId, true);
+  return card;
+}
+
+/** US-16: removes the saved card. */
+export async function removeCard(userId: string): Promise<void> {
+  await http.delete('/payment-method');
+  markPaymentMethod(userId, false);
 }

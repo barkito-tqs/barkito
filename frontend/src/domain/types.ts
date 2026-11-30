@@ -85,6 +85,14 @@ export interface Technician {
   dockIds: string[];
 }
 
+/** A saved card as the payment provider describes it (US-16). */
+export interface CardSummary {
+  brand: string;
+  last4: string;
+  expiryMonth: number;
+  expiryYear: number;
+}
+
 export interface User {
   id: string;
   name: string;
