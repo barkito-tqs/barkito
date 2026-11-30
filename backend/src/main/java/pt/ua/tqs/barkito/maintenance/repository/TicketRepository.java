@@ -10,7 +10,6 @@ import pt.ua.tqs.barkito.maintenance.models.Ticket;
 import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
 import pt.ua.tqs.barkito.maintenance.models.TicketType;
 
-/** Stores tickets in PostgreSQL. */
 public interface TicketRepository extends JpaRepository<Ticket, UUID> {
 
   /** Every ticket, ordered by SLA deadline. */

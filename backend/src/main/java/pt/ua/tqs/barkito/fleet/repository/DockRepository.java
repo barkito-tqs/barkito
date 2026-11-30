@@ -10,7 +10,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import pt.ua.tqs.barkito.fleet.models.Dock;
 
-/** Reads and stores docks (US-04, BRK-43). */
 public interface DockRepository extends JpaRepository<Dock, UUID> {
 
   /** Every dock, ordered by name. */

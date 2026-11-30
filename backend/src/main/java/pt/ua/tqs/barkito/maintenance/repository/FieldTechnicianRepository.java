@@ -6,7 +6,6 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
 
-/** Reads and stores Field Technicians and the docks they cover (BR17, US-39). */
 public interface FieldTechnicianRepository extends JpaRepository<FieldTechnician, UUID> {
 
   /** Every technician, ordered by name. */
