@@ -27,6 +27,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.accounts.models.ReserveOrUnlockRefusedException;
@@ -57,6 +58,8 @@ class ReservationServiceTest {
 
   @Mock private CustomerService customers;
 
+  @Mock private ApplicationEventPublisher events;
+
   private Boat standard;
 
   @BeforeEach
@@ -75,7 +78,7 @@ class ReservationServiceTest {
   private ReservationService serviceAt(String time) {
     ZonedDateTime now = TODAY.atTime(LocalTime.parse(time)).atZone(LISBON);
     return new ReservationService(
-        reservations, boats, profiles, customers, Clock.fixed(now.toInstant(), LISBON));
+        reservations, boats, profiles, customers, Clock.fixed(now.toInstant(), LISBON), events);
   }
 
   private void boatExists(Boat boat) {
@@ -164,7 +167,8 @@ class ReservationServiceTest {
                     CUSTOMER,
                     UUID.randomUUID(),
                     BoatType.XL,
-                    TODAY.atStartOfDay(LISBON).toInstant())));
+                    // still held at 10:00 (BR8): an older one would expire first (US-11)
+                    TODAY.atTime(9, 55).atZone(LISBON).toInstant())));
 
     assertThatThrownBy(() -> serviceAt("10:00").reserve(CUSTOMER, standard.id()))
         .isInstanceOf(ActiveBoatExistsException.class);

@@ -32,7 +32,7 @@ Feature: Boat state updated from telemetry
       | B-74 | 100     | AVAILABLE |
 
   @BRK-174
-  Scenario Outline: A fault sends an available or charging boat to repair
+  Scenario Outline: A fault sends an available, reserved or charging boat to repair
     Given the boat "<code>" is in the state "<initial>"
     When telemetry reports the boat "<code>" with 80 % battery and the fault "MOTOR_OVERHEAT"
     Then the boat "<code>" is now in the state "REPAIR_REQUIRED"
@@ -41,6 +41,7 @@ Feature: Boat state updated from telemetry
       | code | initial   |
       | B-75 | AVAILABLE |
       | B-76 | CHARGING  |
+      | B-79 | RESERVED  |
 
   @BRK-175
   Scenario: A fault takes priority over a full battery
@@ -57,7 +58,6 @@ Feature: Boat state updated from telemetry
     Examples:
       | code | state           |
       | B-78 | INACTIVE        |
-      | B-79 | RESERVED        |
       | B-80 | IN_USE          |
       | B-81 | REPAIR_REQUIRED |
 

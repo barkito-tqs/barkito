@@ -6,6 +6,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
@@ -14,14 +15,20 @@ import pt.ua.tqs.barkito.fleet.models.BoatType;
 
 /**
  * A boat held for an end user before they unlock it (US-10). The customer is the subject of their
- * token. The end is null while the reservation is ACTIVE.
+ * token. The end, its reason and the hold fee in cents are null while the reservation is ACTIVE;
+ * they are set when it is cancelled, expires or the boat reports a fault (US-11). {@code version}
+ * makes a stale copy refuse to overwrite a newer one, so a cancel, the expiry and a fault cannot
+ * all end the same reservation.
  */
 @Entity
 @Table(name = "reservation")
 public class Reservation {
 
   /** Business rule BR8: a reservation holds the boat for up to 15 minutes. */
-  public static final Duration HOLD = Duration.ofMinutes(15);
+  public static final Duration HOLD = Duration.ofMinutes(HoldFee.MAX_MINUTES);
+
+  /** Business rule BR10: a reservation cancelled because its boat reported a fault is free. */
+  public static final int NO_FEE = 0;
 
   @Id private UUID id;
 
@@ -47,6 +54,15 @@ public class Reservation {
 
   @Column(name = "ended_at")
   private Instant endedAt;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "end_reason")
+  private ReservationEndReason endReason;
+
+  @Column(name = "hold_fee_cents")
+  private Integer holdFeeCents;
+
+  @Version private Long version;
 
   protected Reservation() {}
 
@@ -105,6 +121,63 @@ public class Reservation {
 
   public Instant endedAt() {
     return endedAt;
+  }
+
+  public ReservationEndReason endReason() {
+    return endReason;
+  }
+
+  public Integer holdFeeCents() {
+    return holdFeeCents;
+  }
+
+  /** Whether the hold is over at {@code now} while the reservation is still active (BR8). */
+  public boolean isDue(Instant now) {
+    return status == ReservationStatus.ACTIVE && !now.isBefore(expiresAt);
+  }
+
+  /**
+   * BR8: the user cancels and pays the started minutes of hold. From the expiry on, the reservation
+   * expires instead (14:59 cancels, 15:00 expires).
+   */
+  public void cancel(Instant now) {
+    requireActive();
+    if (isDue(now)) {
+      expire();
+      return;
+    }
+    int fee = HoldFee.cents(boatType, Duration.between(startedAt, now));
+    end(ReservationStatus.CANCELLED, now, ReservationEndReason.CANCELLED_BY_USER, fee);
+  }
+
+  /** BR8: not unlocked within the hold, it expires at its expiry and pays the maximum. */
+  public void expire() {
+    requireActive();
+    end(
+        ReservationStatus.EXPIRED,
+        expiresAt,
+        ReservationEndReason.EXPIRED,
+        HoldFee.maxCents(boatType));
+  }
+
+  /** BR10: the reserved boat reported a fault, so the reservation is cancelled with no fee. */
+  public void cancelForFault(Instant now) {
+    requireActive();
+    end(ReservationStatus.CANCELLED, now, ReservationEndReason.BOAT_FAULT, NO_FEE);
+  }
+
+  private void end(
+      ReservationStatus newStatus, Instant end, ReservationEndReason reason, int feeCents) {
+    this.status = newStatus;
+    this.endedAt = end;
+    this.endReason = reason;
+    this.holdFeeCents = feeCents;
+  }
+
+  private void requireActive() {
+    if (status != ReservationStatus.ACTIVE) {
+      throw new IllegalStateException("Reservation %s is already %s.".formatted(id, status));
+    }
   }
 
   @Override

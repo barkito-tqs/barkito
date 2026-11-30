@@ -118,6 +118,14 @@ public class BoatService {
     }
   }
 
+  /**
+   * US-11: the reservation of a RESERVED boat was cancelled or expired, so the boat is AVAILABLE
+   * again (lifecycle transition 6, BR8).
+   */
+  public Boat release(UUID id) {
+    return change(find(id), Boat::release);
+  }
+
   /** US-22: the Field Technician plugged in a CHARGE_REQUIRED boat (lifecycle transition 14). */
   public Boat pluggedInByTechnician(UUID id) {
     return change(find(id), Boat::pluggedInByTechnician);

@@ -26,6 +26,7 @@ The Flyway migrations in `backend/src/main/resources/db/migration` create 9 of t
 | `V2__maintenance.sql` | `field_technician` (with its assigned `dock_id`), `ticket`, `ticket_note` |
 | `V3__trips.sql` | `reservation` |
 | `V4__accounts.sql` | `customer` (the columns US-16 needs) |
+| `V5__reservation_end.sql` | `reservation.end_reason`, `hold_fee_cents` and `version` (US-11) |
 
 The other tables in the DBML (`telemetry_reading`, `trip`, `problem_report`, `payment`, `sla_policy`, `usage_rules`, `boat_type_rules`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
 
@@ -56,6 +57,7 @@ The "Tables" column is the target; the ones marked (planned) do not exist yet.
 - `trip_discount.trip_id` is the primary key: at most one discount per trip (BR24).
 - At most one active boat per customer (BR3): a partial unique index on `reservation (customer_id) WHERE status = 'ACTIVE'` (exists) and on `trip (customer_id) WHERE status = 'IN_PROGRESS'` (planned), checked together with the boat in one transaction.
 - `boat.version` is the optimistic lock that lets exactly one of many simultaneous reservations of the same boat succeed (SLO4).
+- `reservation.version` lets only one of a cancel, the expiry and a fault end a reservation (US-11).
 
 ## Deviations until the owning stories
 
@@ -75,7 +77,6 @@ The migrations follow the code, which reached some tables before the stories tha
 | `boat.berth_id` | plain index `boat_berth`, no FK, no unique constraint | unique FK to `berth.id` | It copies the last telemetry reading, which is stored even when its berth is unknown or reported by another boat. BR14 is checked by the trip-end story (US-14), whose migration may add the constraint. |
 | `boat.unlock_code`, `boat.last_reading_at`, `boat.retirement_reason` | absent | in the DBML | Added with US-12, US-07 and US-06. |
 | `ticket.arrived_at`, `ticket.problem_report_id` | absent | in the DBML | Added with US-25 and US-38. |
-| `reservation.hold_fee_cents` | absent | in the DBML | Added with the hold fee (BR8). |
 | `ticket_note.text` | `varchar(1000)` | `varchar` | A length limit on a note. |
 
 ## Names agreed with the class diagram

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
+import pt.ua.tqs.barkito.fleet.models.BoatStateChanged;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
@@ -69,5 +71,17 @@ class BoatServiceTest {
 
     assertThat(boat.code()).isEqualTo("B-16");
     verify(boats).existsByCode("B-16");
+  }
+
+  @Test
+  void releasePublishesTheStateChange() {
+    UUID id = UUID.randomUUID();
+    Boat reserved = Boat.restore(id, "B-12", BoatType.STANDARD, DOCK, BoatState.RESERVED, null);
+    when(boats.findById(id)).thenReturn(Optional.of(reserved));
+
+    Boat released = service.release(id);
+
+    assertThat(released.state()).isEqualTo(BoatState.AVAILABLE);
+    verify(events).publishEvent(new BoatStateChanged(released, BoatState.RESERVED));
   }
 }

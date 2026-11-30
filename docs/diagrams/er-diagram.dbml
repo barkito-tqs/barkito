@@ -94,10 +94,13 @@ Table reservation {
   created_at timestamptz [not null]
   expires_at timestamptz [not null, note: 'created_at + 15 min (BR8)']
   ended_at timestamptz
-  hold_fee_cents int [note: 'PLANNED, added with the hold fee (BR8, payments stories). Not in the migrations yet']
+  end_reason varchar [note: 'CANCELLED_BY_USER, EXPIRED, BOAT_FAULT; null while ACTIVE (US-11)']
+  hold_fee_cents int [note: 'set when it ends: started minutes of hold, max 15 (BR8); 0 after a fault (BR10)']
+  version bigint [not null, default: 0, note: 'optimistic lock: only one of a cancel, the expiry and a fault ends it']
 
   indexes {
     customer_id [unique, name: 'reservation_one_active_per_customer', note: 'partial: WHERE status = ACTIVE (BR3)']
+    expires_at [name: 'reservation_active_by_expiry', note: 'partial: WHERE status = ACTIVE, for the expiry job (BR8)']
   }
 }
 
