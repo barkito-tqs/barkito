@@ -6,6 +6,7 @@ import { BoatRows } from '../../components/BoatRows';
 import { PAGE_SIZE, Pagination, usePage } from '../../components/Pagination';
 import { Alert, Dialog, Empty, PageHead, Stat } from '../../components/ui';
 import type { BoatState, BoatType } from '../../domain/types';
+import { useNow } from '../../lib/useNow';
 
 const FILTERS: { value: string; label: string; states: BoatState[] }[] = [
   { value: 'all', label: 'All', states: [] },
@@ -24,6 +25,7 @@ const FILTERS: { value: string; label: string; states: BoatState[] }[] = [
 
 /** US-03, US-07, US-30: the fleet by state and dock, updated live from telemetry. Each boat opens on its own page. */
 export function Fleet() {
+  const now = useNow(30_000);
   const boats = useStore((s) => s.boats);
   const tickets = useStore((s) => s.tickets);
   const [params] = useSearchParams();
@@ -34,7 +36,7 @@ export function Fleet() {
   const shown = boats.filter((b) => filter.states.length === 0 || filter.states.includes(b.state));
   const count = (states: BoatState[]) => boats.filter((b) => states.includes(b.state)).length;
   const { page, pages, rows } = usePage(shown, PAGE_SIZE);
-  const overdue = tickets.filter((t) => !t.closedAt && t.dueAt < Date.now()).length;
+  const overdue = tickets.filter((t) => !t.closedAt && t.dueAt < now).length;
 
   return (
     <>
