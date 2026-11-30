@@ -13,6 +13,8 @@ const CHARGE: TicketResponse = {
   boatCode: 'B-12',
   type: 'CHARGE',
   status: 'OPEN',
+  technicianId: 'tiago',
+  technicianName: 'Tiago Ferreira',
   openedAt: '2026-11-26T08:00:00Z',
   dueAt: '2026-11-26T10:00:00Z',
   onSiteDueAt: null,

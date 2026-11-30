@@ -5,7 +5,7 @@
 
 import { authorizationHeader } from './auth';
 
-export type ApiStatus = 400 | 401 | 403 | 404 | 409 | 422 | 500 | 503;
+export type ApiStatus = 400 | 401 | 403 | 404 | 409 | 422 | 500 | 502 | 503;
 
 export class ApiError extends Error {
   constructor(
@@ -18,12 +18,14 @@ export class ApiError extends Error {
 
 const BASE = '/api/v1';
 const UNREACHABLE = 503;
+const NO_CONTENT = 204;
 const MESSAGES: Partial<Record<number, string>> = {
   400: 'Check the fields and try again.',
   401: 'Sign in to continue.',
   403: 'Your role cannot do this.',
   404: 'Not found.',
   422: 'The request breaks a business rule.',
+  502: 'A partner service is unavailable. Try again later.',
 };
 
 async function problemOf(response: Response): Promise<ApiError> {
@@ -38,7 +40,11 @@ async function problemOf(response: Response): Promise<ApiError> {
   return new ApiError(response.status as ApiStatus, message);
 }
 
-async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+async function request<T>(
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  path: string,
+  body?: unknown,
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${BASE}${path}`, {
@@ -55,10 +61,15 @@ async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown):
   if (!response.ok) {
     throw await problemOf(response);
   }
+  if (response.status === NO_CONTENT) {
+    return undefined as T;
+  }
   return (await response.json()) as T;
 }
 
 export const http = {
   get: <T>(path: string) => request<T>('GET', path),
-  post: <T>(path: string, body: unknown) => request<T>('POST', path, body),
+  post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
+  put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
+  delete: (path: string) => request<void>('DELETE', path),
 };

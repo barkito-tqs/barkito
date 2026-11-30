@@ -74,9 +74,15 @@ export interface Ticket {
   id: string;
   type: TicketType;
   boatId: string;
-  technicianId: string;
+  /** Null when no technician could be assigned (BR17). */
+  technicianId: string | null;
+  /** Given by the API with the ticket; the mock looks the boat and technician up instead. */
+  boatCode?: string | null;
+  technicianName?: string | null;
   openedAt: number;
   dueAt: number;
+  /** TOW only: when the technician must be on site (BR18). */
+  onSiteDueAt?: number | null;
   closedAt: number | null;
   notes: string[];
 }
@@ -105,6 +111,14 @@ export interface Technician {
   id: string;
   name: string;
   dockIds: string[];
+}
+
+/** A saved card as the payment provider describes it (US-16). */
+export interface CardSummary {
+  brand: string;
+  last4: string;
+  expiryMonth: number;
+  expiryYear: number;
 }
 
 export interface User {

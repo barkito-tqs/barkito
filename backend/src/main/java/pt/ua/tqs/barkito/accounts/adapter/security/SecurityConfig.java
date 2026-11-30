@@ -41,9 +41,15 @@ class SecurityConfig {
                     // US-04: registering and reading docks; after the end-user rule above
                     .requestMatchers("/api/v1/docks/**")
                     .hasRole(Role.OPERATOR.name())
+                    // US-10: the end user reserves a boat
+                    .requestMatchers("/api/v1/reservations/**")
+                    .hasRole(Role.END_USER.name())
                     // US-21: the operator follows the tickets
                     .requestMatchers("/api/v1/tickets/**")
                     .hasRole(Role.OPERATOR.name())
+                    // US-16: the end user's saved card
+                    .requestMatchers("/api/v1/payment-method/**")
+                    .hasRole(Role.END_USER.name())
                     // US-22: a Field Technician works on their own tickets
                     .requestMatchers("/api/v1/technician/**")
                     .hasRole(Role.TECHNICIAN.name())

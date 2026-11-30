@@ -37,11 +37,16 @@ public class DevTokens {
 
   /** The value of an Authorization header for a user with the given role. */
   public String bearer(Role role) {
+    return bearer(role, "dev-" + role.name().toLowerCase(Locale.ROOT));
+  }
+
+  /** The same for a given subject, so a scenario can act as a user of its own. */
+  public String bearer(Role role, String subject) {
     Instant now = Instant.now();
     JwtClaimsSet claims =
         JwtClaimsSet.builder()
             .issuer(ISSUER)
-            .subject("dev-" + role.name().toLowerCase(Locale.ROOT))
+            .subject(subject)
             .issuedAt(now)
             .expiresAt(now.plus(LIFETIME))
             .claim("realm_access", Map.of("roles", List.of(role.name())))

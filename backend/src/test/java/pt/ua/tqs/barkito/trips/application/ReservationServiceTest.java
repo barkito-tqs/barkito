@@ -1,0 +1,279 @@
+package pt.ua.tqs.barkito.trips.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import pt.ua.tqs.barkito.accounts.application.CustomerService;
+import pt.ua.tqs.barkito.accounts.models.ReserveOrUnlockRefusedException;
+import pt.ua.tqs.barkito.fleet.application.BoatNotFoundException;
+import pt.ua.tqs.barkito.fleet.application.BoatService;
+import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatState;
+import pt.ua.tqs.barkito.fleet.models.BoatStatus;
+import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.trips.models.CustomerProfile;
+import pt.ua.tqs.barkito.trips.models.Reservation;
+import pt.ua.tqs.barkito.trips.models.ReservationStatus;
+import pt.ua.tqs.barkito.trips.port.CustomerProfiles;
+import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
+
+@ExtendWith(MockitoExtension.class)
+class ReservationServiceTest {
+
+  private static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");
+  private static final LocalDate TODAY = LocalDate.of(2026, 11, 29);
+  private static final String CUSTOMER = "dev-end_user";
+
+  @Mock private ReservationRepository reservations;
+
+  @Mock private BoatService boats;
+
+  @Mock private CustomerProfiles profiles;
+
+  @Mock private CustomerService customers;
+
+  private Boat standard;
+
+  @BeforeEach
+  void anEligibleAdultAndAnAvailableBoat() {
+    standard = boatIn(BoatType.STANDARD, BoatState.AVAILABLE, 80);
+    lenient().when(profiles.profileOf(CUSTOMER)).thenReturn(CustomerProfile.eligibleAdult());
+    lenient().when(reservations.save(any())).thenAnswer(call -> call.getArgument(0));
+  }
+
+  private static Boat boatIn(BoatType type, BoatState state, int batteryPercent) {
+    BoatStatus status =
+        new BoatStatus(batteryPercent, UUID.randomUUID(), null, true, false, List.of());
+    return Boat.restore(UUID.randomUUID(), "R-01", type, UUID.randomUUID(), state, status);
+  }
+
+  private ReservationService serviceAt(String time) {
+    ZonedDateTime now = TODAY.atTime(LocalTime.parse(time)).atZone(LISBON);
+    return new ReservationService(
+        reservations, boats, profiles, customers, Clock.fixed(now.toInstant(), LISBON));
+  }
+
+  private void boatExists(Boat boat) {
+    when(boats.findById(boat.id())).thenReturn(Optional.of(boat));
+    lenient()
+        .when(boats.reserve(boat.id()))
+        .thenReturn(
+            Boat.restore(
+                boat.id(),
+                boat.code(),
+                boat.type(),
+                boat.homeDockId(),
+                BoatState.RESERVED,
+                boat.status().orElse(null)));
+  }
+
+  private void customerIs(CustomerProfile profile) {
+    when(profiles.profileOf(CUSTOMER)).thenReturn(profile);
+  }
+
+  private static CustomerProfile aged(int years) {
+    return new CustomerProfile(TODAY.minusYears(years));
+  }
+
+  private static Reservation expiredAt(LocalDateTime localEnd) {
+    var start = localEnd.minus(Reservation.HOLD).atZone(LISBON).toInstant();
+    return new Reservation(
+        UUID.randomUUID(),
+        CUSTOMER,
+        UUID.randomUUID(),
+        BoatType.STANDARD,
+        ReservationStatus.EXPIRED,
+        start,
+        localEnd.atZone(LISBON).toInstant());
+  }
+
+  private void assertRefusedBy(ReservationService service, Boat boat, String rule) {
+    assertThatThrownBy(() -> service.reserve(CUSTOMER, boat.id()))
+        .isInstanceOfSatisfying(
+            ReservationRefusedException.class, e -> assertThat(e.rule()).isEqualTo(rule));
+    verify(boats, never()).reserve(any());
+    verify(reservations, never()).save(any());
+  }
+
+  @Test
+  void aValidReservationReservesTheBoatAndSavesAnActiveReservation() {
+    boatExists(standard);
+    ReservationService service = serviceAt("10:00");
+
+    Reservation reservation = service.reserve(CUSTOMER, standard.id());
+
+    assertThat(reservation.status()).isEqualTo(ReservationStatus.ACTIVE);
+    assertThat(reservation.customerId()).isEqualTo(CUSTOMER);
+    assertThat(reservation.boatId()).isEqualTo(standard.id());
+    assertThat(reservation.expiresAt()).isEqualTo(TODAY.atTime(10, 15).atZone(LISBON).toInstant());
+    verify(boats).reserve(standard.id());
+    verify(reservations).save(reservation);
+  }
+
+  @Test
+  void anUnknownBoatIsNotFound() {
+    UUID id = UUID.randomUUID();
+    when(boats.findById(id)).thenReturn(Optional.empty());
+
+    assertThatThrownBy(() -> serviceAt("10:00").reserve(CUSTOMER, id))
+        .isInstanceOf(BoatNotFoundException.class);
+  }
+
+  @Test
+  void aBoatThatIsNotBookableIsRefusedWithoutTouchingIt() {
+    Boat lowBattery = boatIn(BoatType.STANDARD, BoatState.AVAILABLE, 29);
+    boatExists(lowBattery);
+
+    assertThatThrownBy(() -> serviceAt("10:00").reserve(CUSTOMER, lowBattery.id()))
+        .isInstanceOf(BoatNotBookableException.class);
+    verify(boats, never()).reserve(any());
+  }
+
+  @Test
+  void aCustomerWithAnActiveReservationCannotReserveAnotherBoat() {
+    boatExists(standard);
+    when(reservations.findActiveByCustomer(CUSTOMER))
+        .thenReturn(
+            Optional.of(
+                Reservation.start(
+                    CUSTOMER,
+                    UUID.randomUUID(),
+                    BoatType.XL,
+                    TODAY.atStartOfDay(LISBON).toInstant())));
+
+    assertThatThrownBy(() -> serviceAt("10:00").reserve(CUSTOMER, standard.id()))
+        .isInstanceOf(ActiveBoatExistsException.class);
+    verify(boats, never()).reserve(any());
+  }
+
+  /**
+   * BR2 itself (card and debt boundaries) is tested in CustomerTest; here, only that it applies.
+   */
+  @Test
+  void anAccountThatCannotPayIsRefusedByBr2() {
+    boatExists(standard);
+    doThrow(new ReserveOrUnlockRefusedException("Add a payment method."))
+        .when(customers)
+        .requireCanReserveOrUnlock(CUSTOMER);
+
+    assertRefusedBy(serviceAt("10:00"), standard, "BR2");
+    verify(boats, never()).reserve(any());
+  }
+
+  @Test
+  void oneExpiredReservationDoesNotBlock() {
+    boatExists(standard);
+    when(reservations.findExpiredByCustomer(CUSTOMER))
+        .thenReturn(List.of(expiredAt(TODAY.atTime(9, 0))));
+
+    assertThat(serviceAt("10:00").reserve(CUSTOMER, standard.id())).isNotNull();
+  }
+
+  @Test
+  void twoExpiredWithin24HoursTheLatestTodayBlockUntilMidnight() {
+    boatExists(standard);
+    when(reservations.findExpiredByCustomer(CUSTOMER))
+        .thenReturn(
+            List.of(expiredAt(TODAY.atTime(9, 0)), expiredAt(TODAY.minusDays(1).atTime(18, 0))));
+
+    assertRefusedBy(serviceAt("10:00"), standard, "BR9");
+  }
+
+  @Test
+  void twoExpiredYesterdayNoLongerBlock() {
+    boatExists(standard);
+    when(reservations.findExpiredByCustomer(CUSTOMER))
+        .thenReturn(
+            List.of(
+                expiredAt(TODAY.minusDays(1).atTime(9, 30)),
+                expiredAt(TODAY.minusDays(1).atTime(9, 0))));
+
+    assertThat(serviceAt("10:00").reserve(CUSTOMER, standard.id())).isNotNull();
+  }
+
+  @Test
+  void twoExpiredMoreThan24HoursApartDoNotBlock() {
+    boatExists(standard);
+    when(reservations.findExpiredByCustomer(CUSTOMER))
+        .thenReturn(
+            List.of(expiredAt(TODAY.atTime(9, 0)), expiredAt(TODAY.minusDays(1).atTime(8, 59))));
+
+    assertThat(serviceAt("10:00").reserve(CUSTOMER, standard.id())).isNotNull();
+  }
+
+  @ParameterizedTest(name = "at {0} -> accepted {1}")
+  @CsvSource({"07:59:59, false", "08:00, true", "21:45, true", "21:45:59, true", "21:46, false"})
+  void reservationsAreAcceptedFromOpeningUntil2145(String time, boolean accepted) {
+    boatExists(standard);
+    ReservationService service = serviceAt(time);
+
+    if (accepted) {
+      assertThat(service.reserve(CUSTOMER, standard.id())).isNotNull();
+    } else {
+      assertRefusedBy(service, standard, "BR6");
+    }
+  }
+
+  @ParameterizedTest(name = "{0} aged {1} -> accepted {2}")
+  @CsvSource({"STANDARD, 17, false", "STANDARD, 18, true", "XL, 20, false", "XL, 21, true"})
+  void theCustomerMustMeetTheMinimumAgeOfTheBoatType(BoatType type, int age, boolean accepted) {
+    Boat boat = boatIn(type, BoatState.AVAILABLE, 80);
+    boatExists(boat);
+    customerIs(aged(age));
+    ReservationService service = serviceAt("10:00");
+
+    if (accepted) {
+      assertThat(service.reserve(CUSTOMER, boat.id())).isNotNull();
+    } else {
+      assertRefusedBy(service, boat, "BR1");
+    }
+  }
+
+  @Test
+  void aCustomerWhoTurns18TodayCanReserveAStandardBoat() {
+    boatExists(standard);
+    customerIs(new CustomerProfile(TODAY.minusYears(18)));
+
+    assertThat(serviceAt("10:00").reserve(CUSTOMER, standard.id())).isNotNull();
+  }
+
+  @Test
+  void aCustomerWhoTurns18TomorrowCannotReserveAStandardBoat() {
+    boatExists(standard);
+    customerIs(new CustomerProfile(TODAY.minusYears(18).plusDays(1)));
+
+    assertRefusedBy(serviceAt("10:00"), standard, "BR1");
+  }
+
+  @Test
+  void theCurrentReservationIsTheActiveOne() {
+    Reservation active =
+        Reservation.start(
+            CUSTOMER, standard.id(), BoatType.STANDARD, TODAY.atStartOfDay(LISBON).toInstant());
+    when(reservations.findActiveByCustomer(CUSTOMER)).thenReturn(Optional.of(active));
+
+    assertThat(serviceAt("10:00").current(CUSTOMER)).contains(active);
+  }
+}

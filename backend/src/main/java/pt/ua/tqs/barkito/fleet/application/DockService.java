@@ -78,6 +78,11 @@ public class DockService {
     return docks.findAll().stream().map(this::withBerths).toList();
   }
 
+  /** The dock a berth belongs to, for example where a boat is moored now. */
+  public Optional<UUID> findDockOfBerth(UUID berthId) {
+    return berths.findById(berthId).map(Berth::dockId);
+  }
+
   private DockDetails withBerths(Dock dock) {
     return new DockDetails(dock, berths.findByDockId(dock.id()));
   }

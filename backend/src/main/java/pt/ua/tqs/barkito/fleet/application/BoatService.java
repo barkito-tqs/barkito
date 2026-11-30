@@ -78,6 +78,15 @@ public class BoatService {
   }
 
   /**
+   * US-10: reserves a boat (BR5). Synchronized with {@link #recordStatus} so that, of several
+   * simultaneous reservations of one boat, exactly one succeeds (SLO4).
+   */
+  public synchronized Boat reserve(UUID id) {
+    Boat boat = find(id);
+    return save(boat, boat.reserve());
+  }
+
+  /**
    * Stores the updated boat and, when its state changed, publishes the change. Listeners run before
    * this returns, still inside the caller's lock.
    */

@@ -90,6 +90,18 @@ public final class Boat {
   }
 
   /**
+   * Lifecycle transition 5: an end user reserves a boat (US-10). BR5: only a {@linkplain
+   * #isBookable() bookable} boat is reserved.
+   */
+  public Boat reserve() {
+    if (!isBookable()) {
+      throw new BoatTransitionRefusedException(
+          "%s is not available to reserve; pick another boat.".formatted(code));
+    }
+    return new Boat(id, code, type, homeDockId, BoatState.RESERVED, status);
+  }
+
+  /**
    * Lifecycle transition 14: the Field Technician plugs a CHARGE_REQUIRED boat into its berth's
    * charger (US-22). The latest reading must show it plugged in. The boat becomes CHARGING and
    * leaves for AVAILABLE as soon as its battery is at {@link #MIN_BOOKABLE_BATTERY_PERCENT}.

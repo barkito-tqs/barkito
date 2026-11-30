@@ -14,7 +14,7 @@ Source: Product Specification, sections 3.2 and 3.3. This file is the reference 
 | ID | Rule | Parameters and boundaries | Covered by |
 |---|---|---|---|
 | BR1 | The driver must meet the minimum age for the boat type | Standard ≥ 18, XL ≥ 21: 17 refused / 18 accepted; XL 20 refused / 21 accepted | Unit; pairwise; @BR1 |
-| BR2 | An account can reserve or unlock a boat only with a valid payment method and no pending debt | Debt 0.00 € accepted / 0.01 € refused | Unit; @BR2 |
+| BR2 | An account can reserve or unlock a boat only with a valid payment method and no pending debt | A saved card is valid until the end of its expiry month: on 30 Nov 2026, expiry 11/2026 accepted / 10/2026 refused; no card refused. Debt 0.00 € accepted / 0.01 € refused | Unit; @BR2 |
 | BR3 | An account can have at most one active boat (reserved or in use) | A 2nd reserve or unlock is refused while one is active; accepted after it ends | Unit; concurrency integration test; @BR3 |
 | BR4 | The declared number of passengers cannot exceed the boat capacity | Standard 1–5 (5 accepted / 6 refused); XL 1–10 (10 accepted / 11 refused) | Unit; pairwise; @BR4 |
 | BR5 | A boat can be reserved or unlocked only if it is available and its battery is at or above the minimum | Minimum 30 %: 29 % refused / 30 % accepted | Unit; telemetry integration; @BR5 |

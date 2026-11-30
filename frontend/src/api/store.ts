@@ -3,7 +3,6 @@ import { holdFee, tripCharges } from '../domain/pricing';
 import {
   RULES,
   batteryAlert,
-  canReserveAt,
   canUnlockAt,
   fitsCapacity,
   freeBerths,
@@ -13,6 +12,7 @@ import {
 import type {
   Boat,
   BoatType,
+  CardSummary,
   Dock,
   Reservation,
   Technician,
@@ -63,6 +63,8 @@ export interface State {
   reservations: Reservation[];
   trips: Trip[];
   tickets: Ticket[];
+  /** Why the operator's tickets could not be loaded from the API, if they could not (US-21). */
+  ticketsError: string | null;
   /** The open tickets of the signed-in Field Technician, from the API (US-22). */
   myTickets: TechnicianTicket[];
   /** Why the technician's tickets could not be loaded or changed, if they could not. */
@@ -87,6 +89,7 @@ let state: State = {
   reservations: [],
   trips: seedTrips(now),
   tickets: seedTickets(now),
+  ticketsError: null,
   myTickets: [],
   myTicketsError: null,
   technicians: TECHNICIANS,
@@ -183,44 +186,6 @@ function checkAge(user: User, type: BoatType) {
       `${type === 'XL' ? 'XL' : 'Standard'} boats need a skipper aged ${min} or over.`,
     );
   }
-}
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-const MAX_EXPIRED_PER_DAY = 2;
-
-/** US-10: reserve a boat for up to 15 minutes. */
-export function reserve(userId: string, boatId: string): Reservation {
-  const user = findUser(userId);
-  const boat = findBoat(boatId);
-  checkAccount(user);
-  const recentExpired = (state.expiredReservations[userId] ?? []).filter(
-    (t) => Date.now() - t < DAY_MS,
-  );
-  if (recentExpired.length >= MAX_EXPIRED_PER_DAY) {
-    throw new ApiError(
-      409,
-      'Two reservations expired in the last 24 hours, so reservations are blocked until midnight. You can still unlock a boat at the dock.',
-    );
-  }
-  if (!canReserveAt(new Date())) {
-    throw new ApiError(
-      409,
-      `Reservations are closed. You can still unlock a boat at the dock until ${state.settings.closesAt}.`,
-    );
-  }
-  if (!isBookable(boat)) {
-    throw new ApiError(
-      409,
-      'This boat was just taken or its battery is too low. Pick another boat.',
-    );
-  }
-  checkAge(user, boat.type);
-  const reservation: Reservation = { id: `R-${Date.now()}`, boatId, userId, startedAt: Date.now() };
-  set({
-    reservations: [...state.reservations, reservation],
-    boats: patchBoat(boatId, { state: 'RESERVED', reservedBy: userId }),
-  });
-  return reservation;
 }
 
 /** US-11: cancelling pays the started minutes of hold. Returns the fee in cents. */
@@ -640,13 +605,15 @@ export function setTechnicianDocks(technicianId: string, dockIds: string[]) {
 
 // ---------- Technician (US-22) ----------
 
-/** A ticket as the REST API returns it (/api/v1/technician/tickets). */
+/** A ticket as the REST API returns it (/api/v1/tickets, /api/v1/technician/tickets). */
 export interface TicketResponse {
   id: string;
   boatId: string;
   boatCode: string | null;
   type: TicketType;
   status: 'OPEN' | 'CLOSED';
+  technicianId: string | null;
+  technicianName: string | null;
   openedAt: string;
   dueAt: string;
   onSiteDueAt: string | null;
@@ -672,6 +639,42 @@ export function toTechnicianTicket(response: TicketResponse): TechnicianTicket {
 
 function failedWith(e: unknown, fallback: string): string {
   return e instanceof ApiError ? e.message : fallback;
+}
+
+export function toTicket(response: TicketResponse): Ticket {
+  return {
+    id: response.id,
+    type: response.type,
+    boatId: response.boatId,
+    boatCode: response.boatCode,
+    technicianId: response.technicianId,
+    technicianName: response.technicianName,
+    openedAt: Date.parse(response.openedAt),
+    dueAt: Date.parse(response.dueAt),
+    onSiteDueAt: toTime(response.onSiteDueAt),
+    closedAt: toTime(response.closedAt),
+    notes: response.notes.map((n) => n.text),
+  };
+}
+
+/** Set once the tickets come from the API, so a later failure keeps them. */
+let ticketsFromApi = false;
+
+/**
+ * US-21: loads every ticket for the operator. On failure the tickets from an earlier load are kept;
+ * before any load the seed tickets are cleared, so mock tickets are not taken for real ones.
+ */
+export async function loadTickets(): Promise<void> {
+  try {
+    const tickets = await http.get<TicketResponse[]>('/tickets');
+    ticketsFromApi = true;
+    set({ tickets: tickets.map(toTicket), ticketsError: null });
+  } catch (e) {
+    set({
+      tickets: ticketsFromApi ? state.tickets : [],
+      ticketsError: failedWith(e, 'The tickets could not be loaded.'),
+    });
+  }
 }
 
 /** US-22: loads the open tickets of the signed-in technician, most urgent first. */
@@ -778,4 +781,44 @@ function tick() {
 
 if (typeof window !== 'undefined' && import.meta.env.MODE !== 'test') {
   window.setInterval(tick, TICK_MS);
+}
+
+/* ---------- Payment method (US-16) ---------- */
+
+/** A started card setup (POST /api/v1/payment-method/setup-intent). */
+export interface CardSetupResponse {
+  setupId: string;
+  clientSecret: string;
+  /** STRIPE: confirm with Stripe.js. FAKE: the backend has no Stripe key; save it as it is. */
+  mode: 'STRIPE' | 'FAKE';
+}
+
+/** Keeps the account flag that the reserve and unlock mocks check (BR2) in step with the API. */
+function markPaymentMethod(userId: string, hasPaymentMethod: boolean) {
+  set({ users: state.users.map((u) => (u.id === userId ? { ...u, hasPaymentMethod } : u)) });
+}
+
+/** US-16: the saved card of the signed-in end user, or null. */
+export async function loadPaymentMethod(userId: string): Promise<CardSummary | null> {
+  const { card } = await http.get<{ card: CardSummary | null }>('/payment-method');
+  markPaymentMethod(userId, card !== null);
+  return card;
+}
+
+/** US-16: starts a card setup; the card details then go from the browser straight to Stripe. */
+export function startCardSetup(): Promise<CardSetupResponse> {
+  return http.post<CardSetupResponse>('/payment-method/setup-intent');
+}
+
+/** US-16: saves the card of a confirmed setup, replacing the previous one. */
+export async function saveCard(userId: string, setupId: string): Promise<CardSummary> {
+  const card = await http.put<CardSummary>('/payment-method', { setupId });
+  markPaymentMethod(userId, true);
+  return card;
+}
+
+/** US-16: removes the saved card. */
+export async function removeCard(userId: string): Promise<void> {
+  await http.delete('/payment-method');
+  markPaymentMethod(userId, false);
 }
