@@ -15,8 +15,13 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -279,5 +284,59 @@ class ReservationLifecycleTest {
         .isInstanceOf(BoatTransitionRefusedException.class);
     assertThat(service.current(ANA)).isEmpty();
     assertThat(service.latest(ANA)).isEmpty();
+  }
+
+  @Test
+  @Timeout(10)
+  void cancellingWhileTheBoatIsStillBeingReservedIsRefused() throws Exception {
+    Boat boat = availableBoat(BoatType.STANDARD);
+    CountDownLatch boatChanging = new CountDownLatch(1);
+    CountDownLatch letTheBoatChange = new CountDownLatch(1);
+    when(boats.reserve(boat.id()))
+        .thenAnswer(
+            call -> {
+              boatChanging.countDown();
+              letTheBoatChange.await();
+              return in(boat, BoatState.RESERVED);
+            });
+    ExecutorService pool = Executors.newSingleThreadExecutor();
+    try {
+      Future<Reservation> reserving = pool.submit(() -> service.reserve(ANA, boat.id()));
+      boatChanging.await();
+      UUID id = reservations.findActiveByCustomer(ANA).orElseThrow().id();
+
+      assertThatThrownBy(() -> service.cancel(ANA, id))
+          .isInstanceOf(ReservationPendingException.class);
+
+      letTheBoatChange.countDown();
+      assertThat(reserving.get().status()).isEqualTo(ReservationStatus.ACTIVE);
+      assertThat(service.current(ANA)).map(Reservation::id).contains(id);
+      verify(boats, never()).release(any());
+    } finally {
+      pool.shutdownNow();
+    }
+  }
+
+  @Test
+  void aFaultWhileTheBoatIsBeingReservedEndsTheReservationOnceItIsReserved() {
+    Boat boat = availableBoat(BoatType.STANDARD);
+    Boat broken = in(boat, BoatState.REPAIR_REQUIRED);
+    when(boats.findById(boat.id())).thenReturn(Optional.of(boat), Optional.of(broken));
+    when(boats.reserve(boat.id()))
+        .thenAnswer(
+            call -> {
+              service.onBoatStateChanged(new BoatStateChanged(broken, BoatState.RESERVED));
+              return in(boat, BoatState.RESERVED);
+            });
+
+    service.reserve(ANA, boat.id());
+
+    assertThat(service.current(ANA)).isEmpty();
+    assertThat(service.latest(ANA))
+        .hasValueSatisfying(
+            r -> {
+              assertThat(r.endReason()).isEqualTo(ReservationEndReason.BOAT_FAULT);
+              assertThat(r.holdFeeCents()).isZero();
+            });
   }
 }

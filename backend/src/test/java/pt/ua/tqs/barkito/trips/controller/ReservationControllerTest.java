@@ -36,6 +36,7 @@ import pt.ua.tqs.barkito.trips.application.ActiveBoatExistsException;
 import pt.ua.tqs.barkito.trips.application.BoatNotBookableException;
 import pt.ua.tqs.barkito.trips.application.ReservationNotActiveException;
 import pt.ua.tqs.barkito.trips.application.ReservationNotFoundException;
+import pt.ua.tqs.barkito.trips.application.ReservationPendingException;
 import pt.ua.tqs.barkito.trips.application.ReservationRefusedException;
 import pt.ua.tqs.barkito.trips.application.ReservationService;
 import pt.ua.tqs.barkito.trips.models.Reservation;
@@ -228,6 +229,16 @@ class ReservationControllerTest {
         .perform(post(URL + "/" + id + "/cancel").with(endUser()))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.detail").value("This reservation has already ended."));
+  }
+
+  @Test
+  void cancellingAReservationStillBeingMadeIsAConflict() throws Exception {
+    UUID id = UUID.randomUUID();
+    when(reservations.cancel(CUSTOMER, id)).thenThrow(new ReservationPendingException());
+
+    mockMvc
+        .perform(post(URL + "/" + id + "/cancel").with(endUser()))
+        .andExpect(status().isConflict());
   }
 
   @Test

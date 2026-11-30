@@ -25,6 +25,9 @@ const PROBLEMS: { value: ProblemCategory; label: string }[] = [
   { value: 'OTHER', label: 'Other' },
 ];
 
+/** How often a reservation past its expiry is asked again while the server still holds it. */
+const EXPIRY_RETRY_MS = 5000;
+
 /** Ids of the ended reservations whose notice this device already showed (US-11). */
 const SEEN_NOTICES_KEY = 'barkito.seenReservationNotices';
 
@@ -103,6 +106,10 @@ export function MyTrip() {
   useStore((s) => s.trips);
   const [ended, setEnded] = useState<Trip | null>(null);
   const [cancelled, setCancelled] = useState<ActiveReservation | null>(null);
+  const onCancelled = useCallback((ended: ActiveReservation) => {
+    if (endedNotice(ended)) markNoticeSeen(ended.id);
+    setCancelled(ended);
+  }, []);
   const { reservation, notice, error, reload, dismissNotice } = useReservation();
   const trip = activeTripOf(user.id);
 
@@ -111,7 +118,7 @@ export function MyTrip() {
     return (
       <ReservationCountdown
         reservation={reservation}
-        onCancelled={setCancelled}
+        onCancelled={onCancelled}
         onExpired={reload}
       />
     );
@@ -140,8 +147,9 @@ export function MyTrip() {
       <PageHead eyebrow="My trip" title="No Boat Yet" />
       {error && <Alert tone="danger">{error}</Alert>}
       {cancelled && (
-        <Alert tone="ok">
-          {`Reservation cancelled · ${formatCents(cancelled.holdFeeCents ?? 0)} will be charged`}
+        <Alert tone={endedNotice(cancelled) ? 'info' : 'ok'}>
+          {endedNotice(cancelled) ??
+            `Reservation cancelled · ${formatCents(cancelled.holdFeeCents ?? 0)} will be charged`}
         </Alert>
       )}
       {notice && (
@@ -197,7 +205,11 @@ function ReservationCountdown({ reservation, onCancelled, onExpired }: Reservati
   const expired = left === 0;
 
   useEffect(() => {
-    if (expired) onExpired();
+    if (!expired) return undefined;
+    onExpired();
+    // The device clock may run ahead of the server: keep asking until the server expires it.
+    const retry = window.setInterval(onExpired, EXPIRY_RETRY_MS);
+    return () => window.clearInterval(retry);
   }, [expired, onExpired]);
 
   async function cancel() {
@@ -206,6 +218,11 @@ function ReservationCountdown({ reservation, onCancelled, onExpired }: Reservati
     try {
       onCancelled(await cancelReservation(reservation.id));
     } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        // It ended meanwhile (expired or a fault): show its real state.
+        onExpired();
+        return;
+      }
       setCancelError(e instanceof ApiError ? e.message : 'Something went wrong.');
       setCancelling(false);
     }

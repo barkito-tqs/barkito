@@ -47,19 +47,34 @@ function reply(status: number, body: unknown) {
 }
 
 interface Api {
-  current?: unknown;
-  latest?: unknown;
+  current?: unknown | (() => unknown);
+  latest?: unknown | (() => unknown);
   cancelled?: unknown;
+  cancelStatus?: number;
 }
 
+const answer = (value: unknown | (() => unknown)) =>
+  typeof value === 'function' ? (value as () => unknown)() : value;
+
 /** The REST API with the user's current and latest reservation, and the answer to a cancel. */
-function theApi({ current, latest, cancelled }: Api) {
+function theApi({ current, latest, cancelled, cancelStatus = 200 }: Api) {
   const fetchMock = vi.fn((url: string) => {
-    if (url === '/api/v1/reservations/current')
-      return current ? reply(200, current) : reply(404, { status: 404 });
-    if (url === '/api/v1/reservations/latest')
-      return latest ? reply(200, latest) : reply(404, { status: 404 });
-    if (url === '/api/v1/reservations/r-1/cancel') return reply(200, cancelled);
+    if (url === '/api/v1/reservations/current') {
+      const value = answer(current);
+      return value ? reply(200, value) : reply(404, { status: 404 });
+    }
+    if (url === '/api/v1/reservations/latest') {
+      const value = answer(latest);
+      return value ? reply(200, value) : reply(404, { status: 404 });
+    }
+    if (url === '/api/v1/reservations/r-1/cancel') {
+      return cancelStatus === 200
+        ? reply(200, cancelled)
+        : reply(cancelStatus, {
+            status: cancelStatus,
+            detail: 'This reservation has already ended.',
+          });
+    }
     return reply(404, { status: 404 });
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -123,6 +138,66 @@ describe('cancelling a reservation in My Trip (US-11)', () => {
       '/api/v1/reservations/r-1/cancel',
       expect.objectContaining({ method: 'POST' }),
     );
+  });
+});
+
+describe('when the hold runs out around a cancel (US-11, BR8)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    window.localStorage.clear();
+  });
+
+  it('says the reservation expired when the server expired it instead of cancelling', async () => {
+    theApi({
+      current: activeReservation(14 * MINUTE),
+      cancelled: ended('EXPIRED', 'EXPIRED', 375),
+    });
+    openMyTrip();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel Reservation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, Cancel' }));
+
+    expect(
+      await screen.findByText('Your reservation of BK-001 expired · €3.75 will be charged'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Reservation cancelled/)).not.toBeInTheDocument();
+  });
+
+  it('shows the real state when the reservation already ended before the cancel', async () => {
+    let endedByTheJob = false;
+    theApi({
+      current: () => (endedByTheJob ? null : activeReservation(14 * MINUTE)),
+      latest: () => (endedByTheJob ? ended('EXPIRED', 'EXPIRED', 375) : null),
+      cancelStatus: 409,
+    });
+    openMyTrip();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel Reservation' }));
+    endedByTheJob = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, Cancel' }));
+
+    expect(
+      await screen.findByText('Your reservation of BK-001 expired · €3.75 will be charged'),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps asking the server when the device clock runs ahead of it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let serverExpired = false;
+    theApi({
+      current: () => (serverExpired ? null : activeReservation(16 * MINUTE)),
+      latest: () => (serverExpired ? ended('EXPIRED', 'EXPIRED', 375) : null),
+    });
+    openMyTrip();
+    expect(await screen.findByRole('button', { name: 'Cancel Reservation' })).toBeInTheDocument();
+
+    serverExpired = true;
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(
+      await screen.findByText('Your reservation of BK-001 expired · €3.75 will be charged'),
+    ).toBeInTheDocument();
   });
 });
 

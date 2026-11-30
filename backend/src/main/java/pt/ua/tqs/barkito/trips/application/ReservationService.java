@@ -10,7 +10,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -64,6 +66,13 @@ public class ReservationService {
   private final Clock clock;
   private final ApplicationEventPublisher events;
 
+  /**
+   * Reservations stored but whose boat is not RESERVED yet. Cancelling, the expiry and the fault
+   * listener leave them alone, so a boat is never released or kept for a reservation that is still
+   * being made; {@link #reserve} settles them once the fleet answers.
+   */
+  private final Set<UUID> pending = ConcurrentHashMap.newKeySet();
+
   public ReservationService(
       ReservationRepository reservations,
       BoatService boats,
@@ -95,10 +104,32 @@ public class ReservationService {
     try {
       boats.reserve(boatId);
     } catch (RuntimeException e) {
+      pending.remove(reservation.id());
       reservations.delete(reservation.id());
       throw e;
     }
+    pending.remove(reservation.id());
+    endIfTheBoatFailedMeanwhile(reservation);
     return reservation;
+  }
+
+  /** BR10: a fault while the boat was being reserved was skipped by the listener; end it now. */
+  private void endIfTheBoatFailedMeanwhile(Reservation reservation) {
+    boolean broken =
+        boats
+            .findById(reservation.boatId())
+            .filter(boat -> boat.state() == BoatState.REPAIR_REQUIRED)
+            .isPresent();
+    if (broken) {
+      endForFault(reservation, clock.instant());
+    }
+  }
+
+  private void endForFault(Reservation reservation, Instant now) {
+    Reservation ended = reservation.cancelForFault(now);
+    if (reservations.replace(reservation, ended)) {
+      finish(ended);
+    }
   }
 
   private synchronized Reservation hold(String customerId, UUID boatId) {
@@ -116,7 +147,9 @@ public class ReservationService {
     checkExpiredReservations(customerId, localNow.toLocalDate());
     checkHours(localNow.toLocalTime());
     checkAge(profile, boat.type(), localNow.toLocalDate());
-    return reservations.save(Reservation.start(customerId, boat.id(), boat.type(), now));
+    Reservation reservation = Reservation.start(customerId, boat.id(), boat.type(), now);
+    pending.add(reservation.id());
+    return reservations.save(reservation);
   }
 
   /** The customer's active reservation, if any, after expiring the ones whose hold is over. */
@@ -144,6 +177,9 @@ public class ReservationService {
     if (reservation.status() != ReservationStatus.ACTIVE) {
       throw new ReservationNotActiveException();
     }
+    if (pending.contains(reservation.id())) {
+      throw new ReservationPendingException();
+    }
     Reservation ended = reservation.cancel(clock.instant());
     if (!reservations.replace(reservation, ended)) {
       throw new ReservationNotActiveException();
@@ -157,7 +193,7 @@ public class ReservationService {
     Instant now = clock.instant();
     List<Reservation> expired = new ArrayList<>();
     for (Reservation reservation : reservations.findActive()) {
-      if (reservation.isDue(now)) {
+      if (reservation.isDue(now) && !pending.contains(reservation.id())) {
         Reservation ended = reservation.expire();
         if (reservations.replace(reservation, ended)) {
           finish(ended);
@@ -182,9 +218,8 @@ public class ReservationService {
     try {
       Instant now = clock.instant();
       for (Reservation reservation : reservations.findActiveByBoat(boat.id())) {
-        Reservation ended = reservation.cancelForFault(now);
-        if (reservations.replace(reservation, ended)) {
-          finish(ended);
+        if (!pending.contains(reservation.id())) {
+          endForFault(reservation, now);
         }
       }
     } catch (RuntimeException e) {
