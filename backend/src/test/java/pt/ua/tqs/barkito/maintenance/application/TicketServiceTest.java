@@ -94,6 +94,7 @@ class TicketServiceTest {
                 new DockDetails(OLD_MARKET, List.of(MARKET_BERTH)),
                 new DockDetails(UNIVERSITY, List.of())));
     when(technicians.findAllByOrderByNameAsc()).thenReturn(List.of(RUI, TIAGO));
+    when(technicians.findAllLockedForAssignment()).thenReturn(List.of(RUI, TIAGO));
     when(tickets.save(any(Ticket.class))).thenAnswer(call -> call.getArgument(0));
   }
 
@@ -180,7 +181,7 @@ class TicketServiceTest {
 
   @Test
   void withoutTechniciansTheTicketIsOpenedUnassigned() {
-    when(technicians.findAllByOrderByNameAsc()).thenReturn(List.of());
+    when(technicians.findAllLockedForAssignment()).thenReturn(List.of());
     Boat boat = boat(BoatState.REPAIR_REQUIRED, mooredAt(MARKET_BERTH));
 
     service.onBoatStateChanged(new BoatStateChanged(boat, BoatState.AVAILABLE));
@@ -251,7 +252,7 @@ class TicketServiceTest {
   @Test
   void aDatabaseErrorWhileChoosingTheTechnicianIsRethrown() {
     DataAccessException down = new DataAccessResourceFailureException("database is down");
-    when(technicians.findAllByOrderByNameAsc()).thenThrow(down);
+    when(technicians.findAllLockedForAssignment()).thenThrow(down);
     Boat boat = boat(BoatState.TOW_REQUIRED, mooredAt(MARKET_BERTH));
 
     assertThatThrownBy(
@@ -263,7 +264,7 @@ class TicketServiceTest {
   /** A non-database failure while choosing; a database error would fail the boat change instead. */
   @Test
   void aNonDatabaseFailureWhileChoosingTheTechnicianStillOpensTheTicketUnassigned() {
-    when(technicians.findAllByOrderByNameAsc())
+    when(technicians.findAllLockedForAssignment())
         .thenThrow(new IllegalStateException("technicians unavailable"));
     Boat boat = boat(BoatState.TOW_REQUIRED, mooredAt(MARKET_BERTH));
 
@@ -312,7 +313,7 @@ class TicketServiceTest {
 
   @Test
   void aTicketStaysUnassignedWhileNoTechnicianExists() {
-    when(technicians.findAllByOrderByNameAsc()).thenReturn(List.of());
+    when(technicians.findAllLockedForAssignment()).thenReturn(List.of());
     Boat boat = boat(BoatState.REPAIR_REQUIRED, mooredAt(MARKET_BERTH));
     when(tickets.findByStatusAndTechnicianIdIsNullOrderByDueAtAsc(TicketStatus.OPEN))
         .thenReturn(List.of(ticketForBoat(boat.id(), null)));

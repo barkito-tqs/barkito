@@ -3,6 +3,8 @@ package pt.ua.tqs.barkito.maintenance.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +37,7 @@ import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
+import pt.ua.tqs.barkito.maintenance.models.MaintenanceRules;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
 import pt.ua.tqs.barkito.maintenance.models.TicketActionRefusedException;
 import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
@@ -72,6 +75,8 @@ class TicketServiceIT {
   @Autowired private JdbcTemplate jdbc;
 
   @Autowired private PlatformTransactionManager transactionManager;
+
+  @Autowired private MaintenanceRules rules;
 
   private Dock dock;
   private Berth berth;
@@ -129,6 +134,70 @@ class TicketServiceIT {
               assertThat(ticket.status()).isEqualTo(TicketStatus.OPEN);
               assertThat(ticket.technicianId()).isEqualTo(technician.id());
             });
+  }
+
+  /**
+   * BR17: a new ticket counts its technician's open tickets only after the tickets being given to
+   * them meanwhile are stored. Another transaction holds the technician and gives them tickets up
+   * to the maximum; the boat change waits, then sees the technician is full and picks someone else.
+   */
+  @Test
+  void aTicketWaitsForTheTechnicianBeforeCountingTheirOpenTickets() throws Exception {
+    int maximum = rules.maxOpenTicketsPerTechnician();
+    List<Boat> alreadyWaiting = new ArrayList<>();
+    for (int i = 0; i < maximum; i++) {
+      alreadyWaiting.add(aBoat(BoatState.REPAIR_REQUIRED, null));
+    }
+    BoatStatus fine = new BoatStatus(80, berth.id(), null, true, true, List.of());
+    Boat boat = aBoat(BoatState.AVAILABLE, fine);
+    BoatStatus faulty = new BoatStatus(80, berth.id(), null, true, true, List.of("MOTOR_OVERHEAT"));
+    ExecutorService thread = Executors.newSingleThreadExecutor();
+    try {
+      Future<?> change =
+          new TransactionTemplate(transactionManager)
+              .execute(
+                  status -> {
+                    jdbc.queryForObject(
+                        "select id from field_technician where id = ? for update",
+                        UUID.class,
+                        technician.id());
+                    alreadyWaiting.forEach(this::insertOpenTicketForTheTechnician);
+                    Future<?> running =
+                        thread.submit(() -> boatService.recordStatus(boat.code(), faulty));
+                    pause();
+                    assertThat(running).as("the boat change waits for the technician").isNotDone();
+                    return running;
+                  });
+      change.get(5, TimeUnit.SECONDS);
+    } finally {
+      thread.shutdown();
+    }
+
+    assertThat(tickets.countByStatusAndTechnicianId(TicketStatus.OPEN, technician.id()))
+        .isEqualTo(maximum);
+    assertThat(tickets.findAll().stream().filter(t -> t.boatId().equals(boat.id())))
+        .singleElement()
+        .satisfies(ticket -> assertThat(ticket.technicianId()).isNotEqualTo(technician.id()));
+  }
+
+  private void insertOpenTicketForTheTechnician(Boat boat) {
+    Instant now = Instant.now();
+    jdbc.update(
+        "insert into ticket (id, boat_id, technician_id, type, status, opened_at, due_at)"
+            + " values (?, ?, ?, 'REPAIR', 'OPEN', ?, ?)",
+        UUID.randomUUID(),
+        boat.id(),
+        technician.id(),
+        Timestamp.from(now),
+        Timestamp.from(now.plus(Duration.ofDays(1))));
+  }
+
+  private static void pause() {
+    try {
+      Thread.sleep(BLOCKED_FOR_MILLIS);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
   }
 
   @Test

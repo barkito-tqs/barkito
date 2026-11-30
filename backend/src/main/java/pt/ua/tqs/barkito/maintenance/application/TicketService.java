@@ -137,6 +137,9 @@ public class TicketService {
    * @return how many tickets were assigned
    */
   public int assignUnassignedTickets() {
+    // Taken first, so that two runs, or a run and a new ticket, wait for each other and never
+    // assign the same ticket twice or count the same open tickets.
+    technicians.findAllLockedForAssignment();
     int assigned = 0;
     for (Ticket ticket :
         tickets.findByStatusAndTechnicianIdIsNullOrderByDueAtAsc(TicketStatus.OPEN)) {
@@ -160,7 +163,7 @@ public class TicketService {
     UUID dockId = mooredAt(boat, allDocks).orElse(null);
     Position position = locate(boat, dockId, dockPositions);
 
-    List<FieldTechnician> everyTechnician = technicians.findAllByOrderByNameAsc();
+    List<FieldTechnician> everyTechnician = technicians.findAllLockedForAssignment();
     Map<UUID, Long> openTickets =
         everyTechnician.stream()
             .collect(
