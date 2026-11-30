@@ -17,7 +17,7 @@ class InMemoryCustomerProfilesTest {
 
   @Test
   void aRegisteredProfileIsReturnedForItsCustomerOnly() {
-    CustomerProfile minor = new CustomerProfile(LocalDate.of(2010, 1, 1), true, 0);
+    CustomerProfile minor = new CustomerProfile(LocalDate.of(2010, 1, 1));
 
     profiles.register("teen", minor);
 

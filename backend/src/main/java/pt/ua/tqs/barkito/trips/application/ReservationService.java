@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import pt.ua.tqs.barkito.accounts.application.CustomerService;
+import pt.ua.tqs.barkito.accounts.models.ReserveOrUnlockRefusedException;
 import pt.ua.tqs.barkito.fleet.application.BoatNotFoundException;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.models.Boat;
@@ -37,16 +39,19 @@ public class ReservationService {
   private final ReservationRepository reservations;
   private final BoatService boats;
   private final CustomerProfiles profiles;
+  private final CustomerService customers;
   private final Clock clock;
 
   public ReservationService(
       ReservationRepository reservations,
       BoatService boats,
       CustomerProfiles profiles,
+      CustomerService customers,
       Clock clock) {
     this.reservations = reservations;
     this.boats = boats;
     this.profiles = profiles;
+    this.customers = customers;
     this.clock = clock;
   }
 
@@ -67,8 +72,8 @@ public class ReservationService {
     }
     Instant now = clock.instant();
     ZonedDateTime localNow = now.atZone(clock.getZone());
+    checkPayment(customerId);
     CustomerProfile profile = profiles.profileOf(customerId);
-    checkPayment(profile);
     checkExpiredReservations(customerId, localNow.toLocalDate());
     checkHours(localNow.toLocalTime());
     checkAge(profile, boat.type(), localNow.toLocalDate());
@@ -82,11 +87,12 @@ public class ReservationService {
     return reservations.findActiveByCustomer(customerId);
   }
 
-  /** BR2: a valid payment method and no debt. */
-  private static void checkPayment(CustomerProfile profile) {
-    if (!profile.canPay()) {
-      throw new ReservationRefusedException(
-          "BR2", "Add a valid payment method and settle any debt before reserving.");
+  /** BR2: a valid payment method and no debt, as the customer's account decides (US-16). */
+  private void checkPayment(String customerId) {
+    try {
+      customers.requireCanReserveOrUnlock(customerId);
+    } catch (ReserveOrUnlockRefusedException e) {
+      throw new ReservationRefusedException("BR2", e.getMessage());
     }
   }
 

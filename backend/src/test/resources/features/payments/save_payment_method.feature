@@ -4,8 +4,8 @@ Feature: Save a payment method
   so that I can reserve and unlock boats without typing it every time.
 
   The scenarios run against the fake payment gateway, which accepts every card setup with a
-  Visa test card. Reserving and unlocking are not built yet (US-10, US-12), so the scenarios
-  ask the account check those stories will call.
+  Visa test card. They ask the account check that reserving (US-10, see reserve_boat.feature)
+  and unlocking (US-12) call.
 
   Scenario: A saved card lets the end user reserve and unlock
     Given an end user without a saved card
