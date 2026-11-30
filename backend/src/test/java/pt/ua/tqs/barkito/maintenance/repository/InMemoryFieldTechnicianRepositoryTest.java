@@ -2,7 +2,6 @@ package pt.ua.tqs.barkito.maintenance.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
@@ -15,9 +14,10 @@ class InMemoryFieldTechnicianRepositoryTest {
   @Test
   void listsTheTechniciansByName() {
     technicians.save(
-        new FieldTechnician(UUID.randomUUID(), "idp-tiago-ferreira", "Tiago Ferreira", Set.of()));
+        new FieldTechnician(
+            UUID.randomUUID(), "idp-tiago-ferreira", "Tiago Ferreira", UUID.randomUUID()));
     technicians.save(
-        new FieldTechnician(UUID.randomUUID(), "idp-rui-matos", "Rui Matos", Set.of()));
+        new FieldTechnician(UUID.randomUUID(), "idp-rui-matos", "Rui Matos", UUID.randomUUID()));
 
     assertThat(technicians.findAll())
         .extracting(FieldTechnician::name)
@@ -25,21 +25,23 @@ class InMemoryFieldTechnicianRepositoryTest {
   }
 
   @Test
-  void savingATechnicianAgainReplacesTheDocksTheyCover() {
+  void savingATechnicianAgainMovesThemToTheirNewDock() {
     UUID id = UUID.randomUUID();
-    UUID dock = UUID.randomUUID();
-    technicians.save(new FieldTechnician(id, "idp-tiago-ferreira", "Tiago Ferreira", Set.of()));
+    UUID newDock = UUID.randomUUID();
+    technicians.save(
+        new FieldTechnician(id, "idp-tiago-ferreira", "Tiago Ferreira", UUID.randomUUID()));
 
-    technicians.save(new FieldTechnician(id, "idp-tiago-ferreira", "Tiago Ferreira", Set.of(dock)));
+    technicians.save(new FieldTechnician(id, "idp-tiago-ferreira", "Tiago Ferreira", newDock));
 
-    assertThat(technicians.findAll()).singleElement().matches(t -> t.covers(dock));
+    assertThat(technicians.findAll()).singleElement().matches(t -> t.isAssignedTo(newDock));
   }
 
   @Test
   void findsATechnicianByTheSubjectOfTheirToken() {
     FieldTechnician tiago =
         technicians.save(
-            new FieldTechnician(UUID.randomUUID(), "dev-technician", "Tiago Ferreira", Set.of()));
+            new FieldTechnician(
+                UUID.randomUUID(), "dev-technician", "Tiago Ferreira", UUID.randomUUID()));
 
     assertThat(technicians.findByIdpSubject("dev-technician")).contains(tiago);
     assertThat(technicians.findByIdpSubject("someone-else")).isEmpty();
