@@ -47,6 +47,54 @@ class InMemoryReservationRepositoryTest {
     assertThat(reservations.findExpiredByCustomer("ana")).containsExactly(noon, morning);
   }
 
+  @Test
+  void replaceSucceedsOnlyFromTheExpectedValue() {
+    Reservation active =
+        reservations.save(
+            Reservation.start("ana", UUID.randomUUID(), BoatType.STANDARD, TEN_O_CLOCK));
+    Reservation cancelled = active.cancel(TEN_O_CLOCK.plusSeconds(90));
+    Reservation expired = active.expire();
+
+    assertThat(reservations.replace(active, cancelled)).isTrue();
+    assertThat(reservations.replace(active, expired)).isFalse();
+    assertThat(reservations.findLatestByCustomer("ana")).contains(cancelled);
+  }
+
+  @Test
+  void deleteRemovesTheReservation() {
+    Reservation active =
+        reservations.save(
+            Reservation.start("ana", UUID.randomUUID(), BoatType.STANDARD, TEN_O_CLOCK));
+
+    reservations.delete(active.id());
+
+    assertThat(reservations.findActiveByCustomer("ana")).isEmpty();
+    assertThat(reservations.findLatestByCustomer("ana")).isEmpty();
+  }
+
+  @Test
+  void findsTheActiveReservationsOfABoatAndOfTheFleet() {
+    UUID boat = UUID.randomUUID();
+    Reservation onBoat =
+        reservations.save(Reservation.start("ana", boat, BoatType.XL, TEN_O_CLOCK));
+    Reservation other =
+        reservations.save(Reservation.start("rui", UUID.randomUUID(), BoatType.XL, TEN_O_CLOCK));
+    reservations.save(ended("rita", ReservationStatus.CANCELLED, "2026-12-01T09:05:00Z"));
+
+    assertThat(reservations.findActiveByBoat(boat)).containsExactly(onBoat);
+    assertThat(reservations.findActive()).containsExactlyInAnyOrder(onBoat, other);
+  }
+
+  @Test
+  void findsTheLatestReservationOfACustomerInAnyState() {
+    reservations.save(ended("ana", ReservationStatus.EXPIRED, "2026-12-01T09:15:00Z"));
+    Reservation later = ended("ana", ReservationStatus.CANCELLED, "2026-12-01T10:05:00Z");
+    reservations.save(later);
+    reservations.save(ended("rui", ReservationStatus.CANCELLED, "2026-12-01T11:05:00Z"));
+
+    assertThat(reservations.findLatestByCustomer("ana")).contains(later);
+  }
+
   private static Reservation ended(String customer, ReservationStatus status, String endedAt) {
     Instant end = Instant.parse(endedAt);
     return new Reservation(

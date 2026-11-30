@@ -37,6 +37,38 @@ public class InMemoryReservationRepository implements ReservationRepository {
         .toList();
   }
 
+  @Override
+  public boolean replace(Reservation expected, Reservation updated) {
+    return reservations.replace(expected.id(), expected, updated);
+  }
+
+  @Override
+  public void delete(UUID id) {
+    reservations.remove(id);
+  }
+
+  @Override
+  public List<Reservation> findActive() {
+    return reservations.values().stream().filter(InMemoryReservationRepository::isActive).toList();
+  }
+
+  @Override
+  public List<Reservation> findActiveByBoat(UUID boatId) {
+    return reservations.values().stream()
+        .filter(InMemoryReservationRepository::isActive)
+        .filter(reservation -> reservation.boatId().equals(boatId))
+        .toList();
+  }
+
+  @Override
+  public Optional<Reservation> findLatestByCustomer(String customerId) {
+    return ofCustomer(customerId).max(Comparator.comparing(Reservation::startedAt));
+  }
+
+  private static boolean isActive(Reservation reservation) {
+    return reservation.status() == ReservationStatus.ACTIVE;
+  }
+
   private Stream<Reservation> ofCustomer(String customerId) {
     return reservations.values().stream()
         .filter(reservation -> reservation.customerId().equals(customerId));
