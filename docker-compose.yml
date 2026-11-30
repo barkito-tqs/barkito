@@ -14,6 +14,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/barkito
       SPRING_DATASOURCE_USERNAME: barkito
       SPRING_DATASOURCE_PASSWORD: barkito
+      # US-16: Stripe test-mode key; empty means the fake payment gateway (dev profile only)
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
     depends_on:
       db:
         condition: service_healthy
@@ -45,7 +47,10 @@ services:
       retries: 10
 
   web:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        VITE_STRIPE_PUBLISHABLE_KEY: ${VITE_STRIPE_PUBLISHABLE_KEY:-}
     ports:
       - "3000:8080"
     depends_on:

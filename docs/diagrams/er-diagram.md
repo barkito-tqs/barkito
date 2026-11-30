@@ -23,10 +23,11 @@ The Flyway migrations in `backend/src/main/resources/db/migration` create 9 of t
 | Script | Tables |
 |---|---|
 | `V1__fleet.sql` | `boat_type` (seeded with STANDARD and XL), `dock`, `berth`, `boat` |
-| `V2__maintenance.sql` | `field_technician`, `technician_dock`, `ticket`, `ticket_note` |
+| `V2__maintenance.sql` | `field_technician` (with its assigned `dock_id`), `ticket`, `ticket_note` |
 | `V3__trips.sql` | `reservation` |
+| `V4__accounts.sql` | `customer` (the columns US-16 needs) |
 
-The other tables in the DBML (`customer`, `telemetry_reading`, `trip`, `problem_report`, `payment`, `sla_policy`, `usage_rules`, `boat_type_rules`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
+The other tables in the DBML (`telemetry_reading`, `trip`, `problem_report`, `payment`, `sla_policy`, `usage_rules`, `boat_type_rules`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
 
 ## Tables by module
 
@@ -34,12 +35,12 @@ The "Tables" column is the target; the ones marked (planned) do not exist yet.
 
 | Module | Tables | Stories |
 |---|---|---|
-| Accounts | `customer` (planned) | US-01, US-02 |
+| Accounts | `customer` | US-01, US-02, US-16 |
 | Fleet | `boat_type`, `dock`, `berth`, `boat` | US-03 to US-06, US-27 |
 | Telemetry | `telemetry_reading` (planned) | US-07, US-08 |
 | Trips | `reservation`; `trip`, `problem_report` (planned) | US-09 to US-15, US-38 |
 | Payments | `payment` (planned; debt in `customer.debt_cents`) | US-16 to US-20 |
-| Maintenance | `field_technician`, `technician_dock`, `ticket`, `ticket_note`; `sla_policy` (planned) | US-21 to US-25, US-28, US-39 |
+| Maintenance | `field_technician` (with its assigned `dock_id`), `ticket`, `ticket_note`; `sla_policy` (planned) | US-21 to US-25, US-28, US-39 |
 | Rules | `usage_rules`, `boat_type_rules` (planned; minimum age and prices per boat type) | US-26 |
 | Extensions | `promotion`, `points_entry`, `trip_discount` (planned; the points balance is the sum of `points_entry`) | US-33 to US-36 |
 
@@ -51,6 +52,7 @@ The "Tables" column is the target; the ones marked (planned) do not exist yet.
 - `dock.name` is unique ignoring case (a unique index on `lower(name)`), and a dock has from 1 to 10 berths (US-04).
 - A trip ends only in a free berth with `in_service = true` (BR14); the berths in service of a dock are counted, not stored.
 - `trip.reservation_id` is unique: a reservation becomes at most one trip.
+- `field_technician.dock_id` is required and unique: each technician is in charge of one dock, and a dock has at most one technician (BR17).
 - `trip_discount.trip_id` is the primary key: at most one discount per trip (BR24).
 - At most one active boat per customer (BR3): a partial unique index on `reservation (customer_id) WHERE status = 'ACTIVE'` (exists) and on `trip (customer_id) WHERE status = 'IN_PROGRESS'` (planned), checked together with the boat in one transaction.
 - `boat.version` is the optimistic lock that lets exactly one of many simultaneous reservations of the same boat succeed (SLO4).
@@ -61,7 +63,9 @@ The migrations follow the code, which reached some tables before the stories tha
 
 | Where | Now | Target | Why |
 |---|---|---|---|
-| `reservation.customer_id` | `varchar`, the subject of the token, no FK | `uuid` referencing `customer.id` | There is no `customer` table until US-01; the reservation stores who holds the boat. |
+| `reservation.customer_id` | `varchar`, the subject of the token, no FK | `uuid` referencing `customer.id` | The reservation stores who holds the boat by token subject; the reference to `customer.id` comes with the profile (US-01). |
+| `customer.name`, `email`, `birth_date`, `created_at` | absent | in the DBML | Added with the profile (US-01); until then the birth date comes from a temporary adapter. |
+| `customer.payment_method_expiry` | the first day of the month | the month | A `date` column holds the expiry month (`YearMonthAsFirstDay`). |
 | `reservation.boat_type` | present, references `boat_type.code` | not in the first ER | The reservation records the type of the boat it held. |
 | `ticket.technician_id` | nullable | `not null` | A ticket stays open and unassigned while no technician has room (BR17). |
 | `ticket.type` | no FK | FK to `sla_policy.ticket_type` | `sla_policy` is planned (US-26); the SLA values are code constants until then. |
@@ -91,5 +95,6 @@ The class diagram and the code use these names, so entities, DTOs and columns ma
 | Ticket states | OPEN, CLOSED; notes in `TicketNote` | US-22 keeps a ticket open with notes; TOW arrival is `arrivedAt` (US-25). |
 | Field Technician | `name`, `idpSubject` | Email and login come from the identity provider; no phone, because no use case needs it and the platform keeps as little personal data as possible. |
 | Per-type prices and age | `BoatTypeRules` in the Rules module | Section 4.3: the operator's prices and the municipality's minimum age are rule parameters. `BoatType` keeps the capacity. |
+| Saved card | `Customer.gatewayCustomerId`, `Customer.paymentMethodId` and `Customer.paymentMethodExpiry` only | US-16: card details go from the browser to Stripe. A payment method can be charged off-session (US-17, US-19) only when it is attached to a Stripe customer, so the customer id is kept too. Brand and last 4 digits are read from Stripe when shown; the expiry is copied when the card is saved, so that BR2 needs no call to Stripe. |
 | Discounts and points | `TripDiscount` and `PointsEntry` in the Extensions module | Extensions stay out of the MVP tables. |
 

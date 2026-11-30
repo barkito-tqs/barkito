@@ -16,7 +16,6 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -67,9 +66,9 @@ class TicketServiceTest {
 
   private static final FieldTechnician TIAGO =
       new FieldTechnician(
-          UUID.randomUUID(), "idp-tiago-ferreira", "Tiago Ferreira", Set.of(OLD_MARKET.id()));
+          UUID.randomUUID(), "idp-tiago-ferreira", "Tiago Ferreira", OLD_MARKET.id());
   private static final FieldTechnician RUI =
-      new FieldTechnician(UUID.randomUUID(), "idp-rui-matos", "Rui Matos", Set.of(UNIVERSITY.id()));
+      new FieldTechnician(UUID.randomUUID(), "idp-rui-matos", "Rui Matos", UNIVERSITY.id());
 
   @Mock private TicketRepository tickets;
 

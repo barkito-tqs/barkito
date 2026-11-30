@@ -8,6 +8,7 @@ Feature: Reserve a boat
     And the boat "R-01" of type "STANDARD" is AVAILABLE at the dock "Old Market" with 80 % battery
     And the boat "R-02" of type "XL" is AVAILABLE at the dock "Old Market" with 80 % battery
     And it is 10:00
+    And the user has a saved payment method
 
   @BR8
   Scenario: A reserved boat is held for 15 minutes

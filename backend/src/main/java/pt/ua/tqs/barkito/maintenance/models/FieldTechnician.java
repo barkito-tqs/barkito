@@ -1,23 +1,16 @@
 package pt.ua.tqs.barkito.maintenance.models;
 
-import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
-import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
-import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 
 /**
- * Operator staff who handle the tickets of the docks they cover (BR17). A technician signs in with
- * the identity provider, whose token subject is {@code idpSubject} (US-22). A technician may cover
- * no dock yet; the operator assigns the docks (US-39).
+ * Operator staff in charge of one dock, who also help at the nearby docks that have no technician
+ * (BR17). A technician signs in with the identity provider, whose token subject is {@code
+ * idpSubject} (US-22). A dock has at most one technician; the operator assigns them (US-39).
  */
 @Entity
 @Table(name = "field_technician")
@@ -31,18 +24,16 @@ public class FieldTechnician {
   @Column(nullable = false)
   private String name;
 
-  @ElementCollection(fetch = FetchType.EAGER)
-  @CollectionTable(name = "technician_dock", joinColumns = @JoinColumn(name = "technician_id"))
-  @Column(name = "dock_id")
-  private Set<UUID> coveredDockIds = new HashSet<>();
+  @Column(name = "dock_id", nullable = false, unique = true)
+  private UUID assignedDockId;
 
   protected FieldTechnician() {}
 
-  public FieldTechnician(UUID id, String idpSubject, String name, Set<UUID> coveredDockIds) {
+  public FieldTechnician(UUID id, String idpSubject, String name, UUID assignedDockId) {
     this.id = Objects.requireNonNull(id);
     this.idpSubject = Objects.requireNonNull(idpSubject);
     this.name = Objects.requireNonNull(name);
-    this.coveredDockIds = new HashSet<>(coveredDockIds);
+    this.assignedDockId = Objects.requireNonNull(assignedDockId);
   }
 
   public UUID id() {
@@ -57,12 +48,12 @@ public class FieldTechnician {
     return name;
   }
 
-  public Set<UUID> coveredDockIds() {
-    return Collections.unmodifiableSet(coveredDockIds);
+  public UUID assignedDockId() {
+    return assignedDockId;
   }
 
-  public boolean covers(UUID dockId) {
-    return coveredDockIds.contains(dockId);
+  public boolean isAssignedTo(UUID dockId) {
+    return assignedDockId.equals(dockId);
   }
 
   @Override

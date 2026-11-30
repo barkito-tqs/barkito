@@ -1,18 +1,20 @@
 Project barkito {
   database_type: 'PostgreSQL'
-  Note: 'Barkito data model, from the Product Specification: conceptual model (3.1), business rules (3.2) and boat lifecycle (3.3). Money in cents; timestamps in UTC. The points balance is the sum of points_entry. Tables created by the Flyway migrations V1 to V3 (backend/src/main/resources/db/migration): boat_type, dock, berth, boat, field_technician, technician_dock, ticket, ticket_note, reservation. The others are the target model and get their migration with the story named in their note. Columns that differ from the migrations are marked DEVIATION or PLANNED in their note; see er-diagram.md.'
+  Note: 'Barkito data model, from the Product Specification: conceptual model (3.1), business rules (3.2) and boat lifecycle (3.3). Money in cents; timestamps in UTC. The points balance is the sum of points_entry. Tables created by the Flyway migrations V1 to V4 (backend/src/main/resources/db/migration): boat_type, dock, berth, boat, field_technician, ticket, ticket_note, reservation, customer. The others are the target model and get their migration with the story named in their note. Columns that differ from the migrations are marked DEVIATION or PLANNED in their note; see er-diagram.md.'
 }
 
 // ---------- Accounts ----------
-Table customer { // PLANNED: no table yet, added with US-01
+Table customer { // V4__accounts.sql: the columns US-16 needs; the profile columns come with US-01
   id uuid [pk]
   idp_subject varchar [unique, not null, note: 'subject of the OpenID Connect token']
-  name varchar [not null]
-  email varchar [unique, not null]
-  birth_date date [not null, note: 'BR1 minimum age']
+  name varchar [not null, note: 'PLANNED: added with US-01']
+  email varchar [unique, not null, note: 'PLANNED: added with US-01']
+  birth_date date [not null, note: 'BR1 minimum age. PLANNED: added with US-01']
+  gateway_customer_id varchar [note: 'Stripe customer the payment method is attached to, for off-session charges (US-16)']
   payment_method_id varchar [note: 'Stripe payment method, null until saved (BR2)']
+  payment_method_expiry date [note: 'Last month the card can be charged in, read from Stripe when it is saved; null without a card (BR2)']
   debt_cents int [not null, default: 0, note: 'BR2: > 0 blocks reserve and unlock']
-  created_at timestamptz [not null, note: 'BR21, BR22 account age']
+  created_at timestamptz [not null, note: 'BR21, BR22 account age. PLANNED: added with US-01']
 }
 
 // ---------- Fleet ----------
@@ -147,15 +149,7 @@ Table field_technician {
   id uuid [pk]
   idp_subject varchar [unique, not null]
   name varchar [not null]
-}
-
-Table technician_dock {
-  technician_id uuid [ref: > field_technician.id]
-  dock_id uuid [ref: > dock.id]
-
-  indexes {
-    (technician_id, dock_id) [pk]
-  }
+  dock_id uuid [unique, not null, ref: > dock.id, note: 'assigned dock: one per technician, at most one technician per dock (BR17)']
 }
 
 Table sla_policy { // PLANNED: no table yet; SLA deadlines are in MaintenanceRules (code) until the rules story, US-26
@@ -270,7 +264,6 @@ TableGroup payments {
 
 TableGroup maintenance {
   field_technician
-  technician_dock
   sla_policy
   ticket
   ticket_note

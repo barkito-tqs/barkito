@@ -46,6 +46,11 @@ import pt.ua.tqs.barkito.maintenance.controller.TicketController;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
 import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
 import pt.ua.tqs.barkito.maintenance.models.TicketType;
+import pt.ua.tqs.barkito.payments.application.PaymentMethodService;
+import pt.ua.tqs.barkito.payments.controller.PaymentMethodController;
+import pt.ua.tqs.barkito.payments.models.CardSetup;
+import pt.ua.tqs.barkito.payments.models.CardSummary;
+import pt.ua.tqs.barkito.payments.models.SetupMode;
 import pt.ua.tqs.barkito.trips.application.ReservationService;
 import pt.ua.tqs.barkito.trips.controller.ReservationController;
 
@@ -58,6 +63,7 @@ import pt.ua.tqs.barkito.trips.controller.ReservationController;
   AvailableBoatController.class,
   DockController.class,
   TicketController.class,
+  PaymentMethodController.class,
   TechnicianTicketController.class,
   ReservationController.class
 })
@@ -78,6 +84,10 @@ class EndpointAuthorizationTest {
     new Endpoint(HttpMethod.GET, "/api/v1/docks/" + ID, Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/docks/" + ID + "/berths", Role.OPERATOR),
     new Endpoint(HttpMethod.GET, "/api/v1/tickets", Role.OPERATOR),
+    new Endpoint(HttpMethod.POST, "/api/v1/payment-method/setup-intent", Role.END_USER),
+    new Endpoint(HttpMethod.PUT, "/api/v1/payment-method", Role.END_USER),
+    new Endpoint(HttpMethod.GET, "/api/v1/payment-method", Role.END_USER),
+    new Endpoint(HttpMethod.DELETE, "/api/v1/payment-method", Role.END_USER),
     new Endpoint(HttpMethod.POST, "/api/v1/reservations", Role.END_USER),
     new Endpoint(HttpMethod.GET, "/api/v1/reservations/current", Role.END_USER),
     new Endpoint(HttpMethod.GET, "/api/v1/technician/tickets", Role.TECHNICIAN),
@@ -95,13 +105,14 @@ class EndpointAuthorizationTest {
 
   @MockitoBean private TicketService ticketService;
 
+  @MockitoBean private PaymentMethodService paymentMethodService;
   @MockitoBean private ReservationService reservationService;
 
   private record Endpoint(HttpMethod method, String path, Role allowed) {
 
     MockHttpServletRequestBuilder toRequest() {
       MockHttpServletRequestBuilder builder = request(method, path);
-      return method == HttpMethod.POST
+      return method == HttpMethod.POST || method == HttpMethod.PUT
           ? builder.contentType(MediaType.APPLICATION_JSON).content("{}")
           : builder;
     }
@@ -122,6 +133,10 @@ class EndpointAuthorizationTest {
     Boat boat = Boat.register("B-16", BoatType.XL, ID);
     when(boatService.activate(any())).thenReturn(boat);
     when(boatService.deactivate(any())).thenReturn(boat);
+    when(paymentMethodService.startCardSetup(any()))
+        .thenReturn(new CardSetup("seti_1", "seti_1_secret", SetupMode.FAKE));
+    when(paymentMethodService.save(any(), any()))
+        .thenReturn(new CardSummary("visa", "4242", 12, 2034));
     Ticket ticket =
         new Ticket(
             ID,

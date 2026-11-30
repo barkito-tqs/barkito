@@ -51,12 +51,6 @@ public class ScenarioCleanup {
     jdbc.update(
         "delete from reservation where boat_id in (%s)".formatted(scenarioBoats), SEEDED_DOCK);
     jdbc.update(
-        "delete from technician_dock where dock_id::text not like ? or technician_id in (%s)"
-            .formatted(scenarioTechnicians),
-        SEEDED_DOCK,
-        SEEDED_TECHNICIAN_1,
-        SEEDED_TECHNICIAN_2);
-    jdbc.update(
         "delete from field_technician where id::text not in (?, ?)",
         SEEDED_TECHNICIAN_1,
         SEEDED_TECHNICIAN_2);

@@ -38,7 +38,11 @@ export function BoatRows({
               </span>
             </span>
             <StateBadge state={b.state} />
-            <Battery level={b.battery} />
+            {b.awaitingTelemetry ? (
+              <span className="small muted">No telemetry</span>
+            ) : (
+              <Battery level={b.battery} />
+            )}
             <ChevronRight aria-hidden="true" className="chev" />
           </Link>
         </li>

@@ -1,7 +1,6 @@
 package pt.ua.tqs.barkito.config;
 
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -11,10 +10,11 @@ import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
 import pt.ua.tqs.barkito.maintenance.repository.FieldTechnicianRepository;
 
 /**
- * Development data: the two Field Technicians of the web UI, covering the docks seeded by {@link
- * DevDockSeeder} as in frontend/src/api/mockData.ts, until the operator assigns docks (US-39).
- * Tiago signs in with the technician token of dev-tokens.env (US-22). Runs only with the {@code
- * dev} profile, and seeds each technician once.
+ * Development data: the two Field Technicians of the web UI, each in charge of one dock seeded by
+ * {@link DevDockSeeder} (Old Market and Station), until the operator assigns docks (US-39). The
+ * other docks have no technician and get help from the nearest one (BR17). Tiago signs in with the
+ * technician token of dev-tokens.env (US-22). Runs only with the {@code dev} profile, and seeds
+ * each technician once.
  */
 @Component
 @Profile("dev")
@@ -26,12 +26,12 @@ public class DevTechnicianSeeder implements ApplicationRunner {
               UUID.fromString("7ec40000-0000-4000-8000-000000000001"),
               "dev-technician",
               "Tiago Ferreira",
-              Set.of(dock(1), dock(2), dock(6))),
+              dock(1)),
           new FieldTechnician(
               UUID.fromString("7ec40000-0000-4000-8000-000000000002"),
               "dev-technician-rui",
               "Rui Matos",
-              Set.of(dock(3), dock(4), dock(5))));
+              dock(4)));
 
   private final FieldTechnicianRepository technicians;
 

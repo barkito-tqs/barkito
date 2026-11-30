@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -28,27 +27,26 @@ class TechnicianAssignmentTest {
           UNIVERSITY, new Position(40.643923, -8.6412));
 
   private static final FieldTechnician TIAGO =
-      new FieldTechnician(
-          UUID.randomUUID(), "idp-tiago-ferreira", "Tiago Ferreira", Set.of(STATION));
+      new FieldTechnician(UUID.randomUUID(), "idp-tiago-ferreira", "Tiago Ferreira", STATION);
   private static final FieldTechnician RUI =
-      new FieldTechnician(UUID.randomUUID(), "idp-rui-matos", "Rui Matos", Set.of(UNIVERSITY));
+      new FieldTechnician(UUID.randomUUID(), "idp-rui-matos", "Rui Matos", UNIVERSITY);
 
   private static TechnicianAssignment assignment(Map<UUID, Long> openTickets) {
     return new TechnicianAssignment(List.of(TIAGO, RUI), openTickets, DOCKS, MAX_OPEN);
   }
 
   @Test
-  void theTechnicianWhoCoversTheDockGetsTheTicket() {
+  void theTechnicianInChargeOfTheDockGetsTheTicket() {
     assertThat(assignment(Map.of()).choose(UNIVERSITY, DOCKS.get(UNIVERSITY))).contains(RUI);
   }
 
   @Test
-  void aDockWithNoTechnicianGoesToTheTechnicianOfTheNearestCoveredDock() {
+  void aDockWithNoTechnicianGoesToTheTechnicianOfTheNearestDockThatHasOne() {
     assertThat(assignment(Map.of()).choose(OLD_MARKET, DOCKS.get(OLD_MARKET))).contains(TIAGO);
   }
 
   @Test
-  void aBoatOutsideADockGoesToTheTechnicianOfTheNearestCoveredDock() {
+  void aBoatOutsideADockGoesToTheTechnicianOfTheNearestDockThatHasOne() {
     Position nearUniversity = new Position(40.6437, -8.6420);
 
     assertThat(assignment(Map.of()).choose(null, nearUniversity)).contains(RUI);
@@ -72,23 +70,12 @@ class TechnicianAssignmentTest {
   @Test
   void onATieOfOpenTicketsTheNearestTechnicianWins() {
     FieldTechnician busy =
-        new FieldTechnician(UUID.randomUUID(), "idp-ana-costa", "Ana Costa", Set.of(OLD_MARKET));
+        new FieldTechnician(UUID.randomUUID(), "idp-ana-costa", "Ana Costa", OLD_MARKET);
     Map<UUID, Long> open = Map.of(busy.id(), 5L, TIAGO.id(), 2L, RUI.id(), 2L);
     TechnicianAssignment assignment =
         new TechnicianAssignment(List.of(busy, TIAGO, RUI), open, DOCKS, MAX_OPEN);
 
     assertThat(assignment.choose(OLD_MARKET, DOCKS.get(OLD_MARKET))).contains(TIAGO);
-  }
-
-  @Test
-  void twoTechniciansOfTheSameDockShareItByOpenTickets() {
-    FieldTechnician ana =
-        new FieldTechnician(UUID.randomUUID(), "idp-ana-costa", "Ana Costa", Set.of(STATION));
-    TechnicianAssignment assignment =
-        new TechnicianAssignment(
-            List.of(TIAGO, ana, RUI), Map.of(TIAGO.id(), 3L, ana.id(), 1L), DOCKS, MAX_OPEN);
-
-    assertThat(assignment.choose(STATION, DOCKS.get(STATION))).contains(ana);
   }
 
   @Test

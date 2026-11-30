@@ -10,7 +10,6 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,7 +66,8 @@ class TicketRepositoryIT {
 
   private FieldTechnician aTechnician(String name) {
     UUID id = UUID.randomUUID();
-    return technicians.saveAndFlush(new FieldTechnician(id, "idp-" + id, name, Set.of()));
+    UUID assignedDock = docks.saveAndFlush(TestDocks.uniqueDock("Desk")).id();
+    return technicians.saveAndFlush(new FieldTechnician(id, "idp-" + id, name, assignedDock));
   }
 
   private Boat aBoat() {

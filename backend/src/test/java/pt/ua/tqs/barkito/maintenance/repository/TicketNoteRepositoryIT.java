@@ -3,7 +3,6 @@ package pt.ua.tqs.barkito.maintenance.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,7 +48,9 @@ class TicketNoteRepositoryIT {
     if (technician == null) {
       UUID id = UUID.randomUUID();
       technician =
-          technicians.saveAndFlush(new FieldTechnician(id, "idp-" + id, "Tiago", Set.of()));
+          technicians.saveAndFlush(
+              new FieldTechnician(
+                  id, "idp-" + id, "Tiago", docks.saveAndFlush(TestDocks.uniqueDock("Desk")).id()));
     }
     return tickets.saveAndFlush(
         new Ticket(

@@ -13,7 +13,6 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,9 +51,9 @@ class TicketServiceTechnicianTest {
   private static final String TIAGO_SUBJECT = "dev-technician";
 
   private static final FieldTechnician TIAGO =
-      new FieldTechnician(UUID.randomUUID(), TIAGO_SUBJECT, "Tiago Ferreira", Set.of());
+      new FieldTechnician(UUID.randomUUID(), TIAGO_SUBJECT, "Tiago Ferreira", UUID.randomUUID());
   private static final FieldTechnician RUI =
-      new FieldTechnician(UUID.randomUUID(), "dev-technician-rui", "Rui Matos", Set.of());
+      new FieldTechnician(UUID.randomUUID(), "dev-technician-rui", "Rui Matos", UUID.randomUUID());
   private static final Boat B_12 =
       Boat.restore(
           UUID.randomUUID(),

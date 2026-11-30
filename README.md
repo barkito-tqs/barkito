@@ -25,6 +25,18 @@ docker compose down            # stop and remove the containers
 
 `docker compose up` also starts PostgreSQL (the `db` service, port 5432). The backend creates its tables with Flyway migrations on start, and the data lives in the `barkito-db` volume, so it survives `docker compose restart` and `docker compose down`. `docker compose down -v` deletes the volume and with it all data.
 
+### Payments (Stripe test mode)
+
+Without Stripe keys the backend uses a fake payment gateway, and the wallet saves a Visa test card with one click. To use Stripe's test mode, set both keys of a Stripe test account before starting Compose (never commit them):
+
+```bash
+export STRIPE_SECRET_KEY=sk_test_...              # read by the backend
+export VITE_STRIPE_PUBLISHABLE_KEY=pk_test_...    # built into the web UI
+docker compose up --build -d
+```
+
+In the wallet, use the test card `4242 4242 4242 4242` with any future expiry date and any CVC. For `npm run dev`, put `VITE_STRIPE_PUBLISHABLE_KEY` in `frontend/.env.local`.
+
 The backend runs the `dev` profile by default, which also seeds the six docks the web UI uses, their boats and two Field Technicians (once: running it again adds nothing). To run the backend from the IDE or the terminal, start the database first: `docker compose up -d db`, then `cd backend && ./mvnw spring-boot:run` (it connects to `localhost:5432` with the user, password and database `barkito`), and `cd frontend && npm run dev` (Vite proxies `/api` to port 8080). The backend tests need Docker too: they start PostgreSQL with Testcontainers.
 
 ## Project team

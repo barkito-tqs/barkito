@@ -1,0 +1,71 @@
+package pt.ua.tqs.barkito.accounts.application;
+
+import java.time.Clock;
+import java.time.YearMonth;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import pt.ua.tqs.barkito.accounts.models.Customer;
+import pt.ua.tqs.barkito.accounts.repository.CustomerRepository;
+
+/**
+ * End users' accounts. An account is registered the first time its token subject is seen. Each
+ * change reads the account locked until its transaction ends, so that two requests of the same user
+ * cannot lose an update.
+ */
+@Service
+@Transactional
+public class CustomerService {
+
+  private final CustomerRepository customers;
+  private final Clock clock;
+
+  public CustomerService(CustomerRepository customers, Clock clock) {
+    this.customers = customers;
+    this.clock = clock;
+  }
+
+  /** The account of this token subject, registered now if it does not exist yet. */
+  public Customer findOrRegister(String idpSubject) {
+    return customers.findByIdpSubject(idpSubject).orElseGet(() -> register(idpSubject));
+  }
+
+  public Customer linkGatewayCustomer(String idpSubject, String gatewayCustomerId) {
+    Customer customer = locked(idpSubject);
+    customer.linkGatewayCustomer(gatewayCustomerId);
+    return customer;
+  }
+
+  /** US-16: saves a payment method and its expiry, replacing the previous one. */
+  public Customer savePaymentMethod(String idpSubject, String paymentMethodId, YearMonth expiry) {
+    Customer customer = locked(idpSubject);
+    customer.savePaymentMethod(paymentMethodId, expiry);
+    return customer;
+  }
+
+  /** US-16: removes the saved payment method. */
+  public Customer removePaymentMethod(String idpSubject) {
+    Customer customer = locked(idpSubject);
+    customer.removePaymentMethod();
+    return customer;
+  }
+
+  /**
+   * BR2: refuses when the account cannot reserve or unlock a boat. Reserving (US-10) and unlocking
+   * (US-12) call it before they change the boat.
+   *
+   * @throws pt.ua.tqs.barkito.accounts.models.ReserveOrUnlockRefusedException when refused
+   */
+  public void requireCanReserveOrUnlock(String idpSubject) {
+    findOrRegister(idpSubject).requireCanReserveOrUnlock(YearMonth.now(clock));
+  }
+
+  private Customer register(String idpSubject) {
+    customers.registerIfAbsent(Customer.register(idpSubject).id(), idpSubject);
+    return customers.findByIdpSubject(idpSubject).orElseThrow();
+  }
+
+  private Customer locked(String idpSubject) {
+    findOrRegister(idpSubject);
+    return customers.findLockedByIdpSubject(idpSubject).orElseThrow();
+  }
+}

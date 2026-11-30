@@ -7,7 +7,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -84,8 +83,7 @@ class TicketServiceIT {
     dock = docks.saveAndFlush(TestDocks.uniqueDock("Maintenance"));
     berth = berths.saveAndFlush(Berth.create(dock.id(), 1));
     UUID id = UUID.randomUUID();
-    technician =
-        technicians.saveAndFlush(new FieldTechnician(id, "idp-" + id, "Tiago", Set.of(dock.id())));
+    technician = technicians.saveAndFlush(new FieldTechnician(id, "idp-" + id, "Tiago", dock.id()));
   }
 
   @AfterEach
@@ -97,7 +95,6 @@ class TicketServiceIT {
       jdbc.update("delete from ticket where boat_id = ?", boatId);
       jdbc.update("delete from boat where id = ?", boatId);
     }
-    jdbc.update("delete from technician_dock where technician_id = ?", technician.id());
     jdbc.update("delete from field_technician where id = ?", technician.id());
     jdbc.update("delete from berth where dock_id = ?", dock.id());
     jdbc.update("delete from dock where id = ?", dock.id());

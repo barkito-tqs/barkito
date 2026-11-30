@@ -12,6 +12,7 @@ import {
 import type {
   Boat,
   BoatType,
+  CardSummary,
   Dock,
   Reservation,
   Technician,
@@ -57,9 +58,13 @@ export interface State {
   /** Why the docks could not be loaded from the API, if they could not (US-04). */
   docksError: string | null;
   boats: Boat[];
+  /** Why the fleet could not be loaded from the API, if it could not (US-07). */
+  boatsError: string | null;
   reservations: Reservation[];
   trips: Trip[];
   tickets: Ticket[];
+  /** Why the operator's tickets could not be loaded from the API, if they could not (US-21). */
+  ticketsError: string | null;
   /** The open tickets of the signed-in Field Technician, from the API (US-22). */
   myTickets: TechnicianTicket[];
   /** Why the technician's tickets could not be loaded or changed, if they could not. */
@@ -80,9 +85,11 @@ let state: State = {
   docks: DOCKS,
   docksError: null,
   boats: BOATS,
+  boatsError: null,
   reservations: [],
   trips: seedTrips(now),
   tickets: seedTickets(now),
+  ticketsError: null,
   myTickets: [],
   myTicketsError: null,
   technicians: TECHNICIANS,
@@ -370,28 +377,107 @@ function openTicket(
 
 // ---------- Operator (US-03 to US-06, US-23, US-39) ----------
 
-export function registerBoat(code: string, type: BoatType, dockId: string): Boat {
-  const normalised = code.trim().toUpperCase();
-  if (!/^B-\d{2,3}$/.test(normalised))
-    throw new ApiError(400, 'Use the format B-00, for example B-16.');
-  if (state.boats.some((b) => b.code === normalised))
-    throw new ApiError(409, `${normalised} is already registered.`);
-  if (!state.docks.some((d) => d.id === dockId))
-    throw new ApiError(404, 'Pick an existing home dock.');
-  const unlockCode = String(Math.floor(100000 + Math.random() * 900000));
-  const boat: Boat = {
-    id: normalised,
-    code: normalised,
-    type,
-    state: 'INACTIVE',
-    battery: 100,
-    dockId,
-    berth: null,
-    pluggedIn: true,
-    unlockCode,
+/** The latest telemetry reading of a boat, as the REST API returns it. */
+export interface BoatStatusResponse {
+  batteryPercent: number;
+  berthId: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  locked: boolean;
+  pluggedIn: boolean;
+  faults: string[];
+}
+
+/** A boat as the REST API returns it (/api/v1/boats). `status` is null until it first reports. */
+export interface BoatResponse {
+  id: string;
+  code: string;
+  type: BoatType;
+  state: Boat['state'];
+  homeDockId: string;
+  status: BoatStatusResponse | null;
+}
+
+/** Each berth id the API has returned, with its dock and number, to place the boats moored there. */
+const berthsById = new Map<string, { dockId: string; number: number }>();
+
+function rememberBerths(response: DockResponse) {
+  for (const berth of response.berths ?? []) {
+    berthsById.set(berth.id, { dockId: response.id, number: berth.number });
+  }
+}
+
+/**
+ * A boat moored in a berth is at that berth's dock; one that has not reported yet is shown at its
+ * home dock, as registered; any other is on the canal. The API has no unlock code yet.
+ */
+export function toBoat(response: BoatResponse): Boat {
+  const status = response.status;
+  const berth = status?.berthId ? berthsById.get(status.berthId) : undefined;
+  return {
+    id: response.id,
+    code: response.code,
+    type: response.type,
+    state: response.state,
+    battery: status?.batteryPercent ?? 0,
+    dockId: berth?.dockId ?? (status === null ? response.homeDockId : null),
+    berth: berth?.number ?? null,
+    pluggedIn: status?.pluggedIn ?? false,
+    unlockCode: '',
     reservedBy: null,
+    awaitingTelemetry: status === null,
   };
-  set({ boats: [...state.boats, boat] });
+}
+
+function withBoat(boat: Boat): Boat[] {
+  return state.boats.some((b) => b.id === boat.id)
+    ? state.boats.map((b) => (b.id === boat.id ? boat : b))
+    : [...state.boats, boat];
+}
+
+/** Set once the fleet comes from the API, whose telemetry then replaces the simulator below. */
+let fleetFromApi = false;
+
+/**
+ * The boats are placed by their berths, which come with the docks, so the docks are loaded before
+ * the first boats are mapped. A page's own effect runs before App's, so it can be the first caller.
+ */
+function docksLoaded(): Promise<void> {
+  return docksRequest ?? loadDocks();
+}
+
+/** US-07: loads the fleet from the API; on failure the boats already shown are kept. */
+export async function loadBoats(): Promise<void> {
+  await docksLoaded();
+  try {
+    const boats = await http.get<BoatResponse[]>('/boats');
+    fleetFromApi = true;
+    set({ boats: boats.map(toBoat), boatsError: null });
+  } catch (e) {
+    set({ boatsError: e instanceof ApiError ? e.message : 'The fleet could not be loaded.' });
+  }
+}
+
+/**
+ * US-07: reloads one boat from the API, for its page. A failure leaves the boats as they were; the
+ * page shows "Boat Not Found" for a boat it does not have, and the fleet list keeps no error.
+ */
+export async function loadBoat(boatId: string): Promise<void> {
+  await docksLoaded();
+  try {
+    const boat = toBoat(await http.get<BoatResponse>(`/boats/${boatId}`));
+    set({ boats: withBoat(boat) });
+  } catch {
+    // Kept as it was; see above.
+  }
+}
+
+/** US-03: registers a boat through the API; 400, 404 or 409 come back as ApiError. */
+export async function registerBoat(code: string, type: BoatType, dockId: string): Promise<Boat> {
+  const boat = toBoat(
+    await http.post<BoatResponse>('/boats', { code: code.trim(), type, homeDockId: dockId }),
+  );
+  set({ boats: withBoat(boat) });
   return boat;
 }
 
@@ -404,9 +490,11 @@ export interface DockResponse {
   longitude: number;
   berthCount: number;
   berthsInService: number;
+  berths?: { id: string; number: number; inService: boolean }[];
 }
 
 export function toDock(response: DockResponse): Dock {
+  rememberBerths(response);
   return {
     id: response.id,
     name: response.name,
@@ -419,8 +507,16 @@ export function toDock(response: DockResponse): Dock {
   };
 }
 
+/** The latest request for the docks, which the boats wait for (see docksLoaded). */
+let docksRequest: Promise<void> | null = null;
+
 /** US-04: loads the docks from the API; on failure the docks already shown are kept. */
-export async function loadDocks(): Promise<void> {
+export function loadDocks(): Promise<void> {
+  docksRequest = fetchDocks();
+  return docksRequest;
+}
+
+async function fetchDocks(): Promise<void> {
   try {
     const docks = await http.get<DockResponse[]>('/docks');
     set({ docks: docks.map(toDock), docksError: null });
@@ -462,35 +558,21 @@ export async function addBerths(dockId: string, count: number): Promise<Dock> {
   return dock;
 }
 
-/** US-05 / BR19: activation needs the boat moored and plugged in. */
-export function activateBoat(boatId: string) {
-  const boat = findBoat(boatId);
-  if (boat.state !== 'INACTIVE') throw new ApiError(409, 'Only an inactive boat can be activated.');
-  if (!boat.dockId || !boat.pluggedIn) {
-    throw new ApiError(
-      409,
-      `${boat.code} must be moored in a berth and plugged in before it is activated.`,
-    );
-  }
-  set({
-    boats: patchBoat(boatId, {
-      state: boat.battery >= RULES.minBattery ? 'AVAILABLE' : 'CHARGING',
-    }),
-  });
+/**
+ * US-05 / BR19: activates a boat through the API; it must be inactive, moored and plugged in. A
+ * refusal (409) comes back as ApiError and leaves the boat as it was.
+ */
+export async function activateBoat(boatId: string): Promise<Boat> {
+  const boat = toBoat(await http.post<BoatResponse>(`/boats/${boatId}/activation`, {}));
+  set({ boats: withBoat(boat) });
+  return boat;
 }
 
-export function deactivateBoat(boatId: string) {
-  const boat = findBoat(boatId);
-  if (boat.state === 'IN_USE' || boat.state === 'RESERVED') {
-    throw new ApiError(
-      409,
-      `${boat.code} is ${boat.state === 'IN_USE' ? 'on a trip' : 'reserved'}. Deactivate it once it is back.`,
-    );
-  }
-  if (boat.state !== 'AVAILABLE' && boat.state !== 'CHARGING') {
-    throw new ApiError(409, 'Only an available or charging boat can be deactivated.');
-  }
-  set({ boats: patchBoat(boatId, { state: 'INACTIVE' }) });
+/** US-05 / BR19: deactivates an available or charging boat through the API (409 when refused). */
+export async function deactivateBoat(boatId: string): Promise<Boat> {
+  const boat = toBoat(await http.post<BoatResponse>(`/boats/${boatId}/deactivation`, {}));
+  set({ boats: withBoat(boat) });
+  return boat;
 }
 
 const RETIRABLE: Boat['state'][] = [
@@ -523,13 +605,15 @@ export function setTechnicianDocks(technicianId: string, dockIds: string[]) {
 
 // ---------- Technician (US-22) ----------
 
-/** A ticket as the REST API returns it (/api/v1/technician/tickets). */
+/** A ticket as the REST API returns it (/api/v1/tickets, /api/v1/technician/tickets). */
 export interface TicketResponse {
   id: string;
   boatId: string;
   boatCode: string | null;
   type: TicketType;
   status: 'OPEN' | 'CLOSED';
+  technicianId: string | null;
+  technicianName: string | null;
   openedAt: string;
   dueAt: string;
   onSiteDueAt: string | null;
@@ -555,6 +639,42 @@ export function toTechnicianTicket(response: TicketResponse): TechnicianTicket {
 
 function failedWith(e: unknown, fallback: string): string {
   return e instanceof ApiError ? e.message : fallback;
+}
+
+export function toTicket(response: TicketResponse): Ticket {
+  return {
+    id: response.id,
+    type: response.type,
+    boatId: response.boatId,
+    boatCode: response.boatCode,
+    technicianId: response.technicianId,
+    technicianName: response.technicianName,
+    openedAt: Date.parse(response.openedAt),
+    dueAt: Date.parse(response.dueAt),
+    onSiteDueAt: toTime(response.onSiteDueAt),
+    closedAt: toTime(response.closedAt),
+    notes: response.notes.map((n) => n.text),
+  };
+}
+
+/** Set once the tickets come from the API, so a later failure keeps them. */
+let ticketsFromApi = false;
+
+/**
+ * US-21: loads every ticket for the operator. On failure the tickets from an earlier load are kept;
+ * before any load the seed tickets are cleared, so mock tickets are not taken for real ones.
+ */
+export async function loadTickets(): Promise<void> {
+  try {
+    const tickets = await http.get<TicketResponse[]>('/tickets');
+    ticketsFromApi = true;
+    set({ tickets: tickets.map(toTicket), ticketsError: null });
+  } catch (e) {
+    set({
+      tickets: ticketsFromApi ? state.tickets : [],
+      ticketsError: failedWith(e, 'The tickets could not be loaded.'),
+    });
+  }
 }
 
 /** US-22: loads the open tickets of the signed-in technician, most urgent first. */
@@ -617,6 +737,7 @@ function tick() {
   const notices = [...state.notices];
   const sentAlerts = { ...state.sentAlerts };
   const boats = state.boats.map((b) => {
+    if (fleetFromApi) return b;
     if (b.state === 'IN_USE') {
       const battery = Math.max(0, b.battery - DRAIN_PER_TICK);
       const trip = state.trips.find((t) => t.boatId === b.id && t.endedAt === null);
@@ -660,4 +781,44 @@ function tick() {
 
 if (typeof window !== 'undefined' && import.meta.env.MODE !== 'test') {
   window.setInterval(tick, TICK_MS);
+}
+
+/* ---------- Payment method (US-16) ---------- */
+
+/** A started card setup (POST /api/v1/payment-method/setup-intent). */
+export interface CardSetupResponse {
+  setupId: string;
+  clientSecret: string;
+  /** STRIPE: confirm with Stripe.js. FAKE: the backend has no Stripe key; save it as it is. */
+  mode: 'STRIPE' | 'FAKE';
+}
+
+/** Keeps the account flag that the reserve and unlock mocks check (BR2) in step with the API. */
+function markPaymentMethod(userId: string, hasPaymentMethod: boolean) {
+  set({ users: state.users.map((u) => (u.id === userId ? { ...u, hasPaymentMethod } : u)) });
+}
+
+/** US-16: the saved card of the signed-in end user, or null. */
+export async function loadPaymentMethod(userId: string): Promise<CardSummary | null> {
+  const { card } = await http.get<{ card: CardSummary | null }>('/payment-method');
+  markPaymentMethod(userId, card !== null);
+  return card;
+}
+
+/** US-16: starts a card setup; the card details then go from the browser straight to Stripe. */
+export function startCardSetup(): Promise<CardSetupResponse> {
+  return http.post<CardSetupResponse>('/payment-method/setup-intent');
+}
+
+/** US-16: saves the card of a confirmed setup, replacing the previous one. */
+export async function saveCard(userId: string, setupId: string): Promise<CardSummary> {
+  const card = await http.put<CardSummary>('/payment-method', { setupId });
+  markPaymentMethod(userId, true);
+  return card;
+}
+
+/** US-16: removes the saved card. */
+export async function removeCard(userId: string): Promise<void> {
+  await http.delete('/payment-method');
+  markPaymentMethod(userId, false);
 }

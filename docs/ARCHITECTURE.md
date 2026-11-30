@@ -9,7 +9,7 @@ Map of the code: where things live, which way the dependencies point, and where 
 | Backend | `backend/` | Java 21, Spring Boot, Maven. A modular monolith exposing a REST API under `/api/v1`. |
 | Web UI | `frontend/` | React 18, TypeScript, Vite, React Router. Served by nginx in Docker, which proxies `/api` to the backend. |
 | Identity provider | external | Keycloak (OpenID Connect). Issues the JWTs whose roles the backend checks. |
-| Database | `db` service in Compose | PostgreSQL through Spring Data JPA. Flyway migrations in `backend/src/main/resources/db/migration`, one per module (`V1__fleet.sql`, `V2__maintenance.sql`, `V3__trips.sql`). |
+| Database | `db` service in Compose | PostgreSQL through Spring Data JPA. Flyway migrations in `backend/src/main/resources/db/migration`, one per module (`V1__fleet.sql`, `V2__maintenance.sql`, `V3__trips.sql`, `V4__accounts.sql`). |
 
 `docker-compose.yml` runs PostgreSQL, the backend and the web UI. The data lives in a named volume, so it survives a restart of the containers (`docker compose down -v` deletes it). Telemetry arrives through a port; today the source is an in-process simulator.
 
@@ -23,7 +23,7 @@ Each module is a package `pt.ua.tqs.barkito.<module>` with these packages:
 ├── application/   services (use cases), application exceptions, results returned to controllers
 ├── models/        JPA entities, value objects, enums, domain exceptions
 ├── repository/    Spring Data repositories (interfaces extending JpaRepository)
-├── port/          interfaces for external integrations, only in modules that have one (TelemetrySource)
+├── port/          interfaces for external integrations, only in modules that have one (TelemetrySource, PaymentGateway)
 └── adapter/       implementations of those ports and other infrastructure, e.g. telemetry/adapter/simulator, accounts/adapter/security
 ```
 
@@ -31,11 +31,13 @@ Persistence has no port: services use the Spring Data repositories and JPA entit
 
 | Module | Holds | Status |
 |---|---|---|
-| `accounts` | `Role`, JWT security, the rules for who can reach each endpoint | in code |
+| `accounts` | `Role`, JWT security, the rules for who can reach each endpoint; `Customer`, the end user's account, with the BR2 check that reserving and unlocking call (`CustomerService.requireCanReserveOrUnlock`) | in code |
 | `fleet` | boats, docks, berths, boat lifecycle; publishes `BoatStateChanged` | in code |
 | `telemetry` | parses telemetry readings and applies them to boats | in code |
 | `maintenance` | tickets opened when a boat needs a Field Technician, their assignment (BR17) and SLA deadlines (BR18); each technician's own tickets, notes and closing, which moves the boat through the fleet (US-22) | in code |
-| `trips`, `payments`, `rules`, `extensions` | see the ER diagram's "Tables by module" | planned |
+| `payments` | the saved payment method (US-16) behind the `PaymentGateway` port: `adapter/stripe` when `STRIPE_SECRET_KEY` is set, `adapter/fake` otherwise in the `dev` profile only (other profiles refuse to start without the key) | in code |
+| `trips` | reservations (US-10): BR3, BR6, BR8, BR9; BR2 through `accounts` (`CustomerService.requireCanReserveOrUnlock`, which unlocking in US-12 must call too); BR1 from the birth date behind the temporary `CustomerProfiles` port until US-01 | in code |
+| `rules`, `extensions` | see the ER diagram's "Tables by module" | planned |
 | `config` | cross-cutting Spring config (OpenAPI, the `Clock`, dev data seeding) | in code |
 
 ### Dependency rules
@@ -63,7 +65,7 @@ The fleet publishes every change of a boat's state as a `BoatStateChanged` event
 - **Controllers** map `/api/v1/<resource>`. They take `@Valid` request records and return response records built with `XResponse.from(...)`, never domain objects. They are documented with springdoc `@Operation`/`@ApiResponse`. An action on a resource is a `POST` to a sub-resource noun (`POST /boats/{id}/activation`).
 - **Errors** are RFC 9457 Problem Details. Each module has one `@RestControllerAdvice` (for example `FleetExceptionHandler`) that maps its exceptions: not found → 404, conflict with current state → 409, a broken business rule → 422, bean validation → 400.
 - **Security**: `SecurityConfig` grants every endpoint to exactly one role and refuses everything else (`denyAll`). Roles come from the JWT claim `realm_access.roles`. The `dev` profile (`DevJwtConfig`) accepts the tokens in `dev-tokens.env`.
-- **Concurrency** is settled by the database, never by `synchronized` or an in-memory lock: `@Version` on `Boat` (optimistic lock, a boat is reserved once), unique indexes (one active reservation per customer, dock names ignoring case) and row locks for tickets (`TicketRepository.findLockedById`) and for docks when berths are added (`DockRepository.findLockedById`). `BoatService.recordStatus` is `@Retryable`: a telemetry reading is retried, up to 3 attempts, when it hits an optimistic-lock conflict.
+- **Concurrency** is settled by the database, never by `synchronized` or an in-memory lock: `@Version` on `Boat` (optimistic lock, a boat is reserved once), unique indexes (one active reservation per customer, dock names ignoring case) and row locks for tickets (`TicketRepository.findLockedById`) for docks when berths are added (`DockRepository.findLockedById`) and for accounts when they change (`CustomerRepository.findLockedByIdpSubject`). An account is registered with `insert ... on conflict do nothing`, so two first requests of one user register it once. `BoatService.recordStatus` is `@Retryable`: a telemetry reading is retried, up to 3 attempts, when it hits an optimistic-lock conflict.
 - **Migrations**: the schema changes only through a new Flyway script (`V<n>__<module>.sql`); `spring.jpa.hibernate.ddl-auto=validate` makes the application refuse to start when an entity and the schema disagree.
 - **Dev profile**: `@Profile("dev")` beans seed data (`DevDockSeeder`, `DevBoatSeeder`, `DevTechnicianSeeder`, idempotent: they add only what is missing) and configure the dev JWT decoder. Deployed environments must not run it.
 

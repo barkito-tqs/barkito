@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,6 +23,7 @@ import org.springframework.boot.testcontainers.context.ImportTestcontainers;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import pt.ua.tqs.barkito.PostgresTestcontainer;
+import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.application.DockDetails;
 import pt.ua.tqs.barkito.fleet.application.DockService;
@@ -47,6 +49,8 @@ class ReservationConcurrencyIT {
   @Autowired private DockService docks;
 
   @Autowired private ReservationService service;
+
+  @Autowired private CustomerService customers;
 
   /** The service is the Spring bean, so its transaction is the real one; only the clock is set. */
   @TestConfiguration
@@ -103,12 +107,20 @@ class ReservationConcurrencyIT {
     }
   }
 
+  /** An end user with a valid card and no debt, so that BR2 lets them reserve (US-16). */
+  private String aCustomerWhoCanPay() {
+    String subject = "user-" + UUID.randomUUID();
+    customers.linkGatewayCustomer(subject, "cus_test");
+    customers.savePaymentMethod(subject, "pm_test", YearMonth.of(2034, 12));
+    return subject;
+  }
+
   @Test
   void ofTenUsersReservingTheSameBoatExactlyOneSucceeds() throws Exception {
     UUID boat = anAvailableBoat();
     List<Callable<Object>> attempts = new ArrayList<>();
     for (int i = 0; i < 10; i++) {
-      String customer = "user-" + i;
+      String customer = aCustomerWhoCanPay();
       attempts.add(() -> service.reserve(customer, boat));
     }
 
@@ -120,7 +132,7 @@ class ReservationConcurrencyIT {
   void oneUserReservingTwoBoatsAtOnceGetsOnlyOne() throws Exception {
     UUID first = anAvailableBoat();
     UUID second = anAvailableBoat();
-    String customer = "user-" + UUID.randomUUID();
+    String customer = aCustomerWhoCanPay();
     List<Callable<Object>> attempts =
         List.of(() -> service.reserve(customer, first), () -> service.reserve(customer, second));
 

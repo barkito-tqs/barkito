@@ -1,12 +1,8 @@
 create table field_technician (
   id uuid primary key,
   idp_subject varchar(255) not null unique,
-  name varchar(255) not null);
-
-create table technician_dock (
-  technician_id uuid not null references field_technician(id),
-  dock_id uuid not null references dock(id),
-  primary key (technician_id, dock_id));
+  name varchar(255) not null,
+  dock_id uuid not null unique references dock(id));
 
 create table ticket (
   id uuid primary key,

@@ -13,7 +13,6 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import org.assertj.core.api.Assertions;
 import org.springframework.http.HttpHeaders;
@@ -81,11 +80,11 @@ public class OpenTicketsSteps {
     dockIds.put(name, dock.id());
   }
 
-  /** The technician keeps the same id in every scenario, so saving them again moves their docks. */
+  /** The technician keeps the same id in every scenario, so saving them again moves their dock. */
   @Given("the Field Technician {string} covers the dock {string}")
   public void theTechnicianCoversTheDock(String name, String dock) {
     UUID id = UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8));
-    technicians.save(new FieldTechnician(id, "idp-" + id, name, Set.of(dockIds.get(dock))));
+    technicians.save(new FieldTechnician(id, "idp-" + id, name, dockIds.get(dock)));
   }
 
   @Given("the boat {string} is {word} in a berth of the dock {string}")
