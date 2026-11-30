@@ -1,0 +1,57 @@
+package pt.ua.tqs.barkito.payments.adapter.fake;
+
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
+import org.springframework.stereotype.Component;
+import pt.ua.tqs.barkito.payments.models.CardSetup;
+import pt.ua.tqs.barkito.payments.models.CardSetupRefusedException;
+import pt.ua.tqs.barkito.payments.models.CardSummary;
+import pt.ua.tqs.barkito.payments.models.SetupMode;
+import pt.ua.tqs.barkito.payments.port.PaymentGateway;
+
+/**
+ * A payment gateway in memory, used when no Stripe secret key is configured (local development, CI
+ * and tests). Every card setup succeeds as soon as it is sent back, with a Visa test card.
+ */
+@Component
+@ConditionalOnExpression("'${barkito.stripe.secret-key:}'.isBlank()")
+public class FakePaymentGateway implements PaymentGateway {
+
+  static final CardSummary TEST_CARD = new CardSummary("visa", "4242", 12, 2034);
+
+  private final AtomicInteger sequence = new AtomicInteger();
+  private final Map<String, String> setupOwners = new ConcurrentHashMap<>();
+
+  @Override
+  public String createCustomer(UUID customerId) {
+    return "cus_fake_" + sequence.incrementAndGet();
+  }
+
+  @Override
+  public CardSetup startCardSetup(String gatewayCustomerId) {
+    String id = "seti_fake_" + sequence.incrementAndGet();
+    setupOwners.put(id, gatewayCustomerId);
+    return new CardSetup(id, id + "_secret", SetupMode.FAKE);
+  }
+
+  @Override
+  public String confirmedPaymentMethod(String setupId, String gatewayCustomerId) {
+    if (!gatewayCustomerId.equals(setupOwners.remove(setupId))) {
+      throw new CardSetupRefusedException("This card setup is unknown or belongs to another user.");
+    }
+    return "pm_fake_" + sequence.incrementAndGet();
+  }
+
+  @Override
+  public CardSummary describe(String paymentMethodId) {
+    return TEST_CARD;
+  }
+
+  @Override
+  public void detach(String paymentMethodId) {
+    // Nothing to release: the fake keeps no cards.
+  }
+}
