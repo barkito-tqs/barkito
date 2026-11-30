@@ -70,6 +70,8 @@ describe("the operator's tickets from the REST API (BRK-679)", () => {
   });
 
   it('keeps the tickets it has and records the error when the API cannot be reached', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(200, [TOW])));
+    await loadTickets();
     const before = getState().tickets;
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
 
