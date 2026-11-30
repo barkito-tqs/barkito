@@ -22,7 +22,11 @@ public record Reservation(
     ReservationEndReason endReason,
     Integer holdFeeCents) {
 
+  /** Business rule BR8: a reservation holds the boat for up to 15 minutes. */
   public static final Duration HOLD = Duration.ofMinutes(HoldFee.MAX_MINUTES);
+
+  /** Business rule BR10: a reservation cancelled because its boat reported a fault is free. */
+  public static final int NO_FEE = 0;
 
   public Reservation {
     Objects.requireNonNull(id);
@@ -33,6 +37,7 @@ public record Reservation(
     Objects.requireNonNull(startedAt);
   }
 
+  /** Lifecycle transition 5: a new reservation holds the boat from now (BR8). */
   public static Reservation start(String customerId, UUID boatId, BoatType boatType, Instant now) {
     return new Reservation(
         UUID.randomUUID(),
@@ -46,6 +51,7 @@ public record Reservation(
         null);
   }
 
+  /** When the hold ends (BR8). */
   public Instant expiresAt() {
     return startedAt.plus(HOLD);
   }
@@ -81,7 +87,7 @@ public record Reservation(
   /** BR10: the reserved boat reported a fault, so the reservation is cancelled with no fee. */
   public Reservation cancelForFault(Instant now) {
     requireActive();
-    return end(ReservationStatus.CANCELLED, now, ReservationEndReason.BOAT_FAULT, 0);
+    return end(ReservationStatus.CANCELLED, now, ReservationEndReason.BOAT_FAULT, NO_FEE);
   }
 
   private Reservation end(

@@ -329,8 +329,9 @@ class ReservationLifecycleTest {
               return in(boat, BoatState.RESERVED);
             });
 
-    service.reserve(ANA, boat.id());
+    Reservation answered = service.reserve(ANA, boat.id());
 
+    assertThat(answered.endReason()).isEqualTo(ReservationEndReason.BOAT_FAULT);
     assertThat(service.current(ANA)).isEmpty();
     assertThat(service.latest(ANA))
         .hasValueSatisfying(
@@ -338,5 +339,30 @@ class ReservationLifecycleTest {
               assertThat(r.endReason()).isEqualTo(ReservationEndReason.BOAT_FAULT);
               assertThat(r.holdFeeCents()).isZero();
             });
+  }
+
+  @Test
+  void anUnexpectedFailureToFreeTheBoatStillEndsEveryDueReservationAndAnnouncesItsFee() {
+    Reservation ana = reserve(ANA, BoatType.STANDARD);
+    Reservation rui = reserve(RUI, BoatType.XL);
+    when(boats.release(any())).thenThrow(new IllegalStateException("fleet store down"));
+    advance(Duration.ofMinutes(15));
+
+    List<Reservation> expired = service.expireDue();
+
+    assertThat(expired).extracting(Reservation::id).containsExactlyInAnyOrder(ana.id(), rui.id());
+    verify(events, times(2)).publishEvent(any(ReservationEnded.class));
+  }
+
+  @Test
+  void anUnexpectedFailureToFreeTheBoatStillCancels() {
+    Reservation reservation = reserve(ANA, BoatType.STANDARD);
+    when(boats.release(any())).thenThrow(new IllegalStateException("fleet store down"));
+    advance(Duration.ofMinutes(2));
+
+    Reservation cancelled = service.cancel(ANA, reservation.id());
+
+    assertThat(cancelled.holdFeeCents()).isEqualTo(50);
+    assertThat(lastEvent().holdFeeCents()).isEqualTo(50);
   }
 }

@@ -110,7 +110,7 @@ public class ReservationService {
     }
     pending.remove(reservation.id());
     endIfTheBoatFailedMeanwhile(reservation);
-    return reservation;
+    return reservations.findById(reservation.id()).orElse(reservation);
   }
 
   /** BR10: a fault while the boat was being reserved was skipped by the listener; end it now. */
@@ -229,7 +229,8 @@ public class ReservationService {
 
   /**
    * Frees the boat, unless a fault already took it to repair, and announces the fee. A boat that
-   * already left RESERVED is logged: the reservation has ended either way.
+   * cannot be freed (it already left RESERVED, or the fleet failed) is logged: the reservation has
+   * ended either way, so its fee is still announced for payments (US-19).
    */
   private void finish(Reservation ended) {
     if (ended.endReason() != ReservationEndReason.BOAT_FAULT) {
@@ -238,6 +239,8 @@ public class ReservationService {
       } catch (BoatTransitionRefusedException e) {
         LOG.warn(
             "Reservation {} ended but its boat was not released: {}", ended.id(), e.getMessage());
+      } catch (RuntimeException e) {
+        LOG.error("Reservation {} ended but releasing its boat failed", ended.id(), e);
       }
     }
     events.publishEvent(ReservationEnded.of(ended));
