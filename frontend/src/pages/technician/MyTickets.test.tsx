@@ -9,6 +9,8 @@ const REPAIR: TicketResponse = {
   boatCode: 'B-03',
   type: 'REPAIR',
   status: 'OPEN',
+  technicianId: 'tiago',
+  technicianName: 'Tiago Ferreira',
   openedAt: '2026-11-26T08:00:00Z',
   dueAt: '2099-11-26T08:00:00Z',
   onSiteDueAt: null,
