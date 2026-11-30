@@ -53,6 +53,7 @@ import pt.ua.tqs.barkito.payments.models.CardSummary;
 import pt.ua.tqs.barkito.payments.models.SetupMode;
 import pt.ua.tqs.barkito.trips.application.ReservationService;
 import pt.ua.tqs.barkito.trips.controller.ReservationController;
+import pt.ua.tqs.barkito.trips.models.Reservation;
 
 /**
  * The authorization matrix (US-02): every endpoint lets in only its role. Add a row to {@link
@@ -90,6 +91,8 @@ class EndpointAuthorizationTest {
     new Endpoint(HttpMethod.DELETE, "/api/v1/payment-method", Role.END_USER),
     new Endpoint(HttpMethod.POST, "/api/v1/reservations", Role.END_USER),
     new Endpoint(HttpMethod.GET, "/api/v1/reservations/current", Role.END_USER),
+    new Endpoint(HttpMethod.GET, "/api/v1/reservations/latest", Role.END_USER),
+    new Endpoint(HttpMethod.POST, "/api/v1/reservations/" + ID + "/cancel", Role.END_USER),
     new Endpoint(HttpMethod.GET, "/api/v1/technician/tickets", Role.TECHNICIAN),
     new Endpoint(HttpMethod.POST, "/api/v1/technician/tickets/" + ID + "/notes", Role.TECHNICIAN),
     new Endpoint(HttpMethod.POST, "/api/v1/technician/tickets/" + ID + "/closure", Role.TECHNICIAN),
@@ -150,6 +153,9 @@ class EndpointAuthorizationTest {
             Instant.EPOCH);
     when(ticketService.close(any(), any()))
         .thenReturn(new TicketDetails(ticket, "B-16", "Tiago Ferreira", List.of()));
+    when(reservationService.cancel(any(), any()))
+        .thenReturn(
+            Reservation.start("user", ID, BoatType.XL, Instant.EPOCH).cancel(Instant.EPOCH));
   }
 
   @ParameterizedTest

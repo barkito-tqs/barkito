@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -20,10 +21,14 @@ import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.trips.application.NoActiveReservationException;
+import pt.ua.tqs.barkito.trips.application.NoReservationException;
 import pt.ua.tqs.barkito.trips.application.ReservationService;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 
-/** End-user endpoints to reserve a boat (US-10). The customer is the subject of the token. */
+/**
+ * End-user endpoints to reserve a boat and cancel the reservation (US-10, US-11). The customer is
+ * the subject of the token.
+ */
 @RestController
 @RequestMapping("/api/v1/reservations")
 @Tag(name = "Reservations", description = "An end user holds a boat before unlocking it")
@@ -70,6 +75,34 @@ public class ReservationController {
         .current(user.getSubject())
         .map(this::toResponse)
         .orElseThrow(NoActiveReservationException::new);
+  }
+
+  @Operation(
+      summary = "Cancel the user's reservation",
+      description =
+          "US-11: ends the reservation and charges the started minutes of hold, Standard 0.25 €/min"
+              + " and XL 0.50 €/min (BR8); from the expiry on, it expires and pays the maximum.")
+  @ApiResponse(responseCode = "200", description = "The reservation ended, with its hold fee")
+  @ApiResponse(responseCode = "404", description = "The user has no reservation with this id")
+  @ApiResponse(responseCode = "409", description = "The reservation has already ended")
+  @PostMapping("/{id}/cancel")
+  public ReservationResponse cancel(@PathVariable UUID id, @AuthenticationPrincipal Jwt user) {
+    return toResponse(reservations.cancel(user.getSubject(), id));
+  }
+
+  @Operation(
+      summary = "The user's latest reservation",
+      description =
+          "US-11: the most recent reservation in any state, to tell the user that it expired (BR8)"
+              + " or was cancelled because the boat reported a fault (BR10).")
+  @ApiResponse(responseCode = "200", description = "The latest reservation")
+  @ApiResponse(responseCode = "404", description = "The user has never reserved a boat")
+  @GetMapping("/latest")
+  public ReservationResponse latest(@AuthenticationPrincipal Jwt user) {
+    return reservations
+        .latest(user.getSubject())
+        .map(this::toResponse)
+        .orElseThrow(NoReservationException::new);
   }
 
   private ReservationResponse toResponse(Reservation reservation) {
