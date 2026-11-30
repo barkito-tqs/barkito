@@ -36,7 +36,7 @@ services:
       POSTGRES_USER: barkito
       POSTGRES_PASSWORD: barkito
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - barkito-db:/var/lib/postgresql
     restart: unless-stopped

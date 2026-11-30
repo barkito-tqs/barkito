@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.maintenance.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -26,6 +27,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataAccessResourceFailureException;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.application.DockDetails;
 import pt.ua.tqs.barkito.fleet.application.DockService;
@@ -230,6 +233,31 @@ class TicketServiceTest {
     assertThatCode(
             () -> service.onBoatStateChanged(new BoatStateChanged(boat, BoatState.AVAILABLE)))
         .doesNotThrowAnyException();
+  }
+
+  /** A database error while storing the ticket fails the boat change it belongs to. */
+  @Test
+  void aDatabaseErrorWhileOpeningATicketIsRethrown() {
+    DataAccessException down = new DataAccessResourceFailureException("database is down");
+    when(tickets.save(any(Ticket.class))).thenThrow(down);
+    Boat boat = boat(BoatState.REPAIR_REQUIRED, mooredAt(MARKET_BERTH));
+
+    assertThatThrownBy(
+            () -> service.onBoatStateChanged(new BoatStateChanged(boat, BoatState.AVAILABLE)))
+        .isSameAs(down);
+  }
+
+  /** A database error while choosing the technician also fails the boat change. */
+  @Test
+  void aDatabaseErrorWhileChoosingTheTechnicianIsRethrown() {
+    DataAccessException down = new DataAccessResourceFailureException("database is down");
+    when(technicians.findAllByOrderByNameAsc()).thenThrow(down);
+    Boat boat = boat(BoatState.TOW_REQUIRED, mooredAt(MARKET_BERTH));
+
+    assertThatThrownBy(
+            () -> service.onBoatStateChanged(new BoatStateChanged(boat, BoatState.IN_USE)))
+        .isSameAs(down);
+    verify(tickets, never()).save(any(Ticket.class));
   }
 
   /** A non-database failure while choosing; a database error would fail the boat change instead. */

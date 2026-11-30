@@ -29,6 +29,22 @@ import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 @Transactional
 public class BoatService {
 
+  /**
+   * How many times a telemetry reading that collides with another change of its boat is retried.
+   */
+  static final long READING_RETRIES = 2;
+
+  /**
+   * The pause before a colliding reading is tried again, in milliseconds. It is short because the
+   * change it collided with has already committed.
+   */
+  static final long READING_RETRY_DELAY_MILLIS = 20;
+
+  /**
+   * Up to this many milliseconds are added to the pause, so that two retries do not collide again.
+   */
+  static final long READING_RETRY_JITTER_MILLIS = 10;
+
   private final BoatRepository boats;
   private final DockRepository docks;
   private final ApplicationEventPublisher events;
@@ -64,10 +80,15 @@ public class BoatService {
    * (saving nothing) when no boat has the code. The code is normalised like in {@link #register}.
    *
    * <p>A reading that collides with another change of the boat is tried again, in a new
-   * transaction, up to twice; the last collision escapes as a data access exception. Call it from
-   * outside a transaction, or the retries would repeat inside the same, already failed one.
+   * transaction, up to {@link #READING_RETRIES} times after a short pause; the last collision
+   * escapes as a data access exception. Call it from outside a transaction, or the retries would
+   * repeat inside the same, already failed one.
    */
-  @Retryable(includes = OptimisticLockingFailureException.class, maxRetries = 2)
+  @Retryable(
+      includes = OptimisticLockingFailureException.class,
+      maxRetries = READING_RETRIES,
+      delay = READING_RETRY_DELAY_MILLIS,
+      jitter = READING_RETRY_JITTER_MILLIS)
   public Optional<Boat> recordStatus(String code, BoatStatus status) {
     String normalisedCode = code.trim().toUpperCase(Locale.ROOT);
     return boats.findByCode(normalisedCode).map(boat -> change(boat, b -> b.applyStatus(status)));

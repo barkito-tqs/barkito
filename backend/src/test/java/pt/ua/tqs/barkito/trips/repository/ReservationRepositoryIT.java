@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.util.UUID;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -100,7 +101,12 @@ class ReservationRepositoryIT {
 
     assertThatThrownBy(() -> active(customer))
         .isInstanceOf(DataIntegrityViolationException.class)
-        .hasMessageContaining("reservation_one_active_per_customer");
+        .cause()
+        .isInstanceOfSatisfying(
+            ConstraintViolationException.class,
+            violation ->
+                assertThat(violation.getConstraintName())
+                    .isEqualTo("reservation_one_active_per_customer"));
   }
 
   @Test

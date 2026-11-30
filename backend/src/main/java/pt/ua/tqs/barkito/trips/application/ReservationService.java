@@ -10,6 +10,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -98,8 +99,17 @@ public class ReservationService {
     }
   }
 
+  /**
+   * Whether the violated constraint is the BR3 index. Hibernate reads the constraint name from the
+   * database's error, so this does not depend on the wording or the language of its message.
+   */
   private static boolean violatesOneActivePerCustomer(DataIntegrityViolationException e) {
-    return e.getMostSpecificCause().getMessage().contains(ONE_ACTIVE_PER_CUSTOMER);
+    for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+      if (cause instanceof ConstraintViolationException violation) {
+        return ONE_ACTIVE_PER_CUSTOMER.equals(violation.getConstraintName());
+      }
+    }
+    return false;
   }
 
   /** The customer's active reservation, if any. */

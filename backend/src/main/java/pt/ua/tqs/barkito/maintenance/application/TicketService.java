@@ -9,6 +9,7 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
@@ -75,8 +76,8 @@ public class TicketService {
    * <p>The listener runs inside the fleet's state change, in its transaction, so the boat and its
    * ticket commit together. A failure that is not a database error is logged and not thrown, so
    * that a maintenance problem does not fail a telemetry reading or an operator action. A database
-   * error cannot be swallowed here: it leaves the transaction unable to commit, so the boat change
-   * fails as a whole.
+   * error is rethrown: it leaves the transaction unable to commit, so the boat change fails as a
+   * whole.
    */
   @EventListener
   public void onBoatStateChanged(BoatStateChanged event) {
@@ -86,6 +87,8 @@ public class TicketService {
           .filter(
               type -> !tickets.existsByBoatIdAndTypeAndStatus(boat.id(), type, TicketStatus.OPEN))
           .ifPresent(type -> open(boat, type));
+    } catch (DataAccessException e) {
+      throw e;
     } catch (RuntimeException e) {
       LOG.error("Could not open the ticket of boat {} in {}", boat.code(), boat.state(), e);
     }
@@ -107,8 +110,8 @@ public class TicketService {
   /**
    * The technician for a new ticket (BR17), or empty when none can take it. A failure while
    * choosing that is not a database error is logged and leaves the ticket unassigned, so that
-   * {@link #assignUnassignedTickets} can assign it later. A database failure fails the boat change
-   * as a whole.
+   * {@link #assignUnassignedTickets} can assign it later. A database error is rethrown, and fails
+   * the boat change as a whole.
    */
   private Optional<FieldTechnician> technicianFor(Boat boat, TicketType type) {
     try {
@@ -117,6 +120,8 @@ public class TicketService {
         LOG.warn("No Field Technician to assign the {} ticket of boat {}", type, boat.code());
       }
       return technician;
+    } catch (DataAccessException e) {
+      throw e;
     } catch (RuntimeException e) {
       LOG.error(
           "Could not assign the {} ticket of boat {}; it stays unassigned", type, boat.code(), e);

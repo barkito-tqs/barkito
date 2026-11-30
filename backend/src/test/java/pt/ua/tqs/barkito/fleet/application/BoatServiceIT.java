@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
@@ -104,7 +105,31 @@ class BoatServiceIT {
     assertThatThrownBy(() -> boats.recordStatus(boat.code(), reading()))
         .isInstanceOf(DataAccessException.class);
 
-    // the first attempt and two retries
-    verify(boatRepository, times(3)).saveAndFlush(any(Boat.class));
+    // the first attempt and every retry
+    verify(boatRepository, times((int) BoatService.READING_RETRIES + 1))
+        .saveAndFlush(any(Boat.class));
+  }
+
+  @Test
+  void aReadingThatCollidesOnceIsStoredByTheRetry() {
+    Boat boat = anAvailableBoat();
+    clearInvocations(boatRepository);
+    doThrow(new ObjectOptimisticLockingFailureException(Boat.class, boat.id()))
+        // then the spy's own answer, which stores the boat as the real repository does
+        .doAnswer(
+            call ->
+                mockingDetails(boatRepository)
+                    .getMockCreationSettings()
+                    .getDefaultAnswer()
+                    .answer(call))
+        .when(boatRepository)
+        .saveAndFlush(any(Boat.class));
+
+    assertThat(boats.recordStatus(boat.code(), reading())).isPresent();
+
+    verify(boatRepository, times(2)).saveAndFlush(any(Boat.class));
+    assertThat(boats.findById(boat.id()).orElseThrow().status())
+        .hasValueSatisfying(
+            status -> assertThat(status.batteryPercent()).isEqualTo(READING_BATTERY));
   }
 }

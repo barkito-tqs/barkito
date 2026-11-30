@@ -19,6 +19,7 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -174,12 +175,7 @@ class ReservationServiceTest {
   void aSecondReservationStoredMeanwhileIsRefused() {
     boatExists(standard);
     when(reservations.saveAndFlush(any()))
-        .thenThrow(
-            new DataIntegrityViolationException(
-                "could not execute statement",
-                new SQLException(
-                    "duplicate key value violates unique constraint"
-                        + " \"reservation_one_active_per_customer\"")));
+        .thenThrow(violationOf("reservation_one_active_per_customer"));
 
     assertThatThrownBy(() -> serviceAt("10:00").reserve(CUSTOMER, standard.id()))
         .isInstanceOf(ActiveBoatExistsException.class);
@@ -188,12 +184,28 @@ class ReservationServiceTest {
   @Test
   void anotherIntegrityErrorIsNotMistakenForAnActiveBoat() {
     boatExists(standard);
-    DataIntegrityViolationException other =
-        new DataIntegrityViolationException(
-            "could not execute statement", new SQLException("violates foreign key constraint"));
+    DataIntegrityViolationException other = violationOf("reservation_boat_id_fkey");
     when(reservations.saveAndFlush(any())).thenThrow(other);
 
     assertThatThrownBy(() -> serviceAt("10:00").reserve(CUSTOMER, standard.id())).isSameAs(other);
+  }
+
+  @Test
+  void anIntegrityErrorWithoutAConstraintOrMessageIsRethrownAsItIs() {
+    boatExists(standard);
+    DataIntegrityViolationException unnamed =
+        new DataIntegrityViolationException("could not execute statement", new SQLException());
+    when(reservations.saveAndFlush(any())).thenThrow(unnamed);
+
+    assertThatThrownBy(() -> serviceAt("10:00").reserve(CUSTOMER, standard.id())).isSameAs(unnamed);
+  }
+
+  /** What Spring raises when the database refuses a row because of the named constraint. */
+  private static DataIntegrityViolationException violationOf(String constraint) {
+    return new DataIntegrityViolationException(
+        "could not execute statement",
+        new ConstraintViolationException(
+            "could not execute statement", new SQLException("refused"), constraint));
   }
 
   /**
