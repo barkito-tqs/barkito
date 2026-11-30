@@ -61,6 +61,8 @@ export interface State {
   reservations: Reservation[];
   trips: Trip[];
   tickets: Ticket[];
+  /** Why the operator's tickets could not be loaded from the API, if they could not (US-21). */
+  ticketsError: string | null;
   /** The open tickets of the signed-in Field Technician, from the API (US-22). */
   myTickets: TechnicianTicket[];
   /** Why the technician's tickets could not be loaded or changed, if they could not. */
@@ -84,6 +86,7 @@ let state: State = {
   reservations: [],
   trips: seedTrips(now),
   tickets: seedTickets(now),
+  ticketsError: null,
   myTickets: [],
   myTicketsError: null,
   technicians: TECHNICIANS,
@@ -524,13 +527,15 @@ export function setTechnicianDocks(technicianId: string, dockIds: string[]) {
 
 // ---------- Technician (US-22) ----------
 
-/** A ticket as the REST API returns it (/api/v1/technician/tickets). */
+/** A ticket as the REST API returns it (/api/v1/tickets, /api/v1/technician/tickets). */
 export interface TicketResponse {
   id: string;
   boatId: string;
   boatCode: string | null;
   type: TicketType;
   status: 'OPEN' | 'CLOSED';
+  technicianId: string | null;
+  technicianName: string | null;
   openedAt: string;
   dueAt: string;
   onSiteDueAt: string | null;
@@ -556,6 +561,42 @@ export function toTechnicianTicket(response: TicketResponse): TechnicianTicket {
 
 function failedWith(e: unknown, fallback: string): string {
   return e instanceof ApiError ? e.message : fallback;
+}
+
+export function toTicket(response: TicketResponse): Ticket {
+  return {
+    id: response.id,
+    type: response.type,
+    boatId: response.boatId,
+    boatCode: response.boatCode,
+    technicianId: response.technicianId,
+    technicianName: response.technicianName,
+    openedAt: Date.parse(response.openedAt),
+    dueAt: Date.parse(response.dueAt),
+    onSiteDueAt: toTime(response.onSiteDueAt),
+    closedAt: toTime(response.closedAt),
+    notes: response.notes.map((n) => n.text),
+  };
+}
+
+/** Set once the tickets come from the API, so a later failure keeps them. */
+let ticketsFromApi = false;
+
+/**
+ * US-21: loads every ticket for the operator. On failure the tickets from an earlier load are kept;
+ * before any load the seed tickets are cleared, so mock tickets are not taken for real ones.
+ */
+export async function loadTickets(): Promise<void> {
+  try {
+    const tickets = await http.get<TicketResponse[]>('/tickets');
+    ticketsFromApi = true;
+    set({ tickets: tickets.map(toTicket), ticketsError: null });
+  } catch (e) {
+    set({
+      tickets: ticketsFromApi ? state.tickets : [],
+      ticketsError: failedWith(e, 'The tickets could not be loaded.'),
+    });
+  }
 }
 
 /** US-22: loads the open tickets of the signed-in technician, most urgent first. */

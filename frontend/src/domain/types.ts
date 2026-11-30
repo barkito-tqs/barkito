@@ -72,9 +72,15 @@ export interface Ticket {
   id: string;
   type: TicketType;
   boatId: string;
-  technicianId: string;
+  /** Null when no technician could be assigned (BR17). */
+  technicianId: string | null;
+  /** Given by the API with the ticket; the mock looks the boat and technician up instead. */
+  boatCode?: string | null;
+  technicianName?: string | null;
   openedAt: number;
   dueAt: number;
+  /** TOW only: when the technician must be on site (BR18). */
+  onSiteDueAt?: number | null;
   closedAt: number | null;
   notes: string[];
 }

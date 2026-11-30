@@ -1,7 +1,7 @@
 import { Compass } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
-import { loadDocks } from './api/store';
+import { loadDocks, loadTickets } from './api/store';
 import { HOME_BY_ROLE, useSession } from './auth/session';
 import { AppShell } from './components/AppShell';
 import { RequireRole } from './components/RequireRole';
@@ -66,9 +66,12 @@ export function App() {
   const { user } = useSession();
   const isOperator = user?.role === 'OPERATOR';
 
-  // US-04: the dock endpoints belong to the operator; other roles keep the seed docks.
+  // US-04, US-21: the dock and ticket endpoints belong to the operator; other roles keep the seed
+  // docks and tickets.
   useEffect(() => {
-    if (isOperator) void loadDocks();
+    if (!isOperator) return;
+    void loadDocks();
+    void loadTickets();
   }, [isOperator]);
 
   return (
