@@ -72,7 +72,7 @@ class DepositServiceTest {
   }
 
   private void depositOf(int cents) {
-    when(payments.findByTripIdAndKind(TRIP, DEPOSIT))
+    when(payments.findLockedByTripIdAndKind(TRIP, DEPOSIT))
         .thenReturn(
             Optional.of(
                 Payment.record(CUSTOMER_ID, TRIP, DEPOSIT, AUTHORISED, cents, "pi_dep", NOW)));
@@ -111,6 +111,18 @@ class DepositServiceTest {
     assertThatThrownBy(() -> service.hold("user", TRIP, BoatType.STANDARD))
         .isInstanceOf(DepositDeclinedException.class);
     assertThat(saved).isEmpty();
+  }
+
+  @Test
+  void aSecondHoldForTheSameTripIsRefusedBeforeTheGateway() {
+    when(payments.findByTripIdAndKind(TRIP, DEPOSIT))
+        .thenReturn(
+            Optional.of(
+                Payment.record(CUSTOMER_ID, TRIP, DEPOSIT, AUTHORISED, 3000, "pi_dep", NOW)));
+
+    assertThatThrownBy(() -> service.hold("user", TRIP, BoatType.STANDARD))
+        .isInstanceOf(IllegalStateException.class);
+    verify(gateway, never()).authoriseDeposit(any(), any(), anyInt());
   }
 
   @ParameterizedTest

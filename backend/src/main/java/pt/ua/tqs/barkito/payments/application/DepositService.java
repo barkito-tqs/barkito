@@ -19,9 +19,12 @@ import pt.ua.tqs.barkito.payments.repository.PaymentRepository;
 /**
  * US-17: the deposit of a trip (BR13). Unlocking (US-12) calls {@link #hold} before it sends the
  * unlock command, and calls {@code settle(tripId, 0)} if the unlock then fails. Ending a trip
- * (US-13) calls {@link #settle} with the trip price. The deposit pays for the trip up to its amount
- * and the rest of it is released; what exceeds it is charged at once, and only what cannot be
- * charged becomes debt (BR2).
+ * (US-13) calls {@link #settle} with the trip price. Both join the caller's transaction: a caller
+ * that rolls back after {@link #hold} must call {@code settle(tripId, 0)} first, or the deposit row
+ * is lost while the card stays authorised. Callers map {@link DepositDeclinedException} to 422 and
+ * {@link PaymentGatewayException} to 502. The deposit pays for the trip up to its amount and the
+ * rest of it is released; what exceeds it is charged at once, and only what cannot be charged
+ * becomes debt (BR2).
  */
 @Service
 @Transactional
@@ -46,9 +49,13 @@ public class DepositService {
    *
    * @throws DepositDeclinedException when the card declines the deposit
    * @throws PaymentGatewayException when the gateway fails
-   * @throws IllegalStateException when the account has no payment method
+   * @throws IllegalStateException when the account has no payment method or the trip already has a
+   *     deposit
    */
   public void hold(String idpSubject, UUID tripId, BoatType type) {
+    if (payments.findByTripIdAndKind(tripId, PaymentKind.DEPOSIT).isPresent()) {
+      throw new IllegalStateException("This trip already has a deposit");
+    }
     Customer customer = customers.findOrRegister(idpSubject);
     if (customer.paymentMethodId() == null) {
       throw new IllegalStateException("A deposit needs a saved payment method");
@@ -62,7 +69,8 @@ public class DepositService {
   /**
    * Pays for a trip from its deposit: captures up to the deposit, releases the rest, and charges
    * what exceeds it. When the capture fails, the whole amount due is charged instead. An amount
-   * that cannot be charged becomes the account's debt.
+   * that cannot be charged becomes the account's debt. The deposit is read locked, so that two
+   * settlements of the same trip queue and the second one is refused.
    *
    * @throws IllegalStateException when the trip has no deposit or it was already settled
    * @throws IllegalArgumentException when the amount due is negative
@@ -70,7 +78,7 @@ public class DepositService {
   public void settle(UUID tripId, int amountDueCents) {
     Payment deposit =
         payments
-            .findByTripIdAndKind(tripId, PaymentKind.DEPOSIT)
+            .findLockedByTripIdAndKind(tripId, PaymentKind.DEPOSIT)
             .orElseThrow(() -> new IllegalStateException("This trip has no deposit"));
     if (payments.existsByTripIdAndKindIn(
         tripId, EnumSet.of(PaymentKind.CAPTURE, PaymentKind.RELEASE))) {
