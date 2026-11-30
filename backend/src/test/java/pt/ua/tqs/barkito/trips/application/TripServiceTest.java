@@ -1,0 +1,201 @@
+package pt.ua.tqs.barkito.trips.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import pt.ua.tqs.barkito.fleet.application.BoatService;
+import pt.ua.tqs.barkito.fleet.application.DockDetails;
+import pt.ua.tqs.barkito.fleet.application.DockService;
+import pt.ua.tqs.barkito.fleet.application.NearestDock;
+import pt.ua.tqs.barkito.fleet.models.Berth;
+import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatState;
+import pt.ua.tqs.barkito.fleet.models.BoatStatus;
+import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.fleet.models.Dock;
+import pt.ua.tqs.barkito.fleet.models.Position;
+import pt.ua.tqs.barkito.payments.application.DepositService;
+import pt.ua.tqs.barkito.trips.models.Trip;
+import pt.ua.tqs.barkito.trips.models.TripStatus;
+import pt.ua.tqs.barkito.trips.port.BoatControl;
+import pt.ua.tqs.barkito.trips.repository.TripRepository;
+
+/** US-13: ending a trip at a dock. */
+@ExtendWith(MockitoExtension.class)
+class TripServiceTest {
+
+  private static final String CUSTOMER = "user-1";
+  private static final Instant UNLOCKED = Instant.parse("2026-11-30T10:00:00Z");
+  private static final Instant ENDED = Instant.parse("2026-11-30T10:12:20Z");
+  private static final UUID BERTH = UUID.randomUUID();
+  private static final int PRICE_OF_12_MIN_20_S = 750;
+  private static final UUID DOCK = UUID.randomUUID();
+  private static final Position ON_THE_CANAL = new Position(40.6365, -8.6430);
+  private static final Position DOCK_POSITION = new Position(40.6418, -8.6646);
+
+  @Mock private TripRepository trips;
+
+  @Mock private BoatService boats;
+
+  @Mock private BoatControl boatControl;
+
+  @Mock private DepositService deposits;
+
+  @Mock private DockService docks;
+
+  private final Clock clock = Clock.fixed(ENDED, ZoneId.of("Europe/Lisbon"));
+  private TripService service;
+  private Boat boat;
+  private Trip trip;
+
+  @BeforeEach
+  void aCustomerOnATripInABoatMooredInABerth() {
+    service = new TripService(trips, boats, docks, boatControl, deposits, clock);
+    BoatStatus moored = new BoatStatus(80, BERTH, null, false, true, List.of());
+    boat =
+        Boat.restore(
+            UUID.randomUUID(),
+            "T-01",
+            BoatType.STANDARD,
+            UUID.randomUUID(),
+            BoatState.IN_USE,
+            moored);
+    trip = Trip.start(CUSTOMER, boat.id(), BoatType.STANDARD, UNLOCKED);
+    lenient()
+        .when(trips.findByCustomerIdAndStatus(CUSTOMER, TripStatus.IN_PROGRESS))
+        .thenReturn(Optional.of(trip));
+    lenient().when(trips.saveAndFlush(any(Trip.class))).thenAnswer(call -> call.getArgument(0));
+    lenient().when(boats.findById(boat.id())).thenReturn(Optional.of(boat));
+    lenient().when(docks.lockBerth(BERTH)).thenReturn(Optional.of(new Berth(BERTH, DOCK, 1, true)));
+    Dock dock = new Dock(DOCK, "Old Market", null, DOCK_POSITION);
+    lenient().when(docks.findById(DOCK)).thenReturn(Optional.of(new DockDetails(dock, List.of())));
+    lenient()
+        .when(boats.endTrip(boat.id(), false))
+        .thenAnswer(
+            call -> {
+              boat.endTrip(false);
+              return boat;
+            });
+  }
+
+  @Test
+  void endingATripRecordsTheBerthTheTimeAndThePrice() {
+    TripDetails ended = service.endCurrentTrip(CUSTOMER);
+
+    assertThat(ended.trip().status()).isEqualTo(TripStatus.ENDED);
+    assertThat(ended.trip().endBerthId()).isEqualTo(BERTH);
+    assertThat(ended.trip().endedAt()).isEqualTo(ENDED);
+    assertThat(ended.trip().priceCents()).isEqualTo(PRICE_OF_12_MIN_20_S);
+    assertThat(ended.boat().state()).isEqualTo(BoatState.AVAILABLE);
+  }
+
+  @Test
+  void endingATripLocksTheBoatAndSettlesThePriceFromTheDeposit() {
+    service.endCurrentTrip(CUSTOMER);
+
+    verify(boatControl).lock("T-01");
+    verify(deposits).settle(trip.id(), PRICE_OF_12_MIN_20_S);
+  }
+
+  @Test
+  void withoutATripInProgressNothingIsEndedLockedOrCharged() {
+    when(trips.findByCustomerIdAndStatus(CUSTOMER, TripStatus.IN_PROGRESS))
+        .thenReturn(Optional.empty());
+
+    assertThatThrownBy(() -> service.endCurrentTrip(CUSTOMER))
+        .isInstanceOf(NoTripInProgressException.class);
+    verify(boats, never()).endTrip(any(), anyBoolean());
+    verify(boatControl, never()).lock(any());
+    verify(deposits, never()).settle(any(), anyInt());
+  }
+
+  @Test
+  void theTripInProgressIsShownWithItsBoat() {
+    assertThat(service.currentTrip(CUSTOMER)).contains(new TripDetails(trip, boat));
+  }
+
+  private void theBoatReports(UUID berthId, Position position) {
+    boat.applyStatus(new BoatStatus(80, berthId, position, false, true, List.of()));
+  }
+
+  private TripEndRefusedException refusal() {
+    try {
+      service.endCurrentTrip(CUSTOMER);
+    } catch (TripEndRefusedException e) {
+      return e;
+    }
+    throw new AssertionError("the end of the trip was not refused");
+  }
+
+  private void nothingWasEndedLockedOrCharged() {
+    assertThat(trip.status()).isEqualTo(TripStatus.IN_PROGRESS);
+    verify(boats, never()).endTrip(any(), anyBoolean());
+    verify(boatControl, never()).lock(any());
+    verify(deposits, never()).settle(any(), anyInt());
+  }
+
+  @Test
+  void aBoatNotMooredInABerthIsShownTheNearestDockWithAFreeBerth() {
+    theBoatReports(null, ON_THE_CANAL);
+    NearestDock nearest =
+        new NearestDock(new Dock(DOCK, "Old Market", null, DOCK_POSITION), 2, 1900);
+    when(docks.nearestDockWithFreeBerth(ON_THE_CANAL)).thenReturn(Optional.of(nearest));
+
+    TripEndRefusedException refused = refusal();
+
+    assertThat(refused.reason()).isEqualTo(TripEndRefusal.NOT_MOORED);
+    assertThat(refused.nearestDock()).contains(nearest);
+    nothingWasEndedLockedOrCharged();
+  }
+
+  @Test
+  void aBoatWithoutTelemetryIsNotMooredAndHasNoNearestDock() {
+    Boat silent =
+        Boat.restore(
+            boat.id(), "T-01", BoatType.STANDARD, UUID.randomUUID(), BoatState.IN_USE, null);
+    when(boats.findById(boat.id())).thenReturn(Optional.of(silent));
+
+    TripEndRefusedException refused = refusal();
+
+    assertThat(refused.reason()).isEqualTo(TripEndRefusal.NOT_MOORED);
+    assertThat(refused.nearestDock()).isEmpty();
+    nothingWasEndedLockedOrCharged();
+  }
+
+  @Test
+  void aBerthOutOfServiceIsRefusedMeasuringFromItsDock() {
+    when(docks.lockBerth(BERTH)).thenReturn(Optional.of(new Berth(BERTH, DOCK, 2, false)));
+
+    TripEndRefusedException refused = refusal();
+
+    assertThat(refused.reason()).isEqualTo(TripEndRefusal.BERTH_NOT_IN_SERVICE);
+    verify(docks).nearestDockWithFreeBerth(DOCK_POSITION);
+    nothingWasEndedLockedOrCharged();
+  }
+
+  @Test
+  void aBerthAnotherBoatIsMooredInIsRefused() {
+    when(boats.isBerthTakenByAnotherBoat(BERTH, boat.id())).thenReturn(true);
+
+    assertThat(refusal().reason()).isEqualTo(TripEndRefusal.BERTH_TAKEN);
+    nothingWasEndedLockedOrCharged();
+  }
+}
