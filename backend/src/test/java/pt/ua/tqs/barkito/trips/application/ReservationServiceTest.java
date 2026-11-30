@@ -25,6 +25,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.accounts.models.ReserveOrUnlockRefusedException;
 import pt.ua.tqs.barkito.fleet.application.BoatNotFoundException;
@@ -56,6 +57,8 @@ class ReservationServiceTest {
 
   @Mock private CustomerService customers;
 
+  @Mock private ApplicationEventPublisher events;
+
   private Boat standard;
 
   @BeforeEach
@@ -74,7 +77,7 @@ class ReservationServiceTest {
   private ReservationService serviceAt(String time) {
     ZonedDateTime now = TODAY.atTime(LocalTime.parse(time)).atZone(LISBON);
     return new ReservationService(
-        reservations, boats, profiles, customers, Clock.fixed(now.toInstant(), LISBON));
+        reservations, boats, profiles, customers, Clock.fixed(now.toInstant(), LISBON), events);
   }
 
   private void boatExists(Boat boat) {

@@ -10,6 +10,8 @@ public interface ReservationRepository {
 
   Reservation save(Reservation reservation);
 
+  Optional<Reservation> findById(UUID id);
+
   /** The ACTIVE reservation of a customer, if any (BR3). */
   Optional<Reservation> findActiveByCustomer(String customerId);
 

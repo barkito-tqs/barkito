@@ -23,6 +23,11 @@ public class InMemoryReservationRepository implements ReservationRepository {
   }
 
   @Override
+  public Optional<Reservation> findById(UUID id) {
+    return Optional.ofNullable(reservations.get(id));
+  }
+
+  @Override
   public Optional<Reservation> findActiveByCustomer(String customerId) {
     return ofCustomer(customerId)
         .filter(reservation -> reservation.status() == ReservationStatus.ACTIVE)

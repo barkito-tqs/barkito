@@ -95,6 +95,16 @@ class InMemoryReservationRepositoryTest {
     assertThat(reservations.findLatestByCustomer("ana")).contains(later);
   }
 
+  @Test
+  void findsAReservationById() {
+    Reservation active =
+        reservations.save(
+            Reservation.start("ana", UUID.randomUUID(), BoatType.STANDARD, TEN_O_CLOCK));
+
+    assertThat(reservations.findById(active.id())).contains(active);
+    assertThat(reservations.findById(UUID.randomUUID())).isEmpty();
+  }
+
   private static Reservation ended(String customer, ReservationStatus status, String endedAt) {
     Instant end = Instant.parse(endedAt);
     return new Reservation(

@@ -7,25 +7,46 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.accounts.models.ReserveOrUnlockRefusedException;
 import pt.ua.tqs.barkito.fleet.application.BoatNotFoundException;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatState;
+import pt.ua.tqs.barkito.fleet.models.BoatStateChanged;
+import pt.ua.tqs.barkito.fleet.models.BoatTransitionRefusedException;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.maintenance.models.OperatingHours;
 import pt.ua.tqs.barkito.trips.models.CustomerProfile;
 import pt.ua.tqs.barkito.trips.models.Reservation;
+import pt.ua.tqs.barkito.trips.models.ReservationEndReason;
+import pt.ua.tqs.barkito.trips.models.ReservationEnded;
+import pt.ua.tqs.barkito.trips.models.ReservationStatus;
 import pt.ua.tqs.barkito.trips.port.CustomerProfiles;
 import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
 
-/** US-10: an end user reserves a boat. */
+/**
+ * US-10 and US-11: an end user reserves a boat, cancels the reservation, or lets it expire; a fault
+ * on the reserved boat cancels it with no fee (BR8–BR10).
+ *
+ * <p>Locking: the fleet publishes boat changes to {@link #onBoatStateChanged} while holding its own
+ * lock, so this service never calls {@link BoatService} while holding its lock. Only the checks of
+ * {@link #reserve} run under this service's lock (BR3); ending a reservation is an atomic {@link
+ * ReservationRepository#replace}, so a cancel, the expiry and a fault cannot all end the same one.
+ */
 @Service
 public class ReservationService {
+
+  private static final Logger LOG = LoggerFactory.getLogger(ReservationService.class);
 
   /** BR9: two reservations that expire within 24 hours block new ones until 00:00. */
   static final Duration EXPIRY_BLOCK_WINDOW = Duration.ofHours(24);
@@ -41,28 +62,44 @@ public class ReservationService {
   private final CustomerProfiles profiles;
   private final CustomerService customers;
   private final Clock clock;
+  private final ApplicationEventPublisher events;
 
   public ReservationService(
       ReservationRepository reservations,
       BoatService boats,
       CustomerProfiles profiles,
       CustomerService customers,
-      Clock clock) {
+      Clock clock,
+      ApplicationEventPublisher events) {
     this.reservations = reservations;
     this.boats = boats;
     this.profiles = profiles;
     this.customers = customers;
     this.clock = clock;
+    this.events = events;
   }
 
   /**
    * Reserves the boat for the customer, checking first the current state (409) and then the rules
-   * about the customer and the time (422), always in this order. The method is {@code synchronized}
-   * so one customer cannot reserve two boats at once (BR3); the boat itself is changed through
-   * {@link BoatService#reserve}, which lets only one of several simultaneous reservations of the
-   * same boat through (SLO4).
+   * about the customer and the time (422), always in this order. The checks and the new ACTIVE
+   * reservation are taken under this service's lock, so one customer cannot reserve two boats at
+   * once (BR3). The boat changes afterwards, outside the lock, through {@link BoatService#reserve},
+   * which lets only one of several simultaneous reservations of the same boat through (SLO4); the
+   * reservation of a refused one is removed. Storing the reservation first means a fault reported
+   * as soon as the boat is RESERVED always finds it (BR10).
    */
-  public synchronized Reservation reserve(String customerId, UUID boatId) {
+  public Reservation reserve(String customerId, UUID boatId) {
+    Reservation reservation = hold(customerId, boatId);
+    try {
+      boats.reserve(boatId);
+    } catch (RuntimeException e) {
+      reservations.delete(reservation.id());
+      throw e;
+    }
+    return reservation;
+  }
+
+  private synchronized Reservation hold(String customerId, UUID boatId) {
     Boat boat = boats.findById(boatId).orElseThrow(() -> new BoatNotFoundException(boatId));
     if (!boat.isBookable()) {
       throw new BoatNotBookableException(boat.code());
@@ -77,14 +114,96 @@ public class ReservationService {
     checkExpiredReservations(customerId, localNow.toLocalDate());
     checkHours(localNow.toLocalTime());
     checkAge(profile, boat.type(), localNow.toLocalDate());
-
-    Boat reserved = boats.reserve(boatId);
-    return reservations.save(Reservation.start(customerId, reserved.id(), reserved.type(), now));
+    return reservations.save(Reservation.start(customerId, boat.id(), boat.type(), now));
   }
 
-  /** The customer's active reservation, if any. */
+  /** The customer's active reservation, if any, after expiring the ones whose hold is over. */
   public Optional<Reservation> current(String customerId) {
+    expireDue();
     return reservations.findActiveByCustomer(customerId);
+  }
+
+  /** The customer's latest reservation in any state, after expiring the due ones (US-11). */
+  public Optional<Reservation> latest(String customerId) {
+    expireDue();
+    return reservations.findLatestByCustomer(customerId);
+  }
+
+  /**
+   * US-11: the customer cancels their active reservation and pays the started minutes of hold
+   * (BR8); from the expiry on it expires instead. Another customer's reservation is not found.
+   */
+  public Reservation cancel(String customerId, UUID reservationId) {
+    Reservation reservation =
+        reservations
+            .findById(reservationId)
+            .filter(r -> r.customerId().equals(customerId))
+            .orElseThrow(() -> new ReservationNotFoundException(reservationId));
+    if (reservation.status() != ReservationStatus.ACTIVE) {
+      throw new ReservationNotActiveException();
+    }
+    Reservation ended = reservation.cancel(clock.instant());
+    if (!reservations.replace(reservation, ended)) {
+      throw new ReservationNotActiveException();
+    }
+    finish(ended);
+    return ended;
+  }
+
+  /** BR8: expires every reservation whose hold is over; returns the ones it expired. */
+  public List<Reservation> expireDue() {
+    Instant now = clock.instant();
+    List<Reservation> expired = new ArrayList<>();
+    for (Reservation reservation : reservations.findActive()) {
+      if (reservation.isDue(now)) {
+        Reservation ended = reservation.expire();
+        if (reservations.replace(reservation, ended)) {
+          finish(ended);
+          expired.add(ended);
+        }
+      }
+    }
+    return expired;
+  }
+
+  /**
+   * BR10: a fault took a RESERVED boat to REPAIR_REQUIRED (transition 17), so its reservation is
+   * cancelled with no fee. Runs inside the fleet's change; a failure is logged, not thrown, so it
+   * never fails the telemetry reading that already happened.
+   */
+  @EventListener
+  public void onBoatStateChanged(BoatStateChanged event) {
+    Boat boat = event.boat();
+    if (event.previousState() != BoatState.RESERVED || boat.state() != BoatState.REPAIR_REQUIRED) {
+      return;
+    }
+    try {
+      Instant now = clock.instant();
+      for (Reservation reservation : reservations.findActiveByBoat(boat.id())) {
+        Reservation ended = reservation.cancelForFault(now);
+        if (reservations.replace(reservation, ended)) {
+          finish(ended);
+        }
+      }
+    } catch (RuntimeException e) {
+      LOG.error("Could not cancel the reservation of boat {} after a fault", boat.code(), e);
+    }
+  }
+
+  /**
+   * Frees the boat, unless a fault already took it to repair, and announces the fee. A boat that
+   * already left RESERVED is logged: the reservation has ended either way.
+   */
+  private void finish(Reservation ended) {
+    if (ended.endReason() != ReservationEndReason.BOAT_FAULT) {
+      try {
+        boats.release(ended.boatId());
+      } catch (BoatTransitionRefusedException e) {
+        LOG.warn(
+            "Reservation {} ended but its boat was not released: {}", ended.id(), e.getMessage());
+      }
+    }
+    events.publishEvent(ReservationEnded.of(ended));
   }
 
   /** BR2: a valid payment method and no debt, as the customer's account decides (US-16). */

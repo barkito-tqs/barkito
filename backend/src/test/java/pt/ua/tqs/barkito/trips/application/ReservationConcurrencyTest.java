@@ -21,6 +21,7 @@ import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
+import pt.ua.tqs.barkito.fleet.models.BoatTransitionRefusedException;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.repository.InMemoryBoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.InMemoryDockRepository;
@@ -49,7 +50,8 @@ class ReservationConcurrencyTest {
             new InMemoryCustomerProfiles(),
             // every account can pay: BR2 is not what this test is about
             mock(CustomerService.class),
-            Clock.fixed(TEN_O_CLOCK, LISBON));
+            Clock.fixed(TEN_O_CLOCK, LISBON),
+            event -> {});
   }
 
   private UUID anAvailableBoat() {
@@ -88,7 +90,10 @@ class ReservationConcurrencyTest {
           successes++;
         } catch (java.util.concurrent.ExecutionException refused) {
           assertThat(refused.getCause())
-              .isInstanceOfAny(BoatNotBookableException.class, ActiveBoatExistsException.class);
+              .isInstanceOfAny(
+                  BoatNotBookableException.class,
+                  ActiveBoatExistsException.class,
+                  BoatTransitionRefusedException.class);
         }
       }
       return successes;
