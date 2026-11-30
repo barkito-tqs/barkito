@@ -611,13 +611,22 @@ export function toTechnician(response: TechnicianResponse): Technician {
   return { id: response.id, name: response.name, dockId: response.assignedDockId };
 }
 
-/** US-39: loads the Field Technicians for the operator; on failure the ones shown are kept. */
+/** Set once the technicians come from the API, so a later failure keeps them. */
+let techniciansFromApi = false;
+
+/**
+ * US-39: loads the Field Technicians for the operator. On failure the technicians from an earlier
+ * load are kept; before any load the seed technicians are cleared, so they cannot be moved as if
+ * they were real.
+ */
 export async function loadTechnicians(): Promise<void> {
   try {
     const technicians = await http.get<TechnicianResponse[]>('/technicians');
+    techniciansFromApi = true;
     set({ technicians: technicians.map(toTechnician), techniciansError: null });
   } catch (e) {
     set({
+      technicians: techniciansFromApi ? state.technicians : [],
       techniciansError: e instanceof ApiError ? e.message : 'The technicians could not be loaded.',
     });
   }
