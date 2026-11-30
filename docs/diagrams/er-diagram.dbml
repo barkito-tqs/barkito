@@ -140,15 +140,7 @@ Table field_technician {
   id uuid [pk]
   idp_subject varchar [unique, not null]
   name varchar [not null]
-}
-
-Table technician_dock {
-  technician_id uuid [ref: > field_technician.id]
-  dock_id uuid [ref: > dock.id]
-
-  indexes {
-    (technician_id, dock_id) [pk]
-  }
+  dock_id uuid [unique, not null, ref: > dock.id, note: 'assigned dock: one per technician, at most one technician per dock (BR17)']
 }
 
 Table sla_policy {
@@ -259,7 +251,6 @@ TableGroup payments {
 
 TableGroup maintenance {
   field_technician
-  technician_dock
   sla_policy
   ticket
   ticket_note

@@ -25,15 +25,16 @@ class DevTechnicianSeederTest {
   }
 
   @Test
-  void togetherTheyCoverEverySeededDockOnce() {
+  void eachTechnicianIsInChargeOfADifferentSeededDock() {
     Set<UUID> seededDocks =
         DevDockSeeder.DOCKS.stream()
             .map(seed -> UUID.fromString(seed.id()))
             .collect(Collectors.toSet());
 
     assertThat(DevTechnicianSeeder.SEEDED_TECHNICIANS)
-        .flatExtracting(t -> t.coveredDockIds())
-        .containsExactlyInAnyOrderElementsOf(seededDocks);
+        .extracting(FieldTechnician::assignedDockId)
+        .doesNotHaveDuplicates()
+        .allMatch(seededDocks::contains);
   }
 
   @Test

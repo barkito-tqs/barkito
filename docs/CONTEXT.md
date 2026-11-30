@@ -13,7 +13,7 @@ The company that runs the fleet, and the role of its staff in Barkito.
 _Avoid_: Admin, fleet manager
 
 **Field Technician**:
-Operator staff who handle the tickets of the docks they cover. Role name: `TECHNICIAN`.
+Operator staff in charge of one dock, who also help at the nearby docks that have no technician. Role name: `TECHNICIAN`.
 _Avoid_: Mechanic, maintenance user
 
 **Client**:
@@ -159,8 +159,9 @@ _Avoid_: Task, job, work order, issue
 The time by which a ticket must be closed, set per ticket type.
 _Avoid_: Due date, timeout
 
-**Covered docks**:
-The docks a Field Technician is assigned to.
+**Assigned dock**:
+The one dock a Field Technician is in charge of. A dock has at most one technician; a dock with none gets help from the technician of the nearest dock that has one.
+_Avoid_: Covered docks, home dock (that is a boat's dock)
 
 ## Client backoffice
 

@@ -23,7 +23,7 @@ The source is [`er-diagram.dbml`](er-diagram.dbml). To update the image, paste i
 | Telemetry | `telemetry_reading` | US-07, US-08 |
 | Trips | `reservation`, `trip`, `problem_report` | US-09 to US-15, US-38 |
 | Payments | `payment` (debt in `customer.debt_cents`) | US-16 to US-20 |
-| Maintenance | `field_technician`, `technician_dock`, `sla_policy`, `ticket`, `ticket_note` | US-21 to US-25, US-28, US-39 |
+| Maintenance | `field_technician` (with its assigned `dock_id`), `sla_policy`, `ticket`, `ticket_note` | US-21 to US-25, US-28, US-39 |
 | Rules | `usage_rules`, `boat_type_rules` (minimum age and prices per boat type) | US-26 |
 | Extensions | `promotion`, `points_entry`, `trip_discount` (the points balance is the sum of `points_entry`) | US-33 to US-36 |
 
@@ -35,6 +35,7 @@ The source is [`er-diagram.dbml`](er-diagram.dbml). To update the image, paste i
 - `dock.name` is unique ignoring case, and a dock has from 1 to 10 berths (US-04).
 - A trip ends only in a free berth with `in_service = true` (BR14); the berths in service of a dock are counted, not stored.
 - `trip.reservation_id` is unique: a reservation becomes at most one trip.
+- `field_technician.dock_id` is required and unique: each technician is in charge of one dock, and a dock has at most one technician (BR17).
 - `trip_discount.trip_id` is the primary key: at most one discount per trip (BR24).
 - At most one active boat per customer (BR3): a partial unique index on `reservation (customer_id) WHERE status = 'ACTIVE'` and on `trip (customer_id) WHERE status = 'IN_PROGRESS'`, checked together with the boat in one transaction.
 - `boat.version` is the optimistic lock that lets exactly one of many simultaneous reservations of the same boat succeed (SLO4).

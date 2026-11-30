@@ -3,16 +3,15 @@ package pt.ua.tqs.barkito.maintenance.models;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.ToDoubleFunction;
 import pt.ua.tqs.barkito.fleet.models.Position;
 
 /**
- * BR17: picks the Field Technician for a new ticket. The ticket goes to the technician who covers
- * the boat's dock or, when the dock has none or the boat is outside a dock, to the technician of
- * the nearest covered dock. A technician already at the maximum of open tickets is skipped, and the
+ * BR17: picks the Field Technician for a new ticket. The ticket goes to the technician in charge of
+ * the boat's dock or, when the dock has none or the boat is outside a dock, to the technician whose
+ * assigned dock is nearest. A technician already at the maximum of open tickets is skipped, and the
  * ticket goes to the technician with the fewest open tickets, the nearest one on a tie.
  *
  * @param technicians every Field Technician
@@ -37,14 +36,14 @@ public record TechnicianAssignment(
    * located at {@code boatPosition} (null when unknown), or empty when there is no technician.
    */
   public Optional<FieldTechnician> choose(UUID dockId, Position boatPosition) {
-    ToDoubleFunction<FieldTechnician> distance = t -> distanceToNearestDock(t, boatPosition);
+    ToDoubleFunction<FieldTechnician> distance = t -> distanceToAssignedDock(t, boatPosition);
     Comparator<FieldTechnician> fewestOpenThenNearest =
         Comparator.comparingLong(this::openTicketsOf).thenComparingDouble(distance);
 
     Optional<FieldTechnician> responsible =
         technicians.stream()
-            .filter(t -> dockId != null && t.covers(dockId))
-            .min(fewestOpenThenNearest)
+            .filter(t -> t.isAssignedTo(dockId))
+            .findFirst()
             .or(
                 () ->
                     technicians.stream()
@@ -60,16 +59,15 @@ public record TechnicianAssignment(
     return openTickets.getOrDefault(technician.id(), 0L);
   }
 
-  /** The distance to the nearest dock the technician covers, or infinity when it cannot be told. */
-  private double distanceToNearestDock(FieldTechnician technician, Position boatPosition) {
-    if (boatPosition == null) {
+  /**
+   * The distance from the boat to the technician's assigned dock, not to where the technician is,
+   * or infinity when it cannot be told.
+   */
+  private double distanceToAssignedDock(FieldTechnician technician, Position boatPosition) {
+    Position dock = dockPositions.get(technician.assignedDockId());
+    if (boatPosition == null || dock == null) {
       return Double.POSITIVE_INFINITY;
     }
-    return technician.coveredDockIds().stream()
-        .map(dockPositions::get)
-        .filter(Objects::nonNull)
-        .mapToDouble(boatPosition::distanceInMetresTo)
-        .min()
-        .orElse(Double.POSITIVE_INFINITY);
+    return boatPosition.distanceInMetresTo(dock);
   }
 }
