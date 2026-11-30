@@ -473,8 +473,17 @@ function withBoat(boat: Boat): Boat[] {
 /** Set once the fleet comes from the API, whose telemetry then replaces the simulator below. */
 let fleetFromApi = false;
 
+/**
+ * The boats are placed by their berths, which come with the docks, so the docks are loaded before
+ * the first boats are mapped. A page's own effect runs before App's, so it can be the first caller.
+ */
+function docksLoaded(): Promise<void> {
+  return docksRequest ?? loadDocks();
+}
+
 /** US-07: loads the fleet from the API; on failure the boats already shown are kept. */
 export async function loadBoats(): Promise<void> {
+  await docksLoaded();
   try {
     const boats = await http.get<BoatResponse[]>('/boats');
     fleetFromApi = true;
@@ -484,13 +493,17 @@ export async function loadBoats(): Promise<void> {
   }
 }
 
-/** US-07: reloads one boat from the API, for its page; a 404 leaves the list as it was. */
+/**
+ * US-07: reloads one boat from the API, for its page. A failure leaves the boats as they were; the
+ * page shows "Boat Not Found" for a boat it does not have, and the fleet list keeps no error.
+ */
 export async function loadBoat(boatId: string): Promise<void> {
+  await docksLoaded();
   try {
     const boat = toBoat(await http.get<BoatResponse>(`/boats/${boatId}`));
-    set({ boats: withBoat(boat), boatsError: null });
-  } catch (e) {
-    set({ boatsError: e instanceof ApiError ? e.message : 'The boat could not be loaded.' });
+    set({ boats: withBoat(boat) });
+  } catch {
+    // Kept as it was; see above.
   }
 }
 
@@ -529,8 +542,16 @@ export function toDock(response: DockResponse): Dock {
   };
 }
 
+/** The latest request for the docks, which the boats wait for (see docksLoaded). */
+let docksRequest: Promise<void> | null = null;
+
 /** US-04: loads the docks from the API; on failure the docks already shown are kept. */
-export async function loadDocks(): Promise<void> {
+export function loadDocks(): Promise<void> {
+  docksRequest = fetchDocks();
+  return docksRequest;
+}
+
+async function fetchDocks(): Promise<void> {
   try {
     const docks = await http.get<DockResponse[]>('/docks');
     set({ docks: docks.map(toDock), docksError: null });

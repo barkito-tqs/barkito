@@ -139,3 +139,26 @@ describe('the fleet from the REST API (BRK-678)', () => {
     expect(getState().boats).toBe(before);
   });
 });
+
+describe('a fleet page opened before the docks are loaded (BRK-678)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('loads the docks first, so a moored boat is still placed at its berth', async () => {
+    vi.resetModules();
+    const store = await import('./store');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(reply(200, url.endsWith('/docks') ? [FISH_MARKET] : [MOORED])),
+      ),
+    );
+
+    await store.loadBoats();
+
+    expect(store.getState().boats).toEqual([
+      expect.objectContaining({ id: MOORED.id, dockId: DOCK_ID, berth: 2 }),
+    ]);
+  });
+});
