@@ -101,13 +101,18 @@ public class OpenTicketsSteps {
     technicians.save(new FieldTechnician(id, "idp-" + id, name, dockIds.get(dock)));
   }
 
-  /** Open tickets on other boats, so the technician reaches the maximum (BR17). */
-  @Given("{string} has {int} open tickets")
-  public void theTechnicianHasOpenTickets(String name, int count) {
-    for (int i = 0; i < count; i++) {
+  /**
+   * Open tickets on other boats of the technician's dock, as many as the maximum the operator set
+   * (BR17). The boats exist, since a ticket refers to its boat.
+   */
+  @Given("{string} has the maximum of open tickets")
+  public void theTechnicianHasTheMaximumOfOpenTickets(String name) {
+    UUID dockId = technicians.findById(technicianId(name)).orElseThrow().assignedDockId();
+    for (int i = 1; i <= rules.maxOpenTicketsPerTechnician(); i++) {
+      Boat boat = boats.save(Boat.register("MAX-" + i, BoatType.STANDARD, dockId));
       tickets.save(
           Ticket.open(
-              UUID.randomUUID(),
+              boat.id(),
               TicketType.REPAIR,
               technicianId(name),
               clock.instant(),

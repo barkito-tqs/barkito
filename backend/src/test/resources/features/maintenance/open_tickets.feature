@@ -48,7 +48,7 @@ Feature: Tickets opened and assigned automatically
     And the dock "Leça" is at 41.3600, -8.7100
     And the Field Technician "Sara Lima" is in charge of the dock "Foz"
     And the Field Technician "Pedro Alves" is in charge of the dock "Leça"
-    And "Sara Lima" has 5 open tickets
+    And "Sara Lima" has the maximum of open tickets
     And the boat "B-90" is AVAILABLE in a berth of the dock "Foz"
     When telemetry reports a fault on the boat "B-90"
     Then the operator sees an open REPAIR ticket for the boat "B-90" assigned to "Pedro Alves"
