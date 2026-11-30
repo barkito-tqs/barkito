@@ -4,8 +4,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
-import org.springframework.stereotype.Component;
 import pt.ua.tqs.barkito.payments.models.CardSetup;
 import pt.ua.tqs.barkito.payments.models.CardSetupRefusedException;
 import pt.ua.tqs.barkito.payments.models.CardSummary;
@@ -13,11 +11,10 @@ import pt.ua.tqs.barkito.payments.models.SetupMode;
 import pt.ua.tqs.barkito.payments.port.PaymentGateway;
 
 /**
- * A payment gateway in memory, used when no Stripe secret key is configured (local development, CI
- * and tests). Every card setup succeeds as soon as it is sent back, with a Visa test card.
+ * A payment gateway in memory, used in the dev profile when no Stripe secret key is configured
+ * (local development, CI and tests). Every card setup succeeds as soon as it is sent back, with a
+ * Visa test card.
  */
-@Component
-@ConditionalOnExpression("'${barkito.stripe.secret-key:}'.isBlank()")
 public class FakePaymentGateway implements PaymentGateway {
 
   static final CardSummary TEST_CARD = new CardSummary("visa", "4242", 12, 2034);

@@ -8,9 +8,6 @@ import com.stripe.model.SetupIntent;
 import com.stripe.param.CustomerCreateParams;
 import com.stripe.param.SetupIntentCreateParams;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
-import org.springframework.stereotype.Component;
 import pt.ua.tqs.barkito.payments.models.CardSetup;
 import pt.ua.tqs.barkito.payments.models.CardSetupRefusedException;
 import pt.ua.tqs.barkito.payments.models.CardSummary;
@@ -23,8 +20,6 @@ import pt.ua.tqs.barkito.payments.port.PaymentGateway;
  * key in development). Cards are saved with a SetupIntent for off-session use, so that deposits
  * (US-17) and hold fees (US-19) can be charged later.
  */
-@Component
-@ConditionalOnExpression("!'${barkito.stripe.secret-key:}'.isBlank()")
 public class StripePaymentGateway implements PaymentGateway {
 
   private static final String SUCCEEDED = "succeeded";
@@ -32,7 +27,7 @@ public class StripePaymentGateway implements PaymentGateway {
 
   private final StripeClient stripe;
 
-  public StripePaymentGateway(@Value("${barkito.stripe.secret-key}") String secretKey) {
+  public StripePaymentGateway(String secretKey) {
     this.stripe = new StripeClient(secretKey);
   }
 

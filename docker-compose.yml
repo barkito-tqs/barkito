@@ -8,7 +8,7 @@ services:
     # a deployed environment must set SPRING_PROFILES_ACTIVE to a non-dev profile.
     # The dev profile also seeds the six docks the web UI uses (DevDockSeeder).
     environment:
-      # US-16: Stripe test-mode key; empty means the fake payment gateway
+      # US-16: Stripe test-mode key; empty means the fake payment gateway (dev profile only)
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
     ports:
       - "8080:8080"
