@@ -83,6 +83,11 @@ public class ReserveBoatSteps {
     customer = "user-" + UUID.randomUUID();
   }
 
+  /** The end user of this scenario, shared with the steps of US-11. */
+  String customer() {
+    return customer;
+  }
+
   @After
   public void backToTheSystemClock() {
     clock.reset();
@@ -198,7 +203,7 @@ public class ReserveBoatSteps {
     assertThat(expiresAt).isEqualTo(instantAt(today(), time));
   }
 
-  @Then("^the boat \"([^\"]*)\" is (AVAILABLE|RESERVED|CHARGING|IN_USE|INACTIVE)$")
+  @Then("^the boat \"([^\"]*)\" is (AVAILABLE|RESERVED|CHARGING|IN_USE|INACTIVE|REPAIR_REQUIRED)$")
   public void theBoatIs(String code, String state) {
     assertThat(boats.findById(fleet.boat(code)).orElseThrow().state())
         .isEqualTo(BoatState.valueOf(state));

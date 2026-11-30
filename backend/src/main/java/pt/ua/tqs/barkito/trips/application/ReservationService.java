@@ -86,9 +86,11 @@ public class ReservationService {
    * once (BR3). The boat changes afterwards, outside the lock, through {@link BoatService#reserve},
    * which lets only one of several simultaneous reservations of the same boat through (SLO4); the
    * reservation of a refused one is removed. Storing the reservation first means a fault reported
-   * as soon as the boat is RESERVED always finds it (BR10).
+   * as soon as the boat is RESERVED always finds it (BR10). Due reservations expire first, so the
+   * user can reserve again as soon as their hold is over, without waiting for the expiry job.
    */
   public Reservation reserve(String customerId, UUID boatId) {
+    expireDue();
     Reservation reservation = hold(customerId, boatId);
     try {
       boats.reserve(boatId);

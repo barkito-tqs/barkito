@@ -211,6 +211,19 @@ class ReservationLifecycleTest {
   }
 
   @Test
+  void reservingAgainRightAfterTheExpiryDoesNotWaitForTheJob() {
+    Reservation first = reserve(ANA, BoatType.STANDARD);
+    advance(Duration.ofMinutes(15));
+
+    Reservation second = reserve(ANA, BoatType.STANDARD);
+
+    assertThat(second.status()).isEqualTo(ReservationStatus.ACTIVE);
+    assertThat(reservations.findById(first.id()))
+        .map(Reservation::status)
+        .contains(ReservationStatus.EXPIRED);
+  }
+
+  @Test
   void aFaultOnTheReservedBoatCancelsWithNoFee() {
     Boat boat = availableBoat(BoatType.XL);
     Reservation reservation = service.reserve(ANA, boat.id());
