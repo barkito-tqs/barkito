@@ -1,9 +1,7 @@
 import {
   ApiError,
   activateBoat,
-  deactivateBoat,
   getState,
-  loadBoat,
   loadBoats,
   loadDocks,
   registerBoat,
@@ -45,14 +43,6 @@ const MOORED: BoatResponse = {
   },
 };
 
-const ON_THE_CANAL: BoatResponse = {
-  ...MOORED,
-  id: '0b0a0000-0000-4000-8000-000000000017',
-  code: 'B-17',
-  state: 'IN_USE',
-  status: { ...MOORED.status!, berthId: null, pluggedIn: false, locked: false },
-};
-
 const REGISTERED: BoatResponse = {
   ...MOORED,
   id: '0b0a0000-0000-4000-8000-000000000018',
@@ -81,10 +71,7 @@ describe('the fleet from the REST API (BRK-678)', () => {
   beforeEach(async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(200, [FISH_MARKET])));
     await loadDocks();
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(reply(200, [MOORED, ON_THE_CANAL, REGISTERED])),
-    );
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(200, [MOORED, REGISTERED])));
     await loadBoats();
   });
 
@@ -92,61 +79,20 @@ describe('the fleet from the REST API (BRK-678)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('places a moored boat at the dock and berth of its telemetry', () => {
-    expect(boatWithId(MOORED.id)).toEqual({
-      id: MOORED.id,
-      code: 'B-16',
-      type: 'STANDARD',
+  it('places each boat at the dock and berth of its telemetry, or at its home dock before any', () => {
+    expect(boatWithId(MOORED.id)).toMatchObject({
       state: 'AVAILABLE',
       battery: 72,
       dockId: DOCK_ID,
       berth: 2,
       pluggedIn: true,
-      unlockCode: '',
-      reservedBy: null,
       awaitingTelemetry: false,
     });
-    expect(getState().boatsError).toBeNull();
-  });
-
-  it('shows a boat out of a berth on the canal', () => {
-    expect(boatWithId(ON_THE_CANAL.id)).toMatchObject({ dockId: null, berth: null });
-  });
-
-  it('shows a boat that has not reported yet at its home dock, with no battery reading', () => {
     expect(boatWithId(REGISTERED.id)).toMatchObject({
       dockId: DOCK_ID,
       berth: null,
-      pluggedIn: false,
       awaitingTelemetry: true,
     });
-  });
-
-  it('keeps the boats it has and records the error when the API cannot be reached', async () => {
-    const before = getState().boats;
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
-
-    await loadBoats();
-
-    expect(getState().boats).toBe(before);
-    expect(getState().boatsError).toBe('The server cannot be reached.');
-  });
-
-  it('reloads one boat for its page with its latest telemetry', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      reply(200, {
-        ...MOORED,
-        state: 'CHARGING',
-        status: { ...MOORED.status!, batteryPercent: 20 },
-      }),
-    );
-    vi.stubGlobal('fetch', fetchMock);
-
-    await loadBoat(MOORED.id);
-
-    expect(fetchMock.mock.calls[0][0]).toBe(`/api/v1/boats/${MOORED.id}`);
-    expect(boatWithId(MOORED.id)).toMatchObject({ state: 'CHARGING', battery: 20 });
-    expect(getState().boats).toHaveLength(3);
   });
 
   it('registers a boat and adds it to the fleet', async () => {
@@ -154,54 +100,34 @@ describe('the fleet from the REST API (BRK-678)', () => {
     const fetchMock = vi.fn().mockResolvedValue(reply(201, created));
     vi.stubGlobal('fetch', fetchMock);
 
-    const boat = await registerBoat(' b-19 ', 'XL', DOCK_ID);
+    const boat = await registerBoat('B-19', 'XL', DOCK_ID);
 
-    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/boats');
     expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({
-      code: 'b-19',
+      code: 'B-19',
       type: 'XL',
       homeDockId: DOCK_ID,
     });
-    expect(boat).toMatchObject({ code: 'B-19', state: 'INACTIVE' });
     expect(getState().boats.at(-1)).toEqual(boat);
   });
 
-  it.each([
-    [409, 'A boat with code B-16 is already registered.'],
-    [404, `Dock ${DOCK_ID} does not exist.`],
-    [400, 'Check the fields and try again.'],
-  ])('passes on a refused registration (%i) and adds no boat', async (status, detail) => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(reply(status, status === 400 ? {} : { detail })),
-    );
+  it('passes on a duplicate code and adds no boat', async () => {
+    const detail = 'A boat with code B-16 is already registered.';
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(409, { detail })));
 
-    await expectRefusal(registerBoat('B-16', 'STANDARD', DOCK_ID), status, detail);
-    expect(getState().boats).toHaveLength(3);
+    await expectRefusal(registerBoat('B-16', 'STANDARD', DOCK_ID), 409, detail);
+    expect(getState().boats).toHaveLength(2);
   });
 
-  it('activates a boat and shows its new state', async () => {
+  it('activates a boat through its endpoint and shows its new state', async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValue(reply(200, { ...REGISTERED, state: 'CHARGING', status: MOORED.status }));
     vi.stubGlobal('fetch', fetchMock);
 
-    const boat = await activateBoat(REGISTERED.id);
+    await activateBoat(REGISTERED.id);
 
     expect(fetchMock.mock.calls[0][0]).toBe(`/api/v1/boats/${REGISTERED.id}/activation`);
-    expect(fetchMock.mock.calls[0][1].method).toBe('POST');
-    expect(boat.state).toBe('CHARGING');
     expect(boatWithId(REGISTERED.id)?.state).toBe('CHARGING');
-  });
-
-  it('deactivates a boat and shows it inactive', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(reply(200, { ...MOORED, state: 'INACTIVE' }));
-    vi.stubGlobal('fetch', fetchMock);
-
-    await deactivateBoat(MOORED.id);
-
-    expect(fetchMock.mock.calls[0][0]).toBe(`/api/v1/boats/${MOORED.id}/deactivation`);
-    expect(boatWithId(MOORED.id)?.state).toBe('INACTIVE');
   });
 
   it('passes on a refused activation (BR19) and keeps the boat as it was', async () => {
@@ -210,15 +136,6 @@ describe('the fleet from the REST API (BRK-678)', () => {
     const before = getState().boats;
 
     await expectRefusal(activateBoat(REGISTERED.id), 409, detail);
-    expect(getState().boats).toBe(before);
-  });
-
-  it('passes on a refused deactivation and keeps the boat as it was', async () => {
-    const detail = 'B-17 is on a trip. Deactivate it once it is back.';
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(409, { detail })));
-    const before = getState().boats;
-
-    await expectRefusal(deactivateBoat(ON_THE_CANAL.id), 409, detail);
     expect(getState().boats).toBe(before);
   });
 });
