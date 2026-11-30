@@ -122,6 +122,18 @@ public class Customer {
     }
   }
 
+  /**
+   * BR2: adds an amount that could not be charged to the card to the pending debt.
+   *
+   * @throws IllegalArgumentException when the amount is negative
+   */
+  public void addDebt(int cents) {
+    if (cents < 0) {
+      throw new IllegalArgumentException("Debt cannot be negative");
+    }
+    debtCents += cents;
+  }
+
   public UUID id() {
     return id;
   }

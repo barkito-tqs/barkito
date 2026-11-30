@@ -18,7 +18,7 @@ The source is [`er-diagram.dbml`](er-diagram.dbml). To update the image, paste i
 
 ## What exists now
 
-The Flyway migrations in `backend/src/main/resources/db/migration` create 9 of the tables, one script per module:
+The Flyway migrations in `backend/src/main/resources/db/migration` create 10 of the tables, one script per module:
 
 | Script | Tables |
 |---|---|
@@ -27,8 +27,9 @@ The Flyway migrations in `backend/src/main/resources/db/migration` create 9 of t
 | `V3__trips.sql` | `reservation` |
 | `V4__accounts.sql` | `customer` (the columns US-16 needs) |
 | `V5__reservation_end.sql` | `reservation.end_reason`, `hold_fee_cents` and `version` (US-11) |
+| `V6__payments.sql` | `payment` (US-17: deposit, capture, release and charge of a trip) |
 
-The other tables in the DBML (`telemetry_reading`, `trip`, `problem_report`, `payment`, `sla_policy`, `usage_rules`, `boat_type_rules`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
+The other tables in the DBML (`telemetry_reading`, `trip`, `problem_report`, `sla_policy`, `usage_rules`, `boat_type_rules`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
 
 ## Tables by module
 
@@ -40,7 +41,7 @@ The "Tables" column is the target; the ones marked (planned) do not exist yet.
 | Fleet | `boat_type`, `dock`, `berth`, `boat` | US-03 to US-06, US-27 |
 | Telemetry | `telemetry_reading` (planned) | US-07, US-08 |
 | Trips | `reservation`; `trip`, `problem_report` (planned) | US-09 to US-15, US-38 |
-| Payments | `payment` (planned; debt in `customer.debt_cents`) | US-16 to US-20 |
+| Payments | `payment` (debt in `customer.debt_cents`) | US-16 to US-20 |
 | Maintenance | `field_technician` (with its assigned `dock_id`), `ticket`, `ticket_note`; `sla_policy` (planned) | US-21 to US-25, US-28, US-39 |
 | Rules | `usage_rules`, `boat_type_rules` (planned; minimum age and prices per boat type) | US-26 |
 | Extensions | `promotion`, `points_entry`, `trip_discount` (planned; the points balance is the sum of `points_entry`) | US-33 to US-36 |
@@ -69,6 +70,7 @@ The migrations follow the code, which reached some tables before the stories tha
 | `customer.name`, `email`, `birth_date`, `created_at` | absent | in the DBML | Added with the profile (US-01); until then the birth date comes from a temporary adapter. |
 | `customer.payment_method_expiry` | the first day of the month | the month | A `date` column holds the expiry month (`YearMonthAsFirstDay`). |
 | `reservation.boat_type` | present, references `boat_type.code` | not in the first ER | The reservation records the type of the boat it held. |
+| `payment.trip_id` | no FK | references `trip.id` | `trip` does not exist yet (US-12); the caller passes the trip's id. |
 | `ticket.technician_id` | nullable | `not null` | A ticket stays open and unassigned while no technician has room (BR17). |
 | `ticket.type` | no FK | FK to `sla_policy.ticket_type` | `sla_policy` is planned (US-26); the SLA values are code constants until then. |
 | `boat` status columns (`battery_level`, `latitude`, `longitude`, `plugged_in`) | nullable | `not null` battery and charger | A boat has no reading until the first telemetry arrives. |
@@ -92,7 +94,7 @@ The class diagram and the code use these names, so entities, DTOs and columns ma
 | Retirement | `Boat.retirementReason`: IRREPARABLE, LOST, SUNK, STOLEN | US-06: "retire a boat with a reason". |
 | Reservation states | ACTIVE, CONVERTED, CANCELLED, EXPIRED | EXPIRED and CANCELLED follow BR8 and BR9; CONVERTED marks the reservation that became a trip. |
 | Trip | `status` IN_PROGRESS, ENDED and `endReason` AT_DOCK, ABANDONED, EMPTY_BATTERY, FAULT | The reason drives the charges: BR15 recovery fee, BR16 no towing fee. |
-| Payment kinds | DEPOSIT, CAPTURE, RELEASE, HOLD_FEE, RECOVERY_FEE | One row per movement of BR8, BR13 and BR15. |
+| Payment kinds | DEPOSIT, CAPTURE, RELEASE, CHARGE, HOLD_FEE, RECOVERY_FEE | One row per movement of BR8, BR13 and BR15. CHARGE is the off-session charge of what exceeds the deposit (BR2); only a failed CHARGE becomes debt. |
 | Ticket states | OPEN, CLOSED; notes in `TicketNote` | US-22 keeps a ticket open with notes; TOW arrival is `arrivedAt` (US-25). |
 | Field Technician | `name`, `idpSubject` | Email and login come from the identity provider; no phone, because no use case needs it and the platform keeps as little personal data as possible. |
 | Per-type prices and age | `BoatTypeRules` in the Rules module | Section 4.3: the operator's prices and the municipality's minimum age are rule parameters. `BoatType` keeps the capacity. |

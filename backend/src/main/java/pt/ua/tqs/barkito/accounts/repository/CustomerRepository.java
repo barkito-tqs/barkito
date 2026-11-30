@@ -19,6 +19,11 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
   @Query("select c from Customer c where c.idpSubject = :idpSubject")
   Optional<Customer> findLockedByIdpSubject(@Param("idpSubject") String idpSubject);
 
+  /** The account with this id, locked until the transaction ends. */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select c from Customer c where c.id = :id")
+  Optional<Customer> findLockedById(@Param("id") UUID id);
+
   /**
    * Stores a new account with no payment method and no debt, unless one already has this subject.
    * Two first requests of the same user at once therefore register one account, and neither fails.

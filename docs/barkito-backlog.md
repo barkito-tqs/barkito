@@ -263,7 +263,7 @@ Iteration 2 total: 7 stories, 17 points.
 
 - On unlock, a deposit is authorised with manual capture: Standard 30 €, XL 60 € (BR13).
 - At the end of the trip, the amount due is captured up to the deposit and the rest is released (BR13).
-- Any amount above the deposit becomes debt, which blocks new reservations and unlocks (BR2, BR13).
+- Any amount above the deposit is charged off-session to the saved payment method at once; only an amount that cannot be charged becomes debt, which blocks new reservations and unlocks (BR2, BR13).
 - If the deposit authorisation is declined, the unlock is refused, no unlock command is sent and the boat stays AVAILABLE or RESERVED (BR13).
 
 **Points:** 3 · **Iteration:** I3
