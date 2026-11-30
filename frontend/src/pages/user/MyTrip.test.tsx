@@ -51,13 +51,20 @@ interface Api {
   latest?: unknown | (() => unknown);
   cancelled?: unknown;
   cancelStatus?: number;
+  cancelDetail?: string;
 }
 
 const answer = (value: unknown | (() => unknown)) =>
   typeof value === 'function' ? (value as () => unknown)() : value;
 
 /** The REST API with the user's current and latest reservation, and the answer to a cancel. */
-function theApi({ current, latest, cancelled, cancelStatus = 200 }: Api) {
+function theApi({
+  current,
+  latest,
+  cancelled,
+  cancelStatus = 200,
+  cancelDetail = 'This reservation has already ended.',
+}: Api) {
   const fetchMock = vi.fn((url: string) => {
     if (url === '/api/v1/reservations/current') {
       const value = answer(current);
@@ -72,7 +79,7 @@ function theApi({ current, latest, cancelled, cancelStatus = 200 }: Api) {
         ? reply(200, cancelled)
         : reply(cancelStatus, {
             status: cancelStatus,
-            detail: 'This reservation has already ended.',
+            detail: cancelDetail,
           });
     }
     return reply(404, { status: 404 });
@@ -104,7 +111,7 @@ describe('cancelling a reservation in My Trip (US-11)', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel Reservation' }));
 
-    expect(screen.getByText('Cancel now and pay €1.25?')).toBeInTheDocument();
+    expect(screen.getByText('Cancel now? Hold fee so far: about €1.25')).toBeInTheDocument();
   });
 
   it('keeps the reservation when the user changes their mind', async () => {
@@ -201,6 +208,25 @@ describe('when the hold runs out around a cancel (US-11, BR8)', () => {
   });
 });
 
+describe('a cancel the server cannot take yet (US-11)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    window.localStorage.clear();
+  });
+
+  it('lets the user try again when the reservation is still being made', async () => {
+    const detail = 'This reservation is still being made; try again in a moment.';
+    theApi({ current: activeReservation(MINUTE), cancelStatus: 409, cancelDetail: detail });
+    openMyTrip();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel Reservation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, Cancel' }));
+
+    expect(await screen.findByText(detail)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancel Reservation' })).toBeEnabled();
+  });
+});
+
 describe('a reservation that ended while the user was away (US-11)', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -221,6 +247,18 @@ describe('a reservation that ended while the user was away (US-11)', () => {
     expect(await screen.findByText('You Have No Reservation or Trip')).toBeInTheDocument();
     expect(screen.queryByText(/expired ·/)).not.toBeInTheDocument();
     expect(JSON.parse(window.localStorage.getItem(SEEN_KEY) ?? '[]')).toEqual(['r-1']);
+  });
+
+  it('remembers only the latest notices it showed', async () => {
+    const older = Array.from({ length: 25 }, (_, i) => `old-${i}`);
+    window.localStorage.setItem(SEEN_KEY, JSON.stringify(older));
+    theApi({ latest: ended('EXPIRED', 'EXPIRED', 375) });
+    openMyTrip();
+
+    await screen.findByText('Your reservation of BK-001 expired · €3.75 will be charged');
+    const seen: string[] = JSON.parse(window.localStorage.getItem(SEEN_KEY) ?? '[]');
+    expect(seen).toHaveLength(20);
+    expect(seen.at(-1)).toBe('r-1');
   });
 
   it('says that a fault cancelled the reservation at no charge', async () => {

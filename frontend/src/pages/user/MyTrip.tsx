@@ -31,6 +31,9 @@ const EXPIRY_RETRY_MS = 5000;
 /** Ids of the ended reservations whose notice this device already showed (US-11). */
 const SEEN_NOTICES_KEY = 'barkito.seenReservationNotices';
 
+/** Only the latest notices are remembered, so the list never grows without bound. */
+const MAX_SEEN_NOTICES = 20;
+
 function seenNotices(): string[] {
   try {
     const parsed: unknown = JSON.parse(window.localStorage.getItem(SEEN_NOTICES_KEY) ?? '[]');
@@ -43,7 +46,8 @@ function seenNotices(): string[] {
 function markNoticeSeen(id: string) {
   try {
     const others = seenNotices().filter((seen) => seen !== id);
-    window.localStorage.setItem(SEEN_NOTICES_KEY, JSON.stringify([...others, id]));
+    const latest = [...others, id].slice(-MAX_SEEN_NOTICES);
+    window.localStorage.setItem(SEEN_NOTICES_KEY, JSON.stringify(latest));
   } catch {
     // A per-device convenience: without storage the notice may show again, which is harmless.
   }
@@ -218,13 +222,11 @@ function ReservationCountdown({ reservation, onCancelled, onExpired }: Reservati
     try {
       onCancelled(await cancelReservation(reservation.id));
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
-        // It ended meanwhile (expired or a fault): show its real state.
-        onExpired();
-        return;
-      }
       setCancelError(e instanceof ApiError ? e.message : 'Something went wrong.');
       setCancelling(false);
+      setConfirming(false);
+      // 409: it ended meanwhile (expiry or a fault) or is still being made; show its real state.
+      if (e instanceof ApiError && e.status === 409) onExpired();
     }
   }
 
@@ -282,7 +284,7 @@ function ReservationCountdown({ reservation, onCancelled, onExpired }: Reservati
           {cancelError && <Alert tone="danger">{cancelError}</Alert>}
           {confirming ? (
             <div className="stack">
-              <p>{`Cancel now and pay ${formatCents(feeSoFar)}?`}</p>
+              <p>{`Cancel now? Hold fee so far: about ${formatCents(feeSoFar)}`}</p>
               <div className="row">
                 <button
                   type="button"
