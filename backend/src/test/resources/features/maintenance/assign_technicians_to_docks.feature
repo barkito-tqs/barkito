@@ -10,8 +10,8 @@ Feature: Assign Field Technicians to docks
     Given the dock "Sé" is at 41.2500, -8.6100
     And the dock "Cais" is at 41.2550, -8.6200
     And the dock "Ribeira" is at 41.2600, -8.6300
-    And the Field Technician "Marta Sousa" covers the dock "Sé"
-    And the Field Technician "Nuno Reis" covers the dock "Cais"
+    And the Field Technician "Marta Sousa" is in charge of the dock "Sé"
+    And the Field Technician "Nuno Reis" is in charge of the dock "Cais"
 
   @BR17 @BRK-915
   Scenario: The operator moves a technician to a dock without one

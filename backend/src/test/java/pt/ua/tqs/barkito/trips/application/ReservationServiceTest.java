@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -18,6 +19,7 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -25,6 +27,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.accounts.models.ReserveOrUnlockRefusedException;
 import pt.ua.tqs.barkito.fleet.application.BoatNotFoundException;
@@ -54,13 +58,15 @@ class ReservationServiceTest {
 
   @Mock private CustomerService customers;
 
+  @Mock private ApplicationEventPublisher events;
+
   private Boat standard;
 
   @BeforeEach
   void anEligibleAdultAndAnAvailableBoat() {
     standard = boatIn(BoatType.STANDARD, BoatState.AVAILABLE, 80);
     lenient().when(profiles.profileOf(CUSTOMER)).thenReturn(CustomerProfile.eligibleAdult());
-    lenient().when(reservations.save(any())).thenAnswer(call -> call.getArgument(0));
+    lenient().when(reservations.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
   }
 
   private static Boat boatIn(BoatType type, BoatState state, int batteryPercent) {
@@ -72,7 +78,7 @@ class ReservationServiceTest {
   private ReservationService serviceAt(String time) {
     ZonedDateTime now = TODAY.atTime(LocalTime.parse(time)).atZone(LISBON);
     return new ReservationService(
-        reservations, boats, profiles, customers, Clock.fixed(now.toInstant(), LISBON));
+        reservations, boats, profiles, customers, Clock.fixed(now.toInstant(), LISBON), events);
   }
 
   private void boatExists(Boat boat) {
@@ -114,7 +120,7 @@ class ReservationServiceTest {
         .isInstanceOfSatisfying(
             ReservationRefusedException.class, e -> assertThat(e.rule()).isEqualTo(rule));
     verify(boats, never()).reserve(any());
-    verify(reservations, never()).save(any());
+    verify(reservations, never()).saveAndFlush(any());
   }
 
   @Test
@@ -129,7 +135,7 @@ class ReservationServiceTest {
     assertThat(reservation.boatId()).isEqualTo(standard.id());
     assertThat(reservation.expiresAt()).isEqualTo(TODAY.atTime(10, 15).atZone(LISBON).toInstant());
     verify(boats).reserve(standard.id());
-    verify(reservations).save(reservation);
+    verify(reservations).saveAndFlush(reservation);
   }
 
   @Test
@@ -154,18 +160,56 @@ class ReservationServiceTest {
   @Test
   void aCustomerWithAnActiveReservationCannotReserveAnotherBoat() {
     boatExists(standard);
-    when(reservations.findActiveByCustomer(CUSTOMER))
+    when(reservations.findByCustomerIdAndStatus(CUSTOMER, ReservationStatus.ACTIVE))
         .thenReturn(
             Optional.of(
                 Reservation.start(
                     CUSTOMER,
                     UUID.randomUUID(),
                     BoatType.XL,
-                    TODAY.atStartOfDay(LISBON).toInstant())));
+                    // still held at 10:00 (BR8): an older one would expire first (US-11)
+                    TODAY.atTime(9, 55).atZone(LISBON).toInstant())));
 
     assertThatThrownBy(() -> serviceAt("10:00").reserve(CUSTOMER, standard.id()))
         .isInstanceOf(ActiveBoatExistsException.class);
     verify(boats, never()).reserve(any());
+  }
+
+  @Test
+  void aSecondReservationStoredMeanwhileIsRefused() {
+    boatExists(standard);
+    when(reservations.saveAndFlush(any()))
+        .thenThrow(violationOf("reservation_one_active_per_customer"));
+
+    assertThatThrownBy(() -> serviceAt("10:00").reserve(CUSTOMER, standard.id()))
+        .isInstanceOf(ActiveBoatExistsException.class);
+  }
+
+  @Test
+  void anotherIntegrityErrorIsNotMistakenForAnActiveBoat() {
+    boatExists(standard);
+    DataIntegrityViolationException other = violationOf("reservation_boat_id_fkey");
+    when(reservations.saveAndFlush(any())).thenThrow(other);
+
+    assertThatThrownBy(() -> serviceAt("10:00").reserve(CUSTOMER, standard.id())).isSameAs(other);
+  }
+
+  @Test
+  void anIntegrityErrorWithoutAConstraintOrMessageIsRethrownAsItIs() {
+    boatExists(standard);
+    DataIntegrityViolationException unnamed =
+        new DataIntegrityViolationException("could not execute statement", new SQLException());
+    when(reservations.saveAndFlush(any())).thenThrow(unnamed);
+
+    assertThatThrownBy(() -> serviceAt("10:00").reserve(CUSTOMER, standard.id())).isSameAs(unnamed);
+  }
+
+  /** What Spring raises when the database refuses a row because of the named constraint. */
+  private static DataIntegrityViolationException violationOf(String constraint) {
+    return new DataIntegrityViolationException(
+        "could not execute statement",
+        new ConstraintViolationException(
+            "could not execute statement", new SQLException("refused"), constraint));
   }
 
   /**
@@ -185,7 +229,8 @@ class ReservationServiceTest {
   @Test
   void oneExpiredReservationDoesNotBlock() {
     boatExists(standard);
-    when(reservations.findExpiredByCustomer(CUSTOMER))
+    when(reservations.findByCustomerIdAndStatusOrderByEndedAtDesc(
+            CUSTOMER, ReservationStatus.EXPIRED))
         .thenReturn(List.of(expiredAt(TODAY.atTime(9, 0))));
 
     assertThat(serviceAt("10:00").reserve(CUSTOMER, standard.id())).isNotNull();
@@ -194,7 +239,8 @@ class ReservationServiceTest {
   @Test
   void twoExpiredWithin24HoursTheLatestTodayBlockUntilMidnight() {
     boatExists(standard);
-    when(reservations.findExpiredByCustomer(CUSTOMER))
+    when(reservations.findByCustomerIdAndStatusOrderByEndedAtDesc(
+            CUSTOMER, ReservationStatus.EXPIRED))
         .thenReturn(
             List.of(expiredAt(TODAY.atTime(9, 0)), expiredAt(TODAY.minusDays(1).atTime(18, 0))));
 
@@ -204,7 +250,8 @@ class ReservationServiceTest {
   @Test
   void twoExpiredYesterdayNoLongerBlock() {
     boatExists(standard);
-    when(reservations.findExpiredByCustomer(CUSTOMER))
+    when(reservations.findByCustomerIdAndStatusOrderByEndedAtDesc(
+            CUSTOMER, ReservationStatus.EXPIRED))
         .thenReturn(
             List.of(
                 expiredAt(TODAY.minusDays(1).atTime(9, 30)),
@@ -216,7 +263,8 @@ class ReservationServiceTest {
   @Test
   void twoExpiredMoreThan24HoursApartDoNotBlock() {
     boatExists(standard);
-    when(reservations.findExpiredByCustomer(CUSTOMER))
+    when(reservations.findByCustomerIdAndStatusOrderByEndedAtDesc(
+            CUSTOMER, ReservationStatus.EXPIRED))
         .thenReturn(
             List.of(expiredAt(TODAY.atTime(9, 0)), expiredAt(TODAY.minusDays(1).atTime(8, 59))));
 
@@ -272,7 +320,8 @@ class ReservationServiceTest {
     Reservation active =
         Reservation.start(
             CUSTOMER, standard.id(), BoatType.STANDARD, TODAY.atStartOfDay(LISBON).toInstant());
-    when(reservations.findActiveByCustomer(CUSTOMER)).thenReturn(Optional.of(active));
+    when(reservations.findByCustomerIdAndStatus(CUSTOMER, ReservationStatus.ACTIVE))
+        .thenReturn(Optional.of(active));
 
     assertThat(serviceAt("10:00").current(CUSTOMER)).contains(active);
   }

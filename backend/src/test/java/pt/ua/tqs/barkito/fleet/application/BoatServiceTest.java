@@ -1,10 +1,13 @@
 package pt.ua.tqs.barkito.fleet.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,8 +16,10 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
+import pt.ua.tqs.barkito.fleet.models.BoatStateChanged;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
@@ -34,7 +39,7 @@ class BoatServiceTest {
 
   @BeforeEach
   void saveReturnsTheBoat() {
-    when(boats.save(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
+    lenient().when(boats.saveAndFlush(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
   }
 
   @Test
@@ -45,7 +50,17 @@ class BoatServiceTest {
 
     assertThat(boat.state()).isEqualTo(BoatState.INACTIVE);
     assertThat(boat.homeDockId()).isEqualTo(DOCK);
-    verify(boats).save(boat);
+    verify(boats).saveAndFlush(boat);
+  }
+
+  @Test
+  void aCodeTakenMeanwhileIsADuplicate() {
+    when(docks.existsById(DOCK)).thenReturn(true);
+    when(boats.saveAndFlush(any(Boat.class))).thenThrow(new DataIntegrityViolationException("x"));
+
+    assertThatThrownBy(() -> service.register("B-16", BoatType.STANDARD, DOCK))
+        .isInstanceOf(DuplicateBoatCodeException.class)
+        .hasMessageContaining("B-16");
   }
 
   @Test
@@ -56,5 +71,17 @@ class BoatServiceTest {
 
     assertThat(boat.code()).isEqualTo("B-16");
     verify(boats).existsByCode("B-16");
+  }
+
+  @Test
+  void releasePublishesTheStateChange() {
+    UUID id = UUID.randomUUID();
+    Boat reserved = Boat.restore(id, "B-12", BoatType.STANDARD, DOCK, BoatState.RESERVED, null);
+    when(boats.findById(id)).thenReturn(Optional.of(reserved));
+
+    Boat released = service.release(id);
+
+    assertThat(released.state()).isEqualTo(BoatState.AVAILABLE);
+    verify(events).publishEvent(new BoatStateChanged(released, BoatState.RESERVED));
   }
 }

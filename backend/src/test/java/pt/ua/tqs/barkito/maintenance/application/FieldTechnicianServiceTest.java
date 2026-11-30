@@ -49,19 +49,20 @@ class FieldTechnicianServiceTest {
   @BeforeEach
   void twoTechnicians() {
     when(technicians.findById(TIAGO.id())).thenReturn(Optional.of(TIAGO));
-    when(technicians.findAll()).thenReturn(List.of(RUI, TIAGO));
+    when(technicians.findAllByOrderByNameAsc()).thenReturn(List.of(RUI, TIAGO));
   }
 
   @Test
   void aTechnicianMovesToADockWithoutOneAndUnassignedTicketsAreAssignedAgain() {
     when(docks.findById(SALT_QUAY.id()))
         .thenReturn(Optional.of(new DockDetails(SALT_QUAY, List.of())));
-    when(technicians.save(any(FieldTechnician.class))).thenAnswer(call -> call.getArgument(0));
+    when(technicians.saveAndFlush(any(FieldTechnician.class)))
+        .thenAnswer(call -> call.getArgument(0));
 
     FieldTechnician moved = service.assignDock(TIAGO.id(), SALT_QUAY.id());
 
     assertThat(moved.assignedDockId()).isEqualTo(SALT_QUAY.id());
-    verify(technicians).save(moved);
+    verify(technicians).saveAndFlush(moved);
     verify(tickets).assignUnassignedTickets();
   }
 
@@ -73,6 +74,6 @@ class FieldTechnicianServiceTest {
         .isInstanceOf(DockAlreadyAssignedException.class)
         .hasMessageContaining("Station")
         .hasMessageContaining("Rui Matos");
-    verify(technicians, never()).save(any());
+    verify(technicians, never()).saveAndFlush(any());
   }
 }

@@ -28,6 +28,8 @@ public class TelemetrySteps {
 
   @Autowired private SimulatedTelemetrySource telemetry;
 
+  @Autowired private ScenarioFleet fleet;
+
   @Given("the boat {string} is in the state {string}")
   public void theBoatIsInTheState(String code, String state) {
     boats.save(
@@ -35,7 +37,7 @@ public class TelemetrySteps {
             UUID.randomUUID(),
             code,
             BoatType.STANDARD,
-            UUID.randomUUID(),
+            fleet.homeDock(),
             BoatState.valueOf(state),
             null));
   }

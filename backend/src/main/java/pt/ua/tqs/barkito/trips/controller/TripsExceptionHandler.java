@@ -9,6 +9,9 @@ import pt.ua.tqs.barkito.fleet.models.BoatTransitionRefusedException;
 import pt.ua.tqs.barkito.trips.application.ActiveBoatExistsException;
 import pt.ua.tqs.barkito.trips.application.BoatNotBookableException;
 import pt.ua.tqs.barkito.trips.application.NoActiveReservationException;
+import pt.ua.tqs.barkito.trips.application.NoReservationException;
+import pt.ua.tqs.barkito.trips.application.ReservationNotActiveException;
+import pt.ua.tqs.barkito.trips.application.ReservationNotFoundException;
 import pt.ua.tqs.barkito.trips.application.ReservationRefusedException;
 
 /** Maps reservation errors to RFC 9457 problem details. */
@@ -23,6 +26,21 @@ public class TripsExceptionHandler {
   @ExceptionHandler(NoActiveReservationException.class)
   ProblemDetail noActiveReservation(NoActiveReservationException e) {
     return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+  }
+
+  @ExceptionHandler(NoReservationException.class)
+  ProblemDetail noReservation(NoReservationException e) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+  }
+
+  @ExceptionHandler(ReservationNotFoundException.class)
+  ProblemDetail reservationNotFound(ReservationNotFoundException e) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+  }
+
+  @ExceptionHandler(ReservationNotActiveException.class)
+  ProblemDetail reservationEnded(ReservationNotActiveException e) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
   }
 
   @ExceptionHandler(BoatNotBookableException.class)

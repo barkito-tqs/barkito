@@ -2,7 +2,9 @@ package pt.ua.tqs.barkito.trips.models;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -46,5 +48,86 @@ class ReservationTest {
         .isThrownBy(() -> new Reservation(id, "ana", boat, standard, null, TEN_O_CLOCK, null));
     assertThatNullPointerException()
         .isThrownBy(() -> new Reservation(id, "ana", boat, standard, active, null, null));
+  }
+
+  private static Reservation reserved(BoatType type) {
+    return Reservation.start("ana", UUID.randomUUID(), type, TEN_O_CLOCK);
+  }
+
+  @Test
+  void cancellingChargesTheStartedMinutes() {
+    Reservation reservation = reserved(BoatType.STANDARD);
+    Instant now = TEN_O_CLOCK.plus(Duration.ofMinutes(4).plusSeconds(20));
+
+    reservation.cancel(now);
+
+    assertThat(reservation.status()).isEqualTo(ReservationStatus.CANCELLED);
+    assertThat(reservation.endReason()).isEqualTo(ReservationEndReason.CANCELLED_BY_USER);
+    assertThat(reservation.holdFeeCents()).isEqualTo(125);
+    assertThat(reservation.endedAt()).isEqualTo(now);
+  }
+
+  @Test
+  void cancellingAtTheExpiryExpiresInstead() {
+    Reservation reservation = reserved(BoatType.STANDARD);
+
+    reservation.cancel(reservation.expiresAt());
+
+    assertThat(reservation.status()).isEqualTo(ReservationStatus.EXPIRED);
+    assertThat(reservation.endReason()).isEqualTo(ReservationEndReason.EXPIRED);
+    assertThat(reservation.holdFeeCents()).isEqualTo(375);
+    assertThat(reservation.endedAt()).isEqualTo(reservation.expiresAt());
+  }
+
+  @Test
+  void expiringChargesTheMaximumAndEndsAtTheExpiry() {
+    Reservation reservation = reserved(BoatType.XL);
+
+    reservation.expire();
+
+    assertThat(reservation.status()).isEqualTo(ReservationStatus.EXPIRED);
+    assertThat(reservation.holdFeeCents()).isEqualTo(750);
+    assertThat(reservation.endedAt()).isEqualTo(reservation.expiresAt());
+  }
+
+  @Test
+  void aFaultCancelsWithNoFee() {
+    Reservation reservation = reserved(BoatType.XL);
+    Instant now = TEN_O_CLOCK.plus(Duration.ofMinutes(7));
+
+    reservation.cancelForFault(now);
+
+    assertThat(reservation.status()).isEqualTo(ReservationStatus.CANCELLED);
+    assertThat(reservation.endReason()).isEqualTo(ReservationEndReason.BOAT_FAULT);
+    assertThat(reservation.holdFeeCents()).isEqualTo(Reservation.NO_FEE);
+    assertThat(reservation.endedAt()).isEqualTo(now);
+  }
+
+  @Test
+  void anEndedReservationCannotEndAgain() {
+    Reservation reservation = reserved(BoatType.STANDARD);
+    reservation.cancel(TEN_O_CLOCK.plusSeconds(30));
+    Instant later = TEN_O_CLOCK.plusSeconds(60);
+
+    assertThatThrownBy(() -> reservation.cancel(later)).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(reservation::expire).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> reservation.cancelForFault(later))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void isDueFromTheExpiryOn() {
+    Reservation reservation = reserved(BoatType.STANDARD);
+
+    assertThat(reservation.isDue(reservation.expiresAt().minusSeconds(1))).isFalse();
+    assertThat(reservation.isDue(reservation.expiresAt())).isTrue();
+  }
+
+  @Test
+  void aNewReservationHasNoEndReasonOrFee() {
+    Reservation reservation = reserved(BoatType.STANDARD);
+
+    assertThat(reservation.endReason()).isNull();
+    assertThat(reservation.holdFeeCents()).isNull();
   }
 }

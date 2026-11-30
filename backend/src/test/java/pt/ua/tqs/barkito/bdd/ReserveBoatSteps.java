@@ -44,9 +44,9 @@ import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
 
 /**
  * Steps of reserve_boat.feature (US-10). Each scenario acts as an end user of its own, because the
- * in-memory repositories are shared by every scenario. The payment method and the debt (BR2) are
- * stored on the customer's account (US-16); the birth date (BR1) comes from the temporary profiles
- * until US-01. Expired reservations are stored directly, since expiring them is BRK-51.
+ * database is shared by every scenario. The payment method and the debt (BR2) are stored on the
+ * customer's account (US-16); the birth date (BR1) comes from the temporary profiles until US-01.
+ * Expired reservations are stored directly, since expiring them is BRK-51.
  */
 public class ReserveBoatSteps {
 
@@ -79,6 +79,11 @@ public class ReserveBoatSteps {
   @Before
   public void aNewEndUser() {
     customer = "user-" + UUID.randomUUID();
+  }
+
+  /** The end user of this scenario, shared with the steps of US-11. */
+  String customer() {
+    return customer;
   }
 
   @After
@@ -138,7 +143,7 @@ public class ReserveBoatSteps {
         new Reservation(
             UUID.randomUUID(),
             customer,
-            UUID.randomUUID(),
+            fleet.boat("R-01"),
             BoatType.STANDARD,
             ReservationStatus.EXPIRED,
             end.minus(Reservation.HOLD),
@@ -194,7 +199,7 @@ public class ReserveBoatSteps {
     assertThat(expiresAt).isEqualTo(instantAt(today(), time));
   }
 
-  @Then("^the boat \"([^\"]*)\" is (AVAILABLE|RESERVED|CHARGING|IN_USE|INACTIVE)$")
+  @Then("^the boat \"([^\"]*)\" is (AVAILABLE|RESERVED|CHARGING|IN_USE|INACTIVE|REPAIR_REQUIRED)$")
   public void theBoatIs(String code, String state) {
     assertThat(boats.findById(fleet.boat(code)).orElseThrow().state())
         .isEqualTo(BoatState.valueOf(state));

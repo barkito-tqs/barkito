@@ -49,19 +49,19 @@ class BoatServiceStatusTest {
     Boat boat = boat();
     BoatStatus status = reading();
     when(boats.findByCode("B-01")).thenReturn(Optional.of(boat));
-    when(boats.save(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
+    when(boats.saveAndFlush(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
 
     Optional<Boat> updated = service.recordStatus("B-01", status);
 
     assertThat(updated).isPresent();
     assertThat(updated.get().status()).contains(status);
-    verify(boats).save(updated.get());
+    verify(boats).saveAndFlush(updated.get());
   }
 
   @Test
   void findsTheBoatWhateverTheCaseOrPaddingOfTheCode() {
     when(boats.findByCode("B-01")).thenReturn(Optional.of(boat()));
-    when(boats.save(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
+    when(boats.saveAndFlush(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
 
     service.recordStatus("  b-01 ", reading());
 
@@ -74,6 +74,6 @@ class BoatServiceStatusTest {
 
     assertThat(service.recordStatus("B-99", reading())).isEmpty();
 
-    verify(boats, never()).save(any());
+    verify(boats, never()).saveAndFlush(any());
   }
 }

@@ -34,6 +34,8 @@ import pt.ua.tqs.barkito.fleet.models.BoatTransitionRefusedException;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.trips.application.ActiveBoatExistsException;
 import pt.ua.tqs.barkito.trips.application.BoatNotBookableException;
+import pt.ua.tqs.barkito.trips.application.ReservationNotActiveException;
+import pt.ua.tqs.barkito.trips.application.ReservationNotFoundException;
 import pt.ua.tqs.barkito.trips.application.ReservationRefusedException;
 import pt.ua.tqs.barkito.trips.application.ReservationService;
 import pt.ua.tqs.barkito.trips.models.Reservation;
@@ -186,6 +188,69 @@ class ReservationControllerTest {
     when(reservations.current(CUSTOMER)).thenReturn(Optional.empty());
 
     mockMvc.perform(get(URL + "/current").with(endUser())).andExpect(status().isNotFound());
+  }
+
+  private static Reservation reservedAtTen() {
+    return Reservation.start(CUSTOMER, BOAT, BoatType.STANDARD, TEN_O_CLOCK);
+  }
+
+  @Test
+  void cancellingReturnsTheEndedReservationWithItsFee() throws Exception {
+    theBoatIsR01();
+    Reservation cancelled = reservedAtTen();
+    cancelled.cancel(TEN_O_CLOCK.plusSeconds(260));
+    when(reservations.cancel(CUSTOMER, cancelled.id())).thenReturn(cancelled);
+
+    mockMvc
+        .perform(post(URL + "/" + cancelled.id() + "/cancel").with(endUser()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("CANCELLED"))
+        .andExpect(jsonPath("$.endReason").value("CANCELLED_BY_USER"))
+        .andExpect(jsonPath("$.holdFeeCents").value(125))
+        .andExpect(jsonPath("$.endedAt").value("2026-11-29T10:04:20Z"));
+  }
+
+  @Test
+  void cancellingAReservationThatIsNotTheUsersIsNotFound() throws Exception {
+    UUID id = UUID.randomUUID();
+    when(reservations.cancel(CUSTOMER, id)).thenThrow(new ReservationNotFoundException(id));
+
+    mockMvc
+        .perform(post(URL + "/" + id + "/cancel").with(endUser()))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void cancellingAnEndedReservationIsAConflict() throws Exception {
+    UUID id = UUID.randomUUID();
+    when(reservations.cancel(CUSTOMER, id)).thenThrow(new ReservationNotActiveException());
+
+    mockMvc
+        .perform(post(URL + "/" + id + "/cancel").with(endUser()))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.detail").value("This reservation has already ended."));
+  }
+
+  @Test
+  void theLatestReservationIsShownEvenWhenItExpired() throws Exception {
+    theBoatIsR01();
+    Reservation expired = reservedAtTen();
+    expired.expire();
+    when(reservations.latest(CUSTOMER)).thenReturn(Optional.of(expired));
+
+    mockMvc
+        .perform(get(URL + "/latest").with(endUser()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("EXPIRED"))
+        .andExpect(jsonPath("$.endReason").value("EXPIRED"))
+        .andExpect(jsonPath("$.holdFeeCents").value(375));
+  }
+
+  @Test
+  void withNoReservationsTheLatestOneIsNotFound() throws Exception {
+    when(reservations.latest(CUSTOMER)).thenReturn(Optional.empty());
+
+    mockMvc.perform(get(URL + "/latest").with(endUser())).andExpect(status().isNotFound());
   }
 
   private org.springframework.test.web.servlet.ResultActions reserve() throws Exception {

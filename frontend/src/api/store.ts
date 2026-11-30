@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { holdFee, tripCharges } from '../domain/pricing';
+import { tripCharges } from '../domain/pricing';
 import {
   RULES,
   batteryAlert,
@@ -189,48 +189,6 @@ function checkAge(user: User, type: BoatType) {
       `${type === 'XL' ? 'XL' : 'Standard'} boats need a skipper aged ${min} or over.`,
     );
   }
-}
-
-/** US-11: cancelling pays the started minutes of hold. Returns the fee in cents. */
-export function cancelReservation(userId: string): number {
-  const reservation = activeReservationOf(userId);
-  if (!reservation) throw new ApiError(404, 'You have no active reservation.');
-  const boat = findBoat(reservation.boatId);
-  const fee = holdFee(boat.type, (Date.now() - reservation.startedAt) / 1000);
-  set({
-    reservations: state.reservations.filter((r) => r.id !== reservation.id),
-    boats: patchBoat(boat.id, { state: 'AVAILABLE', reservedBy: null }),
-  });
-  return fee;
-}
-
-function expireReservations() {
-  const holdMs = RULES.holdMinutes * 60_000;
-  const expired = state.reservations.filter((r) => Date.now() - r.startedAt >= holdMs);
-  if (expired.length === 0) return;
-  let boats = state.boats;
-  const expiredReservations = { ...state.expiredReservations };
-  const notices = [...state.notices];
-  for (const r of expired) {
-    boats = boats.map((b) =>
-      b.id === r.boatId ? { ...b, state: 'AVAILABLE', reservedBy: null } : b,
-    );
-    expiredReservations[r.userId] = [...(expiredReservations[r.userId] ?? []), Date.now()];
-    const boat = state.boats.find((b) => b.id === r.boatId);
-    notices.push(
-      notify(
-        'USER',
-        'warning',
-        `Your reservation of ${boat?.code} expired. The full hold fee was charged.`,
-      ),
-    );
-  }
-  set({
-    reservations: state.reservations.filter((r) => !expired.includes(r)),
-    boats,
-    expiredReservations,
-    notices,
-  });
 }
 
 /** US-12: unlock a boat by scanning its QR code or typing the code printed below it. */
@@ -773,7 +731,6 @@ const DRAIN_PER_TICK = 1;
 const CHARGE_PER_TICK = 2;
 
 function tick() {
-  expireReservations();
   const notices = [...state.notices];
   const sentAlerts = { ...state.sentAlerts };
   const boats = state.boats.map((b) => {

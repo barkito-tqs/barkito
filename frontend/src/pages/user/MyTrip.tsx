@@ -1,7 +1,12 @@
 import { BatteryWarning, CheckCircle2, Clock, Navigation, QrCode, Ship, Timer } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { currentReservation, type ActiveReservation } from '../../api/reservations';
+import {
+  cancelReservation,
+  currentReservation,
+  latestReservation,
+  type ActiveReservation,
+} from '../../api/reservations';
 import { ApiError, activeTripOf, endTrip, useStore, type ProblemCategory } from '../../api/store';
 import { useUser } from '../../auth/session';
 import { CanalMap } from '../../components/CanalMap';
@@ -20,26 +25,83 @@ const PROBLEMS: { value: ProblemCategory; label: string }[] = [
   { value: 'OTHER', label: 'Other' },
 ];
 
-/** The user's reservation from the REST API (US-10), loaded when the page opens. */
-function useCurrentReservation() {
+/** How often a reservation past its expiry is asked again while the server still holds it. */
+const EXPIRY_RETRY_MS = 5000;
+
+/** Ids of the ended reservations whose notice this device already showed (US-11). */
+const SEEN_NOTICES_KEY = 'barkito.seenReservationNotices';
+
+/** Only the latest notices are remembered, so the list never grows without bound. */
+const MAX_SEEN_NOTICES = 20;
+
+function seenNotices(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(SEEN_NOTICES_KEY) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function markNoticeSeen(id: string) {
+  try {
+    const others = seenNotices().filter((seen) => seen !== id);
+    const latest = [...others, id].slice(-MAX_SEEN_NOTICES);
+    window.localStorage.setItem(SEEN_NOTICES_KEY, JSON.stringify(latest));
+  } catch {
+    // A per-device convenience: without storage the notice may show again, which is harmless.
+  }
+}
+
+/** What to tell the user about a reservation that ended while they were away, if anything. */
+function endedNotice(reservation: ActiveReservation): string | null {
+  if (reservation.endReason === 'EXPIRED') {
+    const fee = formatCents(reservation.holdFeeCents ?? 0);
+    return `Your reservation of ${reservation.boatCode} expired · ${fee} will be charged`;
+  }
+  if (reservation.endReason === 'BOAT_FAULT') {
+    return `Your reservation of ${reservation.boatCode} was cancelled because the boat reported a fault · no charge`;
+  }
+  return null;
+}
+
+/**
+ * The user's reservation from the REST API (US-10), loaded when the page opens and again when its
+ * hold runs out. Without one, the latest reservation that expired or was cancelled by a fault is
+ * shown once on this device (US-11).
+ */
+function useReservation() {
   const [reservation, setReservation] = useState<ActiveReservation | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loads, setLoads] = useState(0);
 
   useEffect(() => {
-    let current = true;
-    currentReservation()
-      .then((active) => {
-        if (current) setReservation(active);
-      })
-      .catch((e: unknown) => {
-        if (current) setError(e instanceof ApiError ? e.message : 'Something went wrong.');
-      });
+    let live = true;
+    async function load() {
+      const active = await currentReservation();
+      if (!live) return;
+      setReservation(active);
+      if (active) return;
+      const latest = await latestReservation();
+      const text = latest ? endedNotice(latest) : null;
+      if (live && latest && text && !seenNotices().includes(latest.id)) {
+        markNoticeSeen(latest.id);
+        setNotice(text);
+      }
+    }
+    load().catch((e: unknown) => {
+      if (live) setError(e instanceof ApiError ? e.message : 'Something went wrong.');
+    });
     return () => {
-      current = false;
+      live = false;
     };
-  }, []);
+  }, [loads]);
 
-  return { reservation, error };
+  const reload = useCallback(() => setLoads((n) => n + 1), []);
+  const dismissNotice = useCallback(() => setNotice(null), []);
+
+  return { reservation, notice, error, reload, dismissNotice };
 }
 
 /** Reservation countdown (US-10, US-11) and the trip in progress (US-08, US-13, US-20, US-38). */
@@ -47,11 +109,24 @@ export function MyTrip() {
   const user = useUser();
   useStore((s) => s.trips);
   const [ended, setEnded] = useState<Trip | null>(null);
-  const { reservation, error } = useCurrentReservation();
+  const [cancelled, setCancelled] = useState<ActiveReservation | null>(null);
+  const onCancelled = useCallback((ended: ActiveReservation) => {
+    if (endedNotice(ended)) markNoticeSeen(ended.id);
+    setCancelled(ended);
+  }, []);
+  const { reservation, notice, error, reload, dismissNotice } = useReservation();
   const trip = activeTripOf(user.id);
 
   if (trip) return <TripInProgress trip={trip} onEnded={setEnded} />;
-  if (reservation) return <ReservationCountdown reservation={reservation} />;
+  if (reservation && !cancelled) {
+    return (
+      <ReservationCountdown
+        reservation={reservation}
+        onCancelled={onCancelled}
+        onExpired={reload}
+      />
+    );
+  }
   if (ended) {
     return (
       <>
@@ -75,6 +150,20 @@ export function MyTrip() {
     <>
       <PageHead eyebrow="My trip" title="No Boat Yet" />
       {error && <Alert tone="danger">{error}</Alert>}
+      {cancelled && (
+        <Alert tone={endedNotice(cancelled) ? 'info' : 'ok'}>
+          {endedNotice(cancelled) ??
+            `Reservation cancelled · ${formatCents(cancelled.holdFeeCents ?? 0)} will be charged`}
+        </Alert>
+      )}
+      {notice && (
+        <Alert tone="info">
+          <span>{notice}</span>{' '}
+          <button type="button" className="btn btn-ghost" onClick={dismissNotice}>
+            Dismiss
+          </button>
+        </Alert>
+      )}
       <div className="card">
         <Empty icon={<Ship aria-hidden="true" />} title="You Have No Reservation or Trip">
           <p>Find a boat at a dock near you, or unlock one that is already in front of you.</p>
@@ -92,12 +181,21 @@ export function MyTrip() {
   );
 }
 
+interface ReservationCountdownProps {
+  reservation: ActiveReservation;
+  onCancelled: (ended: ActiveReservation) => void;
+  onExpired: () => void;
+}
+
 /**
- * The reservation from the REST API, counting down to its expiry (BR8). Cancelling comes with
- * BRK-51, so there is no cancel button yet.
+ * The reservation from the REST API, counting down to its expiry (BR8). The user can cancel it
+ * after seeing the fee so far (US-11); when the hold runs out, the page loads it again.
  */
-function ReservationCountdown({ reservation }: { reservation: ActiveReservation }) {
+function ReservationCountdown({ reservation, onCancelled, onExpired }: ReservationCountdownProps) {
   const now = useNow();
+  const [confirming, setConfirming] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const docks = useStore((s) => s.docks);
   const dock = docks.find((d) => d.id === reservation.dockId);
 
@@ -108,6 +206,30 @@ function ReservationCountdown({ reservation }: { reservation: ActiveReservation 
   const left = Math.max(0, expiresAt - now);
   const feeSoFar = holdFee(reservation.boatType, elapsed / 1000);
   const progress = Math.min(1, elapsed / holdMs);
+  const expired = left === 0;
+
+  useEffect(() => {
+    if (!expired) return undefined;
+    onExpired();
+    // The device clock may run ahead of the server: keep asking until the server expires it.
+    const retry = window.setInterval(onExpired, EXPIRY_RETRY_MS);
+    return () => window.clearInterval(retry);
+  }, [expired, onExpired]);
+
+  async function cancel() {
+    setCancelling(true);
+    setCancelError(null);
+    try {
+      onCancelled(await cancelReservation(reservation.id));
+    } catch (e) {
+      setCancelError(e instanceof ApiError ? e.message : 'Something went wrong.');
+      setCancelling(false);
+      setConfirming(false);
+      // 409: it ended meanwhile (expiry or a fault) or is still being made; show its real state.
+      if (e instanceof ApiError && e.status === 409) onExpired();
+    }
+  }
+
   const title = dock
     ? `${reservation.boatCode} Is Waiting at ${dock.name}`
     : `${reservation.boatCode} Is Waiting for You`;
@@ -159,6 +281,37 @@ function ReservationCountdown({ reservation }: { reservation: ActiveReservation 
           <Link to="/unlock" className="btn btn-primary btn-lg btn-block">
             <QrCode aria-hidden="true" /> Scan the QR Code
           </Link>
+          {cancelError && <Alert tone="danger">{cancelError}</Alert>}
+          {confirming ? (
+            <div className="stack">
+              <p>{`Cancel now? Hold fee so far: about ${formatCents(feeSoFar)}`}</p>
+              <div className="row">
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  disabled={cancelling}
+                  onClick={() => void cancel()}
+                >
+                  Yes, Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setConfirming(false)}
+                >
+                  Keep It
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-ghost btn-block"
+              onClick={() => setConfirming(true)}
+            >
+              Cancel Reservation
+            </button>
+          )}
         </section>
         <CanalMap
           label="Dock of your reserved boat"
