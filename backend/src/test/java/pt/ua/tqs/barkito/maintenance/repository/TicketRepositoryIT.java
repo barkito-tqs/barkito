@@ -1,16 +1,27 @@
 package pt.ua.tqs.barkito.maintenance.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.testcontainers.context.ImportTestcontainers;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.tqs.barkito.PostgresTestcontainer;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
@@ -36,6 +47,12 @@ class TicketRepositoryIT {
   @Autowired private BoatRepository boats;
 
   @Autowired private DockRepository docks;
+
+  @Autowired private PlatformTransactionManager transactionManager;
+
+  @Autowired private DataSource dataSource;
+
+  @Autowired private JdbcTemplate jdbc;
 
   private Dock dock;
   private FieldTechnician tiago;
@@ -149,11 +166,68 @@ class TicketRepositoryIT {
   }
 
   @Test
-  void locksATicketById() {
+  void findsALockedTicketByIdAndNothingForAnUnknownId() {
     Ticket ticket = aTicket(aBoat(), TicketType.REPAIR, TicketStatus.OPEN, null, 10);
 
     assertThat(tickets.findLockedById(ticket.id())).contains(ticket);
     assertThat(tickets.findLockedById(UUID.randomUUID())).isEmpty();
+  }
+
+  /** Committed rows and two real connections: the lock of one shows in the other. */
+  @Test
+  @Transactional(propagation = NOT_SUPPORTED)
+  void findLockedByIdHoldsTheRowLockUntilTheTransactionEnds() throws Exception {
+    TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+    Dock lockDock = transaction.execute(status -> docks.saveAndFlush(TestDocks.uniqueDock("Lock")));
+    Boat boat =
+        transaction.execute(
+            status ->
+                boats.saveAndFlush(
+                    Boat.register(
+                        "B-" + UUID.randomUUID().toString().substring(0, 6),
+                        BoatType.STANDARD,
+                        lockDock.id())));
+    Ticket ticket =
+        transaction.execute(
+            status ->
+                tickets.saveAndFlush(
+                    new Ticket(
+                        UUID.randomUUID(),
+                        boat.id(),
+                        TicketType.REPAIR,
+                        TicketStatus.OPEN,
+                        null,
+                        NOW,
+                        NOW.plusSeconds(600),
+                        null,
+                        null)));
+    try {
+      transaction.executeWithoutResult(
+          status -> {
+            tickets.findLockedById(ticket.id()).orElseThrow();
+
+            assertThatThrownBy(() -> lockNowait(ticket.id()))
+                .isInstanceOf(SQLException.class)
+                .extracting(e -> ((SQLException) e).getSQLState())
+                .isEqualTo("55P03");
+          });
+
+      assertThatCode(() -> lockNowait(ticket.id())).doesNotThrowAnyException();
+    } finally {
+      jdbc.update("delete from ticket where id = ?", ticket.id());
+      jdbc.update("delete from boat where id = ?", boat.id());
+      jdbc.update("delete from dock where id = ?", lockDock.id());
+    }
+  }
+
+  /** Tries to lock the row from another connection, failing at once if it is locked. */
+  private void lockNowait(UUID ticketId) throws SQLException {
+    try (Connection other = dataSource.getConnection();
+        PreparedStatement select =
+            other.prepareStatement("select id from ticket where id = ? for update nowait")) {
+      select.setObject(1, ticketId);
+      select.executeQuery();
+    }
   }
 
   @Test

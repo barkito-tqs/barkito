@@ -1,6 +1,7 @@
 package pt.ua.tqs.barkito.maintenance.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -12,6 +13,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,6 +21,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.context.ImportTestcontainers;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.tqs.barkito.PostgresTestcontainer;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.models.Berth;
@@ -50,6 +54,8 @@ class TicketServiceIT {
 
   private static final int ROUNDS = 20;
 
+  private static final long BLOCKED_FOR_MILLIS = 300;
+
   @Autowired private TicketService service;
 
   @Autowired private BoatService boatService;
@@ -65,6 +71,8 @@ class TicketServiceIT {
   @Autowired private TicketRepository tickets;
 
   @Autowired private JdbcTemplate jdbc;
+
+  @Autowired private PlatformTransactionManager transactionManager;
 
   private Dock dock;
   private Berth berth;
@@ -127,7 +135,93 @@ class TicketServiceIT {
   }
 
   @Test
-  void aNoteAndACloseOnOneTicketDoNotInterleave() throws Exception {
+  void aNoteWaitsForTheLockOfItsTicket() throws Exception {
+    UUID ticketId = aChargeTicket();
+
+    Future<?> note = whileHoldingTheLockOf(ticketId, () -> addNote(ticketId), null);
+
+    note.get(5, TimeUnit.SECONDS);
+    assertThat(noteCount(ticketId)).isEqualTo(1);
+  }
+
+  @Test
+  void aClosingWaitsForTheLockOfItsTicket() throws Exception {
+    UUID ticketId = aChargeTicket();
+
+    Future<?> close =
+        whileHoldingTheLockOf(
+            ticketId, () -> service.close(technician.idpSubject(), ticketId), null);
+
+    close.get(5, TimeUnit.SECONDS);
+    assertThat(tickets.findById(ticketId).orElseThrow().status()).isEqualTo(TicketStatus.CLOSED);
+  }
+
+  @Test
+  void aNoteWaitingForTheLockIsRefusedWhenTheTicketClosedMeanwhile() throws Exception {
+    UUID ticketId = aChargeTicket();
+
+    Future<?> note =
+        whileHoldingTheLockOf(
+            ticketId,
+            () -> addNote(ticketId),
+            () ->
+                jdbc.update(
+                    "update ticket set status = 'CLOSED', closed_at = now() where id = ?",
+                    ticketId));
+
+    assertThatThrownBy(() -> note.get(5, TimeUnit.SECONDS))
+        .hasCauseInstanceOf(TicketActionRefusedException.class);
+    assertThat(noteCount(ticketId)).isZero();
+  }
+
+  @Test
+  void aNoteOnAClosedTicketIsRefused() {
+    UUID ticketId = aChargeTicket();
+    service.close(technician.idpSubject(), ticketId);
+
+    assertThatThrownBy(() -> addNote(ticketId)).isInstanceOf(TicketActionRefusedException.class);
+    assertThat(noteCount(ticketId)).isZero();
+  }
+
+  /**
+   * Locks the ticket row in a transaction of its own, runs {@code whileLocked} (if any) in it, and
+   * starts the action in another thread. The action must still be blocked after a pause; it is
+   * returned once the lock is released.
+   */
+  private Future<?> whileHoldingTheLockOf(UUID ticketId, Runnable action, Runnable whileLocked)
+      throws Exception {
+    ExecutorService thread = Executors.newSingleThreadExecutor();
+    try {
+      return new TransactionTemplate(transactionManager)
+          .execute(
+              status -> {
+                jdbc.queryForObject(
+                    "select id from ticket where id = ? for update", UUID.class, ticketId);
+                if (whileLocked != null) {
+                  whileLocked.run();
+                }
+                Future<?> running = thread.submit(action);
+                try {
+                  Thread.sleep(BLOCKED_FOR_MILLIS);
+                } catch (InterruptedException e) {
+                  Thread.currentThread().interrupt();
+                }
+                assertThat(running).as("the action waits for the lock").isNotDone();
+                return running;
+              });
+    } finally {
+      thread.shutdown();
+    }
+  }
+
+  private int noteCount(UUID ticketId) {
+    return jdbc.queryForObject(
+        "select count(*) from ticket_note where ticket_id = ?", Integer.class, ticketId);
+  }
+
+  /** A smoke test of the two together; the tests above prove the lock itself. */
+  @Test
+  void aNoteAndACloseRacingOnOneTicketNeverLeaveALateNote() throws Exception {
     ExecutorService threads = Executors.newFixedThreadPool(2);
     try {
       for (int round = 0; round < ROUNDS; round++) {
