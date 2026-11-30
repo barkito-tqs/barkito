@@ -53,7 +53,7 @@ public class FindAvailableBoatsSteps {
   @Given("the docks {string} and {string} exist")
   public void theDocksExist(String first, String second) {
     for (String name : new String[] {first, second}) {
-      Dock dock = docks.save(TestDocks.dock(name));
+      Dock dock = docks.save(TestDocks.uniqueDock(name));
       fleet.dock(name, dock.id());
     }
   }

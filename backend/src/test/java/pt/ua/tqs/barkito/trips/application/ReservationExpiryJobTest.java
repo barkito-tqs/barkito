@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -13,20 +15,35 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class ReservationExpiryJobTest {
 
+  private static final UUID FIRST = UUID.randomUUID();
+  private static final UUID SECOND = UUID.randomUUID();
+
   @Mock private ReservationService reservations;
 
   @InjectMocks private ReservationExpiryJob job;
 
   @Test
-  void expiresTheReservationsWhoseHoldIsOver() {
+  void expiresEveryReservationWhoseHoldIsOver() {
+    when(reservations.dueReservations()).thenReturn(List.of(FIRST, SECOND));
+
     job.expireDueReservations();
 
-    verify(reservations).expireDue();
+    verify(reservations).expire(FIRST);
+    verify(reservations).expire(SECOND);
   }
 
   @Test
-  void aFailureIsLoggedSoTheNextRunStillHappens() {
-    when(reservations.expireDue()).thenThrow(new IllegalStateException("store down"));
+  void oneFailureDoesNotStopTheOthers() {
+    when(reservations.dueReservations()).thenReturn(List.of(FIRST, SECOND));
+    when(reservations.expire(FIRST)).thenThrow(new IllegalStateException("store down"));
+
+    assertThatNoException().isThrownBy(job::expireDueReservations);
+    verify(reservations).expire(SECOND);
+  }
+
+  @Test
+  void aFailureToFindTheDueReservationsIsLoggedSoTheNextRunStillHappens() {
+    when(reservations.dueReservations()).thenThrow(new IllegalStateException("store down"));
 
     assertThatNoException().isThrownBy(job::expireDueReservations);
   }

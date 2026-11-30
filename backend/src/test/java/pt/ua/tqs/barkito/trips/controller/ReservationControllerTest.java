@@ -36,7 +36,6 @@ import pt.ua.tqs.barkito.trips.application.ActiveBoatExistsException;
 import pt.ua.tqs.barkito.trips.application.BoatNotBookableException;
 import pt.ua.tqs.barkito.trips.application.ReservationNotActiveException;
 import pt.ua.tqs.barkito.trips.application.ReservationNotFoundException;
-import pt.ua.tqs.barkito.trips.application.ReservationPendingException;
 import pt.ua.tqs.barkito.trips.application.ReservationRefusedException;
 import pt.ua.tqs.barkito.trips.application.ReservationService;
 import pt.ua.tqs.barkito.trips.models.Reservation;
@@ -198,7 +197,8 @@ class ReservationControllerTest {
   @Test
   void cancellingReturnsTheEndedReservationWithItsFee() throws Exception {
     theBoatIsR01();
-    Reservation cancelled = reservedAtTen().cancel(TEN_O_CLOCK.plusSeconds(260));
+    Reservation cancelled = reservedAtTen();
+    cancelled.cancel(TEN_O_CLOCK.plusSeconds(260));
     when(reservations.cancel(CUSTOMER, cancelled.id())).thenReturn(cancelled);
 
     mockMvc
@@ -232,19 +232,11 @@ class ReservationControllerTest {
   }
 
   @Test
-  void cancellingAReservationStillBeingMadeIsAConflict() throws Exception {
-    UUID id = UUID.randomUUID();
-    when(reservations.cancel(CUSTOMER, id)).thenThrow(new ReservationPendingException());
-
-    mockMvc
-        .perform(post(URL + "/" + id + "/cancel").with(endUser()))
-        .andExpect(status().isConflict());
-  }
-
-  @Test
   void theLatestReservationIsShownEvenWhenItExpired() throws Exception {
     theBoatIsR01();
-    when(reservations.latest(CUSTOMER)).thenReturn(Optional.of(reservedAtTen().expire()));
+    Reservation expired = reservedAtTen();
+    expired.expire();
+    when(reservations.latest(CUSTOMER)).thenReturn(Optional.of(expired));
 
     mockMvc
         .perform(get(URL + "/latest").with(endUser()))

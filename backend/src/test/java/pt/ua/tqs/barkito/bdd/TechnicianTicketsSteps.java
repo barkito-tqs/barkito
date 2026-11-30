@@ -53,6 +53,7 @@ public class TechnicianTicketsSteps {
   private final TicketRepository tickets;
   private final FieldTechnicianRepository technicians;
   private final SimulatedTelemetrySource telemetry;
+  private final ScenarioFleet fleet;
 
   /** The ticket each scenario gave each boat; a boat may get more tickets later. */
   private final Map<String, UUID> ticketOfBoat = new HashMap<>();
@@ -65,13 +66,15 @@ public class TechnicianTicketsSteps {
       BoatRepository boats,
       TicketRepository tickets,
       FieldTechnicianRepository technicians,
-      SimulatedTelemetrySource telemetry) {
+      SimulatedTelemetrySource telemetry,
+      ScenarioFleet fleet) {
     this.mockMvc = mockMvc;
     this.devTokens = devTokens;
     this.boats = boats;
     this.tickets = tickets;
     this.technicians = technicians;
     this.telemetry = telemetry;
+    this.fleet = fleet;
   }
 
   @Given("I have a {word} ticket for the boat {string} due in {int} hour(s)")
@@ -173,7 +176,7 @@ public class TechnicianTicketsSteps {
     Boat boat =
         boats.save(
             Boat.restore(
-                UUID.randomUUID(), code, BoatType.STANDARD, UUID.randomUUID(), waiting, reading));
+                UUID.randomUUID(), code, BoatType.STANDARD, fleet.homeDock(), waiting, reading));
     Instant now = Instant.now();
     Ticket ticket =
         tickets.save(

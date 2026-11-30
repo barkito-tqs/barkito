@@ -37,26 +37,17 @@ class ReservationTest {
     BoatType standard = BoatType.STANDARD;
 
     assertThatNullPointerException()
-        .isThrownBy(
-            () ->
-                new Reservation(
-                    null, "ana", boat, standard, active, TEN_O_CLOCK, null, null, null));
+        .isThrownBy(() -> new Reservation(null, "ana", boat, standard, active, TEN_O_CLOCK, null));
     assertThatNullPointerException()
-        .isThrownBy(
-            () -> new Reservation(id, null, boat, standard, active, TEN_O_CLOCK, null, null, null));
+        .isThrownBy(() -> new Reservation(id, null, boat, standard, active, TEN_O_CLOCK, null));
     assertThatNullPointerException()
-        .isThrownBy(
-            () ->
-                new Reservation(id, "ana", null, standard, active, TEN_O_CLOCK, null, null, null));
+        .isThrownBy(() -> new Reservation(id, "ana", null, standard, active, TEN_O_CLOCK, null));
     assertThatNullPointerException()
-        .isThrownBy(
-            () -> new Reservation(id, "ana", boat, null, active, TEN_O_CLOCK, null, null, null));
+        .isThrownBy(() -> new Reservation(id, "ana", boat, null, active, TEN_O_CLOCK, null));
     assertThatNullPointerException()
-        .isThrownBy(
-            () -> new Reservation(id, "ana", boat, standard, null, TEN_O_CLOCK, null, null, null));
+        .isThrownBy(() -> new Reservation(id, "ana", boat, standard, null, TEN_O_CLOCK, null));
     assertThatNullPointerException()
-        .isThrownBy(
-            () -> new Reservation(id, "ana", boat, standard, active, null, null, null, null));
+        .isThrownBy(() -> new Reservation(id, "ana", boat, standard, active, null, null));
   }
 
   private static Reservation reserved(BoatType type) {
@@ -65,59 +56,62 @@ class ReservationTest {
 
   @Test
   void cancellingChargesTheStartedMinutes() {
+    Reservation reservation = reserved(BoatType.STANDARD);
     Instant now = TEN_O_CLOCK.plus(Duration.ofMinutes(4).plusSeconds(20));
 
-    Reservation cancelled = reserved(BoatType.STANDARD).cancel(now);
+    reservation.cancel(now);
 
-    assertThat(cancelled.status()).isEqualTo(ReservationStatus.CANCELLED);
-    assertThat(cancelled.endReason()).isEqualTo(ReservationEndReason.CANCELLED_BY_USER);
-    assertThat(cancelled.holdFeeCents()).isEqualTo(125);
-    assertThat(cancelled.endedAt()).isEqualTo(now);
+    assertThat(reservation.status()).isEqualTo(ReservationStatus.CANCELLED);
+    assertThat(reservation.endReason()).isEqualTo(ReservationEndReason.CANCELLED_BY_USER);
+    assertThat(reservation.holdFeeCents()).isEqualTo(125);
+    assertThat(reservation.endedAt()).isEqualTo(now);
   }
 
   @Test
   void cancellingAtTheExpiryExpiresInstead() {
     Reservation reservation = reserved(BoatType.STANDARD);
 
-    Reservation ended = reservation.cancel(reservation.expiresAt());
+    reservation.cancel(reservation.expiresAt());
 
-    assertThat(ended.status()).isEqualTo(ReservationStatus.EXPIRED);
-    assertThat(ended.endReason()).isEqualTo(ReservationEndReason.EXPIRED);
-    assertThat(ended.holdFeeCents()).isEqualTo(375);
-    assertThat(ended.endedAt()).isEqualTo(reservation.expiresAt());
+    assertThat(reservation.status()).isEqualTo(ReservationStatus.EXPIRED);
+    assertThat(reservation.endReason()).isEqualTo(ReservationEndReason.EXPIRED);
+    assertThat(reservation.holdFeeCents()).isEqualTo(375);
+    assertThat(reservation.endedAt()).isEqualTo(reservation.expiresAt());
   }
 
   @Test
   void expiringChargesTheMaximumAndEndsAtTheExpiry() {
     Reservation reservation = reserved(BoatType.XL);
 
-    Reservation expired = reservation.expire();
+    reservation.expire();
 
-    assertThat(expired.status()).isEqualTo(ReservationStatus.EXPIRED);
-    assertThat(expired.holdFeeCents()).isEqualTo(750);
-    assertThat(expired.endedAt()).isEqualTo(reservation.expiresAt());
+    assertThat(reservation.status()).isEqualTo(ReservationStatus.EXPIRED);
+    assertThat(reservation.holdFeeCents()).isEqualTo(750);
+    assertThat(reservation.endedAt()).isEqualTo(reservation.expiresAt());
   }
 
   @Test
   void aFaultCancelsWithNoFee() {
+    Reservation reservation = reserved(BoatType.XL);
     Instant now = TEN_O_CLOCK.plus(Duration.ofMinutes(7));
 
-    Reservation cancelled = reserved(BoatType.XL).cancelForFault(now);
+    reservation.cancelForFault(now);
 
-    assertThat(cancelled.status()).isEqualTo(ReservationStatus.CANCELLED);
-    assertThat(cancelled.endReason()).isEqualTo(ReservationEndReason.BOAT_FAULT);
-    assertThat(cancelled.holdFeeCents()).isZero();
-    assertThat(cancelled.endedAt()).isEqualTo(now);
+    assertThat(reservation.status()).isEqualTo(ReservationStatus.CANCELLED);
+    assertThat(reservation.endReason()).isEqualTo(ReservationEndReason.BOAT_FAULT);
+    assertThat(reservation.holdFeeCents()).isEqualTo(Reservation.NO_FEE);
+    assertThat(reservation.endedAt()).isEqualTo(now);
   }
 
   @Test
   void anEndedReservationCannotEndAgain() {
-    Reservation cancelled = reserved(BoatType.STANDARD).cancel(TEN_O_CLOCK.plusSeconds(30));
+    Reservation reservation = reserved(BoatType.STANDARD);
+    reservation.cancel(TEN_O_CLOCK.plusSeconds(30));
+    Instant later = TEN_O_CLOCK.plusSeconds(60);
 
-    assertThatThrownBy(() -> cancelled.cancel(TEN_O_CLOCK.plusSeconds(60)))
-        .isInstanceOf(IllegalStateException.class);
-    assertThatThrownBy(cancelled::expire).isInstanceOf(IllegalStateException.class);
-    assertThatThrownBy(() -> cancelled.cancelForFault(TEN_O_CLOCK.plusSeconds(60)))
+    assertThatThrownBy(() -> reservation.cancel(later)).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(reservation::expire).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> reservation.cancelForFault(later))
         .isInstanceOf(IllegalStateException.class);
   }
 

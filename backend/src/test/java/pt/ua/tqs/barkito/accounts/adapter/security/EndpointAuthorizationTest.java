@@ -153,9 +153,9 @@ class EndpointAuthorizationTest {
             Instant.EPOCH);
     when(ticketService.close(any(), any()))
         .thenReturn(new TicketDetails(ticket, "B-16", "Tiago Ferreira", List.of()));
-    when(reservationService.cancel(any(), any()))
-        .thenReturn(
-            Reservation.start("user", ID, BoatType.XL, Instant.EPOCH).cancel(Instant.EPOCH));
+    Reservation cancelled = Reservation.start("user", ID, BoatType.XL, Instant.EPOCH);
+    cancelled.cancel(Instant.EPOCH);
+    when(reservationService.cancel(any(), any())).thenReturn(cancelled);
   }
 
   @ParameterizedTest

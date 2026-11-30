@@ -1,7 +1,9 @@
 package pt.ua.tqs.barkito.fleet.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -14,6 +16,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStateChanged;
@@ -36,7 +39,7 @@ class BoatServiceTest {
 
   @BeforeEach
   void saveReturnsTheBoat() {
-    when(boats.save(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
+    lenient().when(boats.saveAndFlush(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
   }
 
   @Test
@@ -47,7 +50,17 @@ class BoatServiceTest {
 
     assertThat(boat.state()).isEqualTo(BoatState.INACTIVE);
     assertThat(boat.homeDockId()).isEqualTo(DOCK);
-    verify(boats).save(boat);
+    verify(boats).saveAndFlush(boat);
+  }
+
+  @Test
+  void aCodeTakenMeanwhileIsADuplicate() {
+    when(docks.existsById(DOCK)).thenReturn(true);
+    when(boats.saveAndFlush(any(Boat.class))).thenThrow(new DataIntegrityViolationException("x"));
+
+    assertThatThrownBy(() -> service.register("B-16", BoatType.STANDARD, DOCK))
+        .isInstanceOf(DuplicateBoatCodeException.class)
+        .hasMessageContaining("B-16");
   }
 
   @Test

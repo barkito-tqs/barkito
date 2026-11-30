@@ -4,21 +4,46 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStateChanged;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
+import pt.ua.tqs.barkito.fleet.models.BoatTransitionRefusedException;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 
 /**
  * Fleet use cases for the operator. Every change of a boat's state is published as a {@link
- * BoatStateChanged} event (Product Specification 4.3).
+ * BoatStateChanged} event (Product Specification 4.3). Each use case is one transaction, and the
+ * boat's version makes two writers of one boat collide instead of overwriting each other.
  */
 @Service
+@Transactional
 public class BoatService {
+
+  /**
+   * How many times a telemetry reading that collides with another change of its boat is retried.
+   */
+  static final long READING_RETRIES = 2;
+
+  /**
+   * The pause before a colliding reading is tried again, in milliseconds. It is short because the
+   * change it collided with has already committed.
+   */
+  static final long READING_RETRY_DELAY_MILLIS = 20;
+
+  /**
+   * Up to this many milliseconds are added to the pause, so that two retries do not collide again.
+   */
+  static final long READING_RETRY_JITTER_MILLIS = 10;
 
   private final BoatRepository boats;
   private final DockRepository docks;
@@ -34,7 +59,7 @@ public class BoatService {
    * US-03: registers a boat with a unique code, a type and an existing home dock. The boat starts
    * INACTIVE (lifecycle transition 1).
    */
-  public synchronized Boat register(String code, BoatType type, UUID homeDockId) {
+  public Boat register(String code, BoatType type, UUID homeDockId) {
     String normalisedCode = code.trim().toUpperCase(Locale.ROOT);
     if (boats.existsByCode(normalisedCode)) {
       throw new DuplicateBoatCodeException(normalisedCode);
@@ -42,94 +67,101 @@ public class BoatService {
     if (!docks.existsById(homeDockId)) {
       throw new DockNotFoundException(homeDockId);
     }
-    return boats.save(Boat.register(normalisedCode, type, homeDockId));
+    try {
+      return boats.saveAndFlush(Boat.register(normalisedCode, type, homeDockId));
+    } catch (DataIntegrityViolationException e) {
+      // Another request registered the code between the check and the insert.
+      throw new DuplicateBoatCodeException(normalisedCode);
+    }
   }
 
   /**
    * Records a telemetry reading for the boat with that code, returning the updated boat, or empty
    * (saving nothing) when no boat has the code. The code is normalised like in {@link #register}.
    *
-   * <p>The method is {@code synchronized} so that readings (and {@link #register}) are serialised
-   * against each other. It does NOT protect against other writers of {@code Boat}. Future writers
-   * (activation, reservation, trip end) must go through this service so they share the lock, or the
-   * repository port must offer an atomic per-boat update (or a version check once persistence
-   * arrives).
+   * <p>A reading that collides with another change of the boat is tried again, in a new
+   * transaction, up to {@link #READING_RETRIES} times after a short pause; the last collision
+   * escapes as a data access exception. Call it from outside a transaction, or the retries would
+   * repeat inside the same, already failed one.
    */
-  public synchronized Optional<Boat> recordStatus(String code, BoatStatus status) {
+  @Retryable(
+      includes = OptimisticLockingFailureException.class,
+      maxRetries = READING_RETRIES,
+      delay = READING_RETRY_DELAY_MILLIS,
+      jitter = READING_RETRY_JITTER_MILLIS)
+  public Optional<Boat> recordStatus(String code, BoatStatus status) {
     String normalisedCode = code.trim().toUpperCase(Locale.ROOT);
-    return boats.findByCode(normalisedCode).map(boat -> save(boat, boat.applyStatus(status)));
+    return boats.findByCode(normalisedCode).map(boat -> change(boat, b -> b.applyStatus(status)));
+  }
+
+  /** US-05: activates a boat (BR19). */
+  public Boat activate(UUID id) {
+    return change(find(id), Boat::activate);
+  }
+
+  /** US-05: deactivates a boat (BR19). */
+  public Boat deactivate(UUID id) {
+    return change(find(id), Boat::deactivate);
   }
 
   /**
-   * US-05: activates a boat (BR19). Synchronized with {@link #recordStatus} so no reading is lost.
+   * US-10: reserves a boat (BR5). Of several simultaneous reservations of one boat, exactly one
+   * succeeds (SLO4): the others find the boat changed and are told it is not bookable.
    */
-  public synchronized Boat activate(UUID id) {
+  public Boat reserve(UUID id) {
     Boat boat = find(id);
-    return save(boat, boat.activate());
-  }
-
-  /**
-   * US-05: deactivates a boat (BR19). Synchronized with {@link #recordStatus} so no reading is
-   * lost.
-   */
-  public synchronized Boat deactivate(UUID id) {
-    Boat boat = find(id);
-    return save(boat, boat.deactivate());
-  }
-
-  /**
-   * US-10: reserves a boat (BR5). Synchronized with {@link #recordStatus} so that, of several
-   * simultaneous reservations of one boat, exactly one succeeds (SLO4).
-   */
-  public synchronized Boat reserve(UUID id) {
-    Boat boat = find(id);
-    return save(boat, boat.reserve());
-  }
-
-  /**
-   * US-11: the reservation of a RESERVED boat ended, so the boat is AVAILABLE again (transition 6).
-   * The trips module calls this outside its own lock, because the change is published here while
-   * this service's lock is held.
-   */
-  public synchronized Boat release(UUID id) {
-    Boat boat = find(id);
-    return save(boat, boat.release());
-  }
-
-  /**
-   * Stores the updated boat and, when its state changed, publishes the change. Listeners run before
-   * this returns, still inside the caller's lock.
-   */
-  private Boat save(Boat before, Boat after) {
-    Boat saved = boats.save(after);
-    if (saved.state() != before.state()) {
-      events.publishEvent(new BoatStateChanged(saved, before.state()));
+    try {
+      return change(boat, Boat::reserve);
+    } catch (OptimisticLockingFailureException e) {
+      throw new BoatTransitionRefusedException(
+          "%s is not available to reserve; pick another boat.".formatted(boat.code()));
     }
-    return saved;
+  }
+
+  /**
+   * US-11: the reservation of a RESERVED boat was cancelled or expired, so the boat is AVAILABLE
+   * again (lifecycle transition 6, BR8).
+   */
+  public Boat release(UUID id) {
+    return change(find(id), Boat::release);
   }
 
   /** US-22: the Field Technician plugged in a CHARGE_REQUIRED boat (lifecycle transition 14). */
-  public synchronized Boat pluggedInByTechnician(UUID id) {
-    Boat boat = find(id);
-    return save(boat, boat.pluggedInByTechnician());
+  public Boat pluggedInByTechnician(UUID id) {
+    return change(find(id), Boat::pluggedInByTechnician);
   }
 
   /** US-22: the Field Technician repaired a REPAIR_REQUIRED boat (transition 19, BR20). */
-  public synchronized Boat repaired(UUID id) {
-    Boat boat = find(id);
-    return save(boat, boat.repaired());
+  public Boat repaired(UUID id) {
+    return change(find(id), Boat::repaired);
+  }
+
+  /**
+   * Applies the action to the boat, stores it and, when its state changed, publishes the change.
+   * Listeners run before this returns, inside the transaction.
+   */
+  private Boat change(Boat boat, Consumer<Boat> action) {
+    BoatState before = boat.state();
+    action.accept(boat);
+    Boat saved = boats.saveAndFlush(boat);
+    if (saved.state() != before) {
+      events.publishEvent(new BoatStateChanged(saved, before));
+    }
+    return saved;
   }
 
   private Boat find(UUID id) {
     return boats.findById(id).orElseThrow(() -> new BoatNotFoundException(id));
   }
 
+  @Transactional(readOnly = true)
   public Optional<Boat> findById(UUID id) {
     return boats.findById(id);
   }
 
   /** The operator's fleet list. */
+  @Transactional(readOnly = true)
   public List<Boat> findAll() {
-    return boats.findAll();
+    return boats.findAllByOrderByCodeAsc();
   }
 }

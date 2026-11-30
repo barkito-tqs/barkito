@@ -1,5 +1,10 @@
 package pt.ua.tqs.barkito.accounts.models;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import java.time.YearMonth;
 import java.util.Objects;
 import java.util.UUID;
@@ -9,17 +14,33 @@ import java.util.UUID;
  * only what payments need: the payment gateway's customer, the saved payment method with its
  * expiry, and the debt. US-01 adds the profile (name, email, birth date).
  */
-public final class Customer {
+@Entity
+@Table(name = "customer")
+public class Customer {
 
   /** BR2: the highest debt, in cents, with which an account may still reserve or unlock. */
   public static final int MAX_DEBT_CENTS = 0;
 
-  private final UUID id;
-  private final String idpSubject;
-  private final String gatewayCustomerId;
-  private final String paymentMethodId;
-  private final YearMonth paymentMethodExpiry;
-  private final int debtCents;
+  @Id private UUID id;
+
+  @Column(name = "idp_subject", nullable = false, unique = true)
+  private String idpSubject;
+
+  @Column(name = "gateway_customer_id")
+  private String gatewayCustomerId;
+
+  @Column(name = "payment_method_id")
+  private String paymentMethodId;
+
+  /** The last month the card can be charged in, stored as the first day of that month. */
+  @Convert(converter = YearMonthAsFirstDay.class)
+  @Column(name = "payment_method_expiry")
+  private YearMonth paymentMethodExpiry;
+
+  @Column(name = "debt_cents", nullable = false)
+  private int debtCents;
+
+  protected Customer() {}
 
   private Customer(
       UUID id,
@@ -57,36 +78,26 @@ public final class Customer {
   }
 
   /** Links the account to its customer at the payment gateway, created on the first card setup. */
-  public Customer linkGatewayCustomer(String newGatewayCustomerId) {
-    return new Customer(
-        id,
-        idpSubject,
-        Objects.requireNonNull(newGatewayCustomerId),
-        paymentMethodId,
-        paymentMethodExpiry,
-        debtCents);
+  public void linkGatewayCustomer(String newGatewayCustomerId) {
+    gatewayCustomerId = Objects.requireNonNull(newGatewayCustomerId);
   }
 
   /**
    * US-16: saves a payment method, replacing the previous one. The expiry is the last month the
    * card can be charged in, as the payment gateway reports it.
    */
-  public Customer savePaymentMethod(String newPaymentMethodId, YearMonth expiry) {
+  public void savePaymentMethod(String newPaymentMethodId, YearMonth expiry) {
     if (gatewayCustomerId == null) {
       throw new IllegalStateException("A payment method needs a gateway customer first");
     }
-    return new Customer(
-        id,
-        idpSubject,
-        gatewayCustomerId,
-        Objects.requireNonNull(newPaymentMethodId),
-        Objects.requireNonNull(expiry),
-        debtCents);
+    paymentMethodId = Objects.requireNonNull(newPaymentMethodId);
+    paymentMethodExpiry = Objects.requireNonNull(expiry);
   }
 
   /** US-16: removes the saved payment method. */
-  public Customer removePaymentMethod() {
-    return new Customer(id, idpSubject, gatewayCustomerId, null, null, debtCents);
+  public void removePaymentMethod() {
+    paymentMethodId = null;
+    paymentMethodExpiry = null;
   }
 
   /**
@@ -133,5 +144,15 @@ public final class Customer {
 
   public int debtCents() {
     return debtCents;
+  }
+
+  @Override
+  public boolean equals(Object other) {
+    return other instanceof Customer customer && id.equals(customer.id);
+  }
+
+  @Override
+  public int hashCode() {
+    return id.hashCode();
   }
 }

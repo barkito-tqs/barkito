@@ -1,6 +1,6 @@
 # Architecture
 
-Map of the code: where things live, which way the dependencies point, and where to add new work. Domain words are defined in [`CONTEXT.md`](CONTEXT.md). The planned data model is in [`diagrams/er-diagram.md`](diagrams/er-diagram.md).
+Map of the code: where things live, which way the dependencies point, and where to add new work. Domain words are defined in [`CONTEXT.md`](CONTEXT.md). The data model is in [`diagrams/er-diagram.md`](diagrams/er-diagram.md).
 
 ## System
 
@@ -9,9 +9,9 @@ Map of the code: where things live, which way the dependencies point, and where 
 | Backend | `backend/` | Java 21, Spring Boot, Maven. A modular monolith exposing a REST API under `/api/v1`. |
 | Web UI | `frontend/` | React 18, TypeScript, Vite, React Router. Served by nginx in Docker, which proxies `/api` to the backend. |
 | Identity provider | external | Keycloak (OpenID Connect). Issues the JWTs whose roles the backend checks. |
-| Database | planned for I3 | PostgreSQL, accessed through Spring Data JPA. Until then the repositories are in memory and data resets on restart. |
+| Database | `db` service in Compose | PostgreSQL through Spring Data JPA. Flyway migrations in `backend/src/main/resources/db/migration`, one per module (`V1__fleet.sql`, `V2__maintenance.sql`, `V3__trips.sql`, `V4__accounts.sql`). |
 
-`docker-compose.yml` runs the backend and the web UI. Telemetry arrives through a port; today the source is an in-process simulator.
+`docker-compose.yml` runs PostgreSQL, the backend and the web UI. The data lives in a named volume, so it survives a restart of the containers (`docker compose down -v` deletes it). Telemetry arrives through a port; today the source is an in-process simulator.
 
 ## Backend modules
 
@@ -28,8 +28,6 @@ Each module is a package `pt.ua.tqs.barkito.<module>` with these packages:
 ```
 
 Persistence has no port: services use the Spring Data repositories and JPA entities directly. Every other external integration (fleet simulator, payment gateway, metrics store, WebSocket push) sits behind a port in `port/`, so it can be replaced by a fake in tests.
-
-Until BRK-413 moves persistence to PostgreSQL, the classes in `models` are plain Java and each `repository` holds a plain interface with an in-memory implementation. The JPA conventions below apply from then on.
 
 | Module | Holds | Status |
 |---|---|---|
@@ -55,7 +53,7 @@ Until BRK-413 moves persistence to PostgreSQL, the classes in `models` are plain
 
 A module uses another module through its `application` services or `models` types, never through its `repository`. Only the cross-cutting `config` package (the dev seeders) may use any module's repositories. For example, `TelemetryService` calls `fleet.application.BoatService.recordStatus`, and `TelemetryReading` carries a `fleet.models.BoatStatus`.
 
-The fleet publishes every change of a boat's state as a `BoatStateChanged` event through Spring's `ApplicationEventPublisher`; other modules react with an `@EventListener` in their `application` layer (for example `TicketService` opens a ticket when a boat enters `REPAIR_REQUIRED`). Listeners run synchronously, inside the lock of `BoatService`. So a listener must never wait for a lock that is held while calling `BoatService` (see `ReservationService` and `TicketService.close`), or the two can deadlock. `trips` publishes `ReservationEnded` the same way when a reservation ends without becoming a trip.
+The fleet publishes every change of a boat's state as a `BoatStateChanged` event through Spring's `ApplicationEventPublisher`; other modules react with an `@EventListener` in their `application` layer (for example `TicketService` opens a ticket when a boat enters `REPAIR_REQUIRED`). Listeners run synchronously, inside the transaction of `BoatService`. `trips` publishes `ReservationEnded` the same way when a reservation ends without becoming a trip; after a fault it is published inside the boat's transaction, so its listeners must hand slow work (such as charging a card) off, for example with `@Async`.
 
 ### Conventions
 
@@ -67,7 +65,9 @@ The fleet publishes every change of a boat's state as a `BoatStateChanged` event
 - **Controllers** map `/api/v1/<resource>`. They take `@Valid` request records and return response records built with `XResponse.from(...)`, never domain objects. They are documented with springdoc `@Operation`/`@ApiResponse`. An action on a resource is a `POST` to a sub-resource noun (`POST /boats/{id}/activation`).
 - **Errors** are RFC 9457 Problem Details. Each module has one `@RestControllerAdvice` (for example `FleetExceptionHandler`) that maps its exceptions: not found → 404, conflict with current state → 409, a broken business rule → 422, bean validation → 400.
 - **Security**: `SecurityConfig` grants every endpoint to exactly one role and refuses everything else (`denyAll`). Roles come from the JWT claim `realm_access.roles`. The `dev` profile (`DevJwtConfig`) accepts the tokens in `dev-tokens.env`.
-- **Dev profile**: `@Profile("dev")` beans seed data (`DevDockSeeder`) and configure the dev JWT decoder. Deployed environments must not run it.
+- **Concurrency** is settled by the database, never by `synchronized` or an in-memory lock: `@Version` on `Boat` (optimistic lock, a boat is reserved once), unique indexes (one active reservation per customer, dock names ignoring case) and row locks for tickets (`TicketRepository.findLockedById`) for docks when berths are added (`DockRepository.findLockedById`) and for accounts when they change (`CustomerRepository.findLockedByIdpSubject`). An account is registered with `insert ... on conflict do nothing`, so two first requests of one user register it once. `BoatService.recordStatus` is `@Retryable`: a telemetry reading is retried, up to 3 attempts, when it hits an optimistic-lock conflict.
+- **Migrations**: the schema changes only through a new Flyway script (`V<n>__<module>.sql`); `spring.jpa.hibernate.ddl-auto=validate` makes the application refuse to start when an entity and the schema disagree.
+- **Dev profile**: `@Profile("dev")` beans seed data (`DevDockSeeder`, `DevBoatSeeder`, `DevTechnicianSeeder`, idempotent: they add only what is missing) and configure the dev JWT decoder. Deployed environments must not run it.
 
 ## Backend tests
 
@@ -76,12 +76,12 @@ Tests mirror the main package. Each test runs at the narrowest level that proves
 | What | Where | How |
 |---|---|---|
 | Entities and services | `<module>/models`, `<module>/application` | Plain JUnit 5 and Mockito, no Spring. Services get a mocked repository. |
-| Repositories | `<module>/repository/*RepositoryTest` | `@DataJpaTest` against PostgreSQL in Testcontainers, run separately from unit tests. Only for custom queries. |
+| Repositories | `<module>/repository/*RepositoryIT` | `@DataJpaTest` against PostgreSQL in Testcontainers (`PostgresTestcontainer`, one container shared by all tests). Constraints, custom queries and locks. |
 | Controllers | `<module>/controller/*ControllerTest` | `@WebMvcTest` with `SecuredWebMvcTestConfig` and `TestRoles.as(Role)`. The service is a `@MockitoBean`. |
 | Endpoint authorization | `accounts/adapter/security/EndpointAuthorizationTest` | One row per endpoint and role. Every new endpoint adds a row. |
 | Acceptance (Gherkin) | `src/test/resources/features/<module>/*.feature`, steps in `bdd/` | Cucumber with Spring. |
 | Architecture | `ArchitectureTest` | ArchUnit. |
-| API integration | planned with PostgreSQL | Testcontainers, run separately from unit tests. |
+| Integration | `*IT` classes (Spring context, concurrency, API documentation) | Failsafe, against the shared PostgreSQL container. Surefire runs the `*Test` classes, Failsafe the `*IT` ones; `./mvnw verify` runs both. |
 
 ## Web UI
 
@@ -112,7 +112,7 @@ frontend/src/
 
 **A new entity or aggregate**
 1. Add the `@Entity` in `<module>/models`. Use the table and column names in the ER diagram.
-2. Add its `JpaRepository` interface in `<module>/repository`, and a `@DataJpaTest` for any custom query.
+2. Add a Flyway script `V<n>__<module>.sql` for its table, and its `JpaRepository` interface in `<module>/repository`, with a `*RepositoryIT` for its constraints and custom queries.
 
 **A new external integration**
 1. Add the port interface in `<module>/port`, named after what the module needs (`PaymentGateway`), not after the provider.
