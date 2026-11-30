@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -54,12 +55,13 @@ class BoatTest {
     Boat boat = boatIn(BoatState.CHARGING);
     BoatStatus status = reading(batteryPercent, List.of());
 
-    Boat updated = boat.applyStatus(status);
+    UUID id = boat.id();
 
-    assertThat(updated.state()).isEqualTo(expected);
-    assertThat(updated.status()).contains(status);
-    assertThat(boat.state()).isEqualTo(BoatState.CHARGING);
-    assertThat(updated.id()).isEqualTo(boat.id());
+    boat.applyStatus(status);
+
+    assertThat(boat.state()).isEqualTo(expected);
+    assertThat(boat.status()).contains(status);
+    assertThat(boat.id()).isEqualTo(id);
   }
 
   @ParameterizedTest
@@ -67,16 +69,20 @@ class BoatTest {
       value = BoatState.class,
       names = {"AVAILABLE", "CHARGING"})
   void faultSendsAvailableOrChargingBoatToRepair(BoatState state) {
-    Boat updated = boatIn(state).applyStatus(reading(50, List.of("MOTOR")));
+    Boat boat = boatIn(state);
 
-    assertThat(updated.state()).isEqualTo(BoatState.REPAIR_REQUIRED);
+    boat.applyStatus(reading(50, List.of("MOTOR")));
+
+    assertThat(boat.state()).isEqualTo(BoatState.REPAIR_REQUIRED);
   }
 
   @Test
   void faultTakesPriorityOverFullBattery() {
-    Boat updated = boatIn(BoatState.CHARGING).applyStatus(reading(FULL_BATTERY, List.of("MOTOR")));
+    Boat boat = boatIn(BoatState.CHARGING);
 
-    assertThat(updated.state()).isEqualTo(BoatState.REPAIR_REQUIRED);
+    boat.applyStatus(reading(FULL_BATTERY, List.of("MOTOR")));
+
+    assertThat(boat.state()).isEqualTo(BoatState.REPAIR_REQUIRED);
   }
 
   @ParameterizedTest
@@ -86,17 +92,21 @@ class BoatTest {
   void otherStatesKeepTheirStateButStoreTheStatus(BoatState state) {
     BoatStatus status = reading(FULL_BATTERY, List.of("MOTOR"));
 
-    Boat updated = boatIn(state).applyStatus(status);
+    Boat boat = boatIn(state);
 
-    assertThat(updated.state()).isEqualTo(state);
-    assertThat(updated.status()).contains(status);
+    boat.applyStatus(status);
+
+    assertThat(boat.state()).isEqualTo(state);
+    assertThat(boat.status()).contains(status);
   }
 
   @Test
   void aCleanReadingDoesNotLeaveRepair() {
-    Boat updated = boatIn(BoatState.REPAIR_REQUIRED).applyStatus(reading(FULL_BATTERY, List.of()));
+    Boat boat = boatIn(BoatState.REPAIR_REQUIRED);
 
-    assertThat(updated.state()).isEqualTo(BoatState.REPAIR_REQUIRED);
+    boat.applyStatus(reading(FULL_BATTERY, List.of()));
+
+    assertThat(boat.state()).isEqualTo(BoatState.REPAIR_REQUIRED);
   }
 
   @ParameterizedTest
@@ -105,11 +115,12 @@ class BoatTest {
       int batteryPercent, BoatState expected) {
     Boat boat = inactiveBoatReporting(BERTH, true, batteryPercent);
 
-    Boat activated = boat.activate();
+    Optional<BoatStatus> status = boat.status();
 
-    assertThat(activated.state()).isEqualTo(expected);
-    assertThat(activated.status()).isEqualTo(boat.status());
-    assertThat(boat.state()).isEqualTo(BoatState.INACTIVE);
+    boat.activate();
+
+    assertThat(boat.state()).isEqualTo(expected);
+    assertThat(boat.status()).isEqualTo(status);
   }
 
   @Test
@@ -161,11 +172,13 @@ class BoatTest {
     Boat boat =
         Boat.restore(UUID.randomUUID(), "B-16", BoatType.XL, UUID.randomUUID(), state, status);
 
-    Boat deactivated = boat.deactivate();
+    UUID id = boat.id();
 
-    assertThat(deactivated.state()).isEqualTo(BoatState.INACTIVE);
-    assertThat(deactivated.status()).contains(status);
-    assertThat(deactivated.id()).isEqualTo(boat.id());
+    boat.deactivate();
+
+    assertThat(boat.state()).isEqualTo(BoatState.INACTIVE);
+    assertThat(boat.status()).contains(status);
+    assertThat(boat.id()).isEqualTo(id);
   }
 
   @ParameterizedTest
@@ -220,11 +233,12 @@ class BoatTest {
             BoatState.AVAILABLE,
             reading(30, List.of()));
 
-    Boat reserved = boat.reserve();
+    Optional<BoatStatus> status = boat.status();
 
-    assertThat(reserved.state()).isEqualTo(BoatState.RESERVED);
-    assertThat(reserved.status()).isEqualTo(boat.status());
-    assertThat(boat.state()).isEqualTo(BoatState.AVAILABLE);
+    boat.reserve();
+
+    assertThat(boat.state()).isEqualTo(BoatState.RESERVED);
+    assertThat(boat.status()).isEqualTo(status);
   }
 
   @ParameterizedTest
@@ -255,7 +269,9 @@ class BoatTest {
   void aBoatPluggedInByATechnicianStartsCharging(int batteryPercent, BoatState expected) {
     Boat boat = boatReporting(BoatState.CHARGE_REQUIRED, true, batteryPercent, List.of());
 
-    assertThat(boat.pluggedInByTechnician().state()).isEqualTo(expected);
+    boat.pluggedInByTechnician();
+
+    assertThat(boat.state()).isEqualTo(expected);
   }
 
   @Test
@@ -296,10 +312,12 @@ class BoatTest {
   void aRepairedBoatFollowsBr20(boolean pluggedIn, int batteryPercent, BoatState expected) {
     Boat boat = boatReporting(BoatState.REPAIR_REQUIRED, pluggedIn, batteryPercent, List.of());
 
-    Boat repaired = boat.repaired();
+    Optional<BoatStatus> status = boat.status();
 
-    assertThat(repaired.state()).isEqualTo(expected);
-    assertThat(repaired.status()).isEqualTo(boat.status());
+    boat.repaired();
+
+    assertThat(boat.state()).isEqualTo(expected);
+    assertThat(boat.status()).isEqualTo(status);
   }
 
   @Test

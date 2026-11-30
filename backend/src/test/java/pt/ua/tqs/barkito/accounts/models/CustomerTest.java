@@ -21,7 +21,8 @@ class CustomerTest {
 
   @Test
   void anAccountWithoutAPaymentMethodCannotReserveOrUnlock() {
-    Customer customer = Customer.register("sub").linkGatewayCustomer("cus_1");
+    Customer customer = Customer.register("sub");
+    customer.linkGatewayCustomer("cus_1");
 
     assertThatThrownBy(() -> customer.requireCanReserveOrUnlock(NOW))
         .isInstanceOf(ReserveOrUnlockRefusedException.class)
@@ -57,7 +58,8 @@ class CustomerTest {
 
   @Test
   void removingThePaymentMethodRefusesAgain() {
-    Customer customer = withCardAndDebt(0).removePaymentMethod();
+    Customer customer = withCardAndDebt(0);
+    customer.removePaymentMethod();
 
     assertThatThrownBy(() -> customer.requireCanReserveOrUnlock(NOW))
         .isInstanceOf(ReserveOrUnlockRefusedException.class);

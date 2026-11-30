@@ -1,23 +1,65 @@
 package pt.ua.tqs.barkito.fleet.models;
 
+import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.AttributeOverrides;
+import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-/** A boat of the fleet, identified by the code painted on its hull. */
-public final class Boat {
+/**
+ * A boat of the fleet, identified by the code painted on its hull. The lifecycle actions change the
+ * boat itself; {@code version} makes a stale copy refuse to overwrite a newer one.
+ */
+@Entity
+@Table(name = "boat")
+public class Boat {
 
   /** Business rule BR5: the minimum battery level for a boat to be bookable. */
   public static final int MIN_BOOKABLE_BATTERY_PERCENT = 30;
 
-  private final UUID id;
-  private final String code;
-  private final BoatType type;
-  private final UUID homeDockId;
-  private final BoatState state;
-  private final BoatStatus status;
+  @Id private UUID id;
 
-  private Boat(
+  @Column(nullable = false, unique = true)
+  private String code;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "type_code", nullable = false)
+  private BoatType type;
+
+  @Column(name = "home_dock_id", nullable = false)
+  private UUID homeDockId;
+
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false)
+  private BoatState state;
+
+  @Embedded
+  @AttributeOverrides({
+    @AttributeOverride(name = "batteryPercent", column = @Column(name = "battery_level")),
+    @AttributeOverride(name = "berthId", column = @Column(name = "berth_id")),
+    @AttributeOverride(name = "position.latitude", column = @Column(name = "latitude")),
+    @AttributeOverride(name = "position.longitude", column = @Column(name = "longitude")),
+    @AttributeOverride(name = "locked", column = @Column(name = "locked")),
+    @AttributeOverride(name = "pluggedIn", column = @Column(name = "plugged_in")),
+    @AttributeOverride(
+        name = "faults",
+        column = @Column(name = "faults", columnDefinition = "text[]"))
+  })
+  private BoatStatus status;
+
+  @Version private Long version;
+
+  protected Boat() {}
+
+  public Boat(
       UUID id, String code, BoatType type, UUID homeDockId, BoatState state, BoatStatus status) {
     this.id = Objects.requireNonNull(id);
     this.code = Objects.requireNonNull(code);
@@ -45,17 +87,17 @@ public final class Boat {
   }
 
   /**
-   * Stores a telemetry reading and applies the lifecycle transitions it triggers, returning a new
-   * boat.
+   * Stores a telemetry reading and applies the lifecycle transitions it triggers.
    *
    * <p>Transition 15: a CHARGING boat whose battery reaches {@link #MIN_BOOKABLE_BATTERY_PERCENT}
    * becomes AVAILABLE. Transitions 16 and 18: a fault on an AVAILABLE or CHARGING boat makes it
    * REPAIR_REQUIRED, and the fault wins when both happen in one reading. Any other state is kept
    * and only the reading is stored.
    */
-  public Boat applyStatus(BoatStatus newStatus) {
+  public void applyStatus(BoatStatus newStatus) {
     Objects.requireNonNull(newStatus);
-    return new Boat(id, code, type, homeDockId, nextState(newStatus), newStatus);
+    this.state = nextState(newStatus);
+    this.status = newStatus;
   }
 
   /**
@@ -64,7 +106,7 @@ public final class Boat {
    * every boat that arrives plugged in, leaves for AVAILABLE as soon as its battery is at {@link
    * #MIN_BOOKABLE_BATTERY_PERCENT}.
    */
-  public Boat activate() {
+  public void activate() {
     if (state != BoatState.INACTIVE) {
       throw new BoatTransitionRefusedException(
           "%s is %s; only an INACTIVE boat can be activated.".formatted(code, state));
@@ -73,32 +115,33 @@ public final class Boat {
       throw new BoatTransitionRefusedException(
           "%s must be moored in a berth and plugged in before it is activated.".formatted(code));
     }
-    return new Boat(id, code, type, homeDockId, BoatState.CHARGING, status).applyStatus(status);
+    this.state = BoatState.CHARGING;
+    applyStatus(status);
   }
 
   /**
    * Lifecycle transitions 3 and 4: the operator takes an AVAILABLE or CHARGING boat out of service.
    * BR19: a boat that is RESERVED or IN_USE belongs to a user and is not deactivated.
    */
-  public Boat deactivate() {
+  public void deactivate() {
     if (state != BoatState.AVAILABLE && state != BoatState.CHARGING) {
       throw new BoatTransitionRefusedException(
           "%s is %s; only an AVAILABLE or CHARGING boat can be deactivated."
               .formatted(code, state));
     }
-    return new Boat(id, code, type, homeDockId, BoatState.INACTIVE, status);
+    this.state = BoatState.INACTIVE;
   }
 
   /**
    * Lifecycle transition 5: an end user reserves a boat (US-10). BR5: only a {@linkplain
    * #isBookable() bookable} boat is reserved.
    */
-  public Boat reserve() {
+  public void reserve() {
     if (!isBookable()) {
       throw new BoatTransitionRefusedException(
           "%s is not available to reserve; pick another boat.".formatted(code));
     }
-    return new Boat(id, code, type, homeDockId, BoatState.RESERVED, status);
+    this.state = BoatState.RESERVED;
   }
 
   /**
@@ -106,7 +149,7 @@ public final class Boat {
    * charger (US-22). The latest reading must show it plugged in. The boat becomes CHARGING and
    * leaves for AVAILABLE as soon as its battery is at {@link #MIN_BOOKABLE_BATTERY_PERCENT}.
    */
-  public Boat pluggedInByTechnician() {
+  public void pluggedInByTechnician() {
     if (state != BoatState.CHARGE_REQUIRED) {
       throw new BoatTransitionRefusedException(
           "%s is %s; only a CHARGE_REQUIRED boat is plugged in by a technician."
@@ -116,7 +159,8 @@ public final class Boat {
       throw new BoatTransitionRefusedException(
           "%s does not report being plugged in yet.".formatted(code));
     }
-    return new Boat(id, code, type, homeDockId, BoatState.CHARGING, status).applyStatus(status);
+    this.state = BoatState.CHARGING;
+    applyStatus(status);
   }
 
   /**
@@ -126,7 +170,7 @@ public final class Boat {
    * #MIN_BOOKABLE_BATTERY_PERCENT}); not plugged in, AVAILABLE at that battery level and
    * CHARGE_REQUIRED below it.
    */
-  public Boat repaired() {
+  public void repaired() {
     if (state != BoatState.REPAIR_REQUIRED) {
       throw new BoatTransitionRefusedException(
           "%s is %s; only a REPAIR_REQUIRED boat can be repaired.".formatted(code, state));
@@ -141,13 +185,15 @@ public final class Boat {
           "%s still reports a fault: %s.".formatted(code, String.join(", ", status.faults())));
     }
     if (status.pluggedIn()) {
-      return new Boat(id, code, type, homeDockId, BoatState.CHARGING, status).applyStatus(status);
+      this.state = BoatState.CHARGING;
+      applyStatus(status);
+      return;
     }
     BoatState next =
         status.batteryPercent() >= MIN_BOOKABLE_BATTERY_PERCENT
             ? BoatState.AVAILABLE
             : BoatState.CHARGE_REQUIRED;
-    return new Boat(id, code, type, homeDockId, next, status);
+    this.state = next;
   }
 
   private BoatState nextState(BoatStatus newStatus) {
@@ -193,5 +239,25 @@ public final class Boat {
 
   public Optional<BoatStatus> status() {
     return Optional.ofNullable(status);
+  }
+
+  /** The row version; null until the boat is stored for the first time. */
+  public Long version() {
+    return version;
+  }
+
+  @Override
+  public boolean equals(Object other) {
+    return other instanceof Boat boat && id.equals(boat.id);
+  }
+
+  @Override
+  public int hashCode() {
+    return id.hashCode();
+  }
+
+  @Override
+  public String toString() {
+    return "Boat[id=%s, code=%s, state=%s]".formatted(id, code, state);
   }
 }

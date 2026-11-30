@@ -9,7 +9,9 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.application.DockDetails;
 import pt.ua.tqs.barkito.fleet.application.DockService;
@@ -24,6 +26,7 @@ import pt.ua.tqs.barkito.maintenance.models.TechnicianAssignment;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
 import pt.ua.tqs.barkito.maintenance.models.TicketActionRefusedException;
 import pt.ua.tqs.barkito.maintenance.models.TicketNote;
+import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
 import pt.ua.tqs.barkito.maintenance.models.TicketType;
 import pt.ua.tqs.barkito.maintenance.repository.FieldTechnicianRepository;
 import pt.ua.tqs.barkito.maintenance.repository.TicketNoteRepository;
@@ -32,9 +35,10 @@ import pt.ua.tqs.barkito.maintenance.repository.TicketRepository;
 /**
  * US-21: opens a ticket whenever a boat enters a state that waits for a Field Technician, assigns
  * it (BR17) and gives it an SLA deadline (BR18). US-22: each technician works on their own tickets:
- * lists them, adds notes and closes them.
+ * lists them, adds notes and closes them. Each use case is one transaction.
  */
 @Service
+@Transactional
 public class TicketService {
 
   private static final Logger LOG = LoggerFactory.getLogger(TicketService.class);
@@ -66,21 +70,25 @@ public class TicketService {
 
   /**
    * Opens the ticket for the state the boat entered, unless the state needs none or the boat
-   * already has an open ticket of that type. {@code synchronized} so that two state changes of the
-   * same boat cannot open the same ticket twice.
+   * already has an open ticket of that type. The boat's version keeps two state changes of the same
+   * boat from running together, so they cannot open the same ticket twice.
    *
-   * <p>The listener runs inside the fleet's state change, after the boat is stored. A failure here
-   * is logged and not thrown, so that a maintenance problem never fails a telemetry reading or an
-   * operator action that already happened. A failure to pick the technician still opens the ticket,
-   * unassigned; only a failure to store the ticket loses it.
+   * <p>The listener runs inside the fleet's state change, in its transaction, so the boat and its
+   * ticket commit together. A failure that is not a database error is logged and not thrown, so
+   * that a maintenance problem does not fail a telemetry reading or an operator action. A database
+   * error is rethrown: it leaves the transaction unable to commit, so the boat change fails as a
+   * whole.
    */
   @EventListener
-  public synchronized void onBoatStateChanged(BoatStateChanged event) {
+  public void onBoatStateChanged(BoatStateChanged event) {
     Boat boat = event.boat();
     try {
       TicketType.forState(boat.state())
-          .filter(type -> !tickets.existsOpen(boat.id(), type))
+          .filter(
+              type -> !tickets.existsByBoatIdAndTypeAndStatus(boat.id(), type, TicketStatus.OPEN))
           .ifPresent(type -> open(boat, type));
+    } catch (DataAccessException e) {
+      throw e;
     } catch (RuntimeException e) {
       LOG.error("Could not open the ticket of boat {} in {}", boat.code(), boat.state(), e);
     }
@@ -101,8 +109,9 @@ public class TicketService {
 
   /**
    * The technician for a new ticket (BR17), or empty when none can take it. A failure while
-   * choosing is logged and leaves the ticket unassigned, so that {@link #assignUnassignedTickets}
-   * can assign it later.
+   * choosing that is not a database error is logged and leaves the ticket unassigned, so that
+   * {@link #assignUnassignedTickets} can assign it later. A database error is rethrown, and fails
+   * the boat change as a whole.
    */
   private Optional<FieldTechnician> technicianFor(Boat boat, TicketType type) {
     try {
@@ -111,6 +120,8 @@ public class TicketService {
         LOG.warn("No Field Technician to assign the {} ticket of boat {}", type, boat.code());
       }
       return technician;
+    } catch (DataAccessException e) {
+      throw e;
     } catch (RuntimeException e) {
       LOG.error(
           "Could not assign the {} ticket of boat {}; it stays unassigned", type, boat.code(), e);
@@ -125,13 +136,18 @@ public class TicketService {
    *
    * @return how many tickets were assigned
    */
-  public synchronized int assignUnassignedTickets() {
+  public int assignUnassignedTickets() {
+    // Taken first, so that two runs, or a run and a new ticket, wait for each other and never
+    // assign the same ticket twice or count the same open tickets.
+    technicians.findAllLockedForAssignment();
     int assigned = 0;
-    for (Ticket ticket : tickets.findOpenUnassigned()) {
+    for (Ticket ticket :
+        tickets.findByStatusAndTechnicianIdIsNullOrderByDueAtAsc(TicketStatus.OPEN)) {
       Optional<UUID> technician =
           boats.findById(ticket.boatId()).flatMap(this::chooseTechnician).map(FieldTechnician::id);
       if (technician.isPresent()) {
-        tickets.save(ticket.assignTo(technician.get()));
+        ticket.assignTo(technician.get());
+        tickets.save(ticket);
         assigned++;
       }
     }
@@ -147,11 +163,13 @@ public class TicketService {
     UUID dockId = mooredAt(boat, allDocks).orElse(null);
     Position position = locate(boat, dockId, dockPositions);
 
-    List<FieldTechnician> everyTechnician = technicians.findAll();
+    List<FieldTechnician> everyTechnician = technicians.findAllLockedForAssignment();
     Map<UUID, Long> openTickets =
         everyTechnician.stream()
             .collect(
-                Collectors.toMap(FieldTechnician::id, t -> tickets.countOpenByTechnician(t.id())));
+                Collectors.toMap(
+                    FieldTechnician::id,
+                    t -> tickets.countByStatusAndTechnicianId(TicketStatus.OPEN, t.id())));
     return new TechnicianAssignment(
             everyTechnician, openTickets, dockPositions, rules.maxOpenTicketsPerTechnician())
         .choose(dockId, position);
@@ -182,35 +200,36 @@ public class TicketService {
   }
 
   /** The operator's ticket list, ordered by SLA deadline. */
+  @Transactional(readOnly = true)
   public List<TicketDetails> findAll() {
     Map<UUID, String> names =
-        technicians.findAll().stream()
+        technicians.findAllByOrderByNameAsc().stream()
             .collect(Collectors.toMap(FieldTechnician::id, FieldTechnician::name));
-    return tickets.findAll().stream()
+    return tickets.findAllByOrderByDueAtAsc().stream()
         .map(ticket -> details(ticket, names.get(ticket.technicianId())))
         .toList();
   }
 
   /** US-22: the open tickets of the signed-in technician, ordered by SLA deadline. */
+  @Transactional(readOnly = true)
   public List<TicketDetails> findAssignedTo(String idpSubject) {
     FieldTechnician technician = signedIn(idpSubject);
-    return tickets.findOpenByTechnician(technician.id()).stream()
+    return tickets
+        .findByStatusAndTechnicianIdOrderByDueAtAsc(TicketStatus.OPEN, technician.id())
+        .stream()
         .map(ticket -> details(ticket, technician.name()))
         .toList();
   }
 
   /**
    * US-22: records what the technician did on one of their open tickets, which stays open. The
-   * ticket is checked again under the same lock as {@link #close}, so a note never lands on a
-   * ticket that closed meanwhile.
+   * ticket is read with a row lock, as in {@link #close}, so a note never lands on a ticket that
+   * closed meanwhile.
    */
   public TicketDetails addNote(String idpSubject, UUID ticketId, String text) {
     FieldTechnician technician = signedIn(idpSubject);
-    Ticket ticket;
-    synchronized (this) {
-      ticket = openTicketOf(technician, ticketId);
-      notes.save(TicketNote.write(ticket.id(), technician.id(), text, clock.instant()));
-    }
+    Ticket ticket = openTicketOf(technician, ticketId);
+    notes.save(TicketNote.write(ticket.id(), technician.id(), text, clock.instant()));
     return details(ticket, technician.name());
   }
 
@@ -221,11 +240,9 @@ public class TicketService {
    * waited for (for example, retired meanwhile) is not moved again, so the ticket still closes. TOW
    * and RETURN tickets close with US-25.
    *
-   * <p>The boat changes first, outside this service's lock: the fleet publishes the change to
-   * {@link #onBoatStateChanged} while holding its own lock, so taking the two locks in the other
-   * order here could deadlock. If the fleet refuses the change, the ticket stays open. The two
-   * changes are not one transaction until persistence arrives (BRK-413): if storing the closed
-   * ticket fails after the boat moved, closing it again succeeds, because the boat no longer waits.
+   * <p>The ticket is read with a row lock, which a concurrent note or closing waits for. The boat
+   * changes first, then the ticket, and both commit together: if the fleet refuses the change, the
+   * ticket stays open, and if storing the closed ticket fails, the boat does not move.
    */
   public TicketDetails close(String idpSubject, UUID ticketId) {
     FieldTechnician technician = signedIn(idpSubject);
@@ -241,13 +258,8 @@ public class TicketService {
         boats.repaired(ticket.boatId());
       }
     }
-    Ticket closed;
-    synchronized (this) {
-      Ticket current =
-          tickets.findById(ticketId).orElseThrow(() -> new TicketNotFoundException(ticketId));
-      closed = tickets.save(current.close(clock.instant()));
-    }
-    return details(closed, technician.name());
+    ticket.close(clock.instant());
+    return details(tickets.save(ticket), technician.name());
   }
 
   private boolean boatStillWaitsFor(Ticket ticket) {
@@ -264,11 +276,14 @@ public class TicketService {
         .orElseThrow(FieldTechnicianNotFoundException::new);
   }
 
-  /** One of the technician's tickets, still open; another technician's ticket is not found. */
+  /**
+   * One of the technician's tickets, still open and locked until the transaction ends; another
+   * technician's ticket is not found.
+   */
   private Ticket openTicketOf(FieldTechnician technician, UUID ticketId) {
     Ticket ticket =
         tickets
-            .findById(ticketId)
+            .findLockedById(ticketId)
             .filter(t -> technician.id().equals(t.technicianId()))
             .orElseThrow(() -> new TicketNotFoundException(ticketId));
     if (!ticket.isOpen()) {
@@ -279,6 +294,7 @@ public class TicketService {
 
   private TicketDetails details(Ticket ticket, String technicianName) {
     String boatCode = boats.findById(ticket.boatId()).map(Boat::code).orElse(null);
-    return new TicketDetails(ticket, boatCode, technicianName, notes.findByTicketId(ticket.id()));
+    return new TicketDetails(
+        ticket, boatCode, technicianName, notes.findByTicketIdOrderByCreatedAtAsc(ticket.id()));
   }
 }

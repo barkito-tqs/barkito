@@ -1,6 +1,9 @@
 package pt.ua.tqs.barkito.fleet.models;
 
+import jakarta.persistence.Embeddable;
+
 /** A geographic position in decimal degrees. */
+@Embeddable
 public record Position(double latitude, double longitude) {
 
   /** Mean radius of the Earth, for the haversine formula. */
