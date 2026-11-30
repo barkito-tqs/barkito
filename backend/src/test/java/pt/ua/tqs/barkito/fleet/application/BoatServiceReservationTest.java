@@ -16,6 +16,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStateChanged;
@@ -47,13 +48,26 @@ class BoatServiceReservationTest {
   void reservesABookableBoatSavesItAndPublishesTheChange() {
     Boat boat = boatIn(BoatState.AVAILABLE, 80);
     when(boats.findById(boat.id())).thenReturn(Optional.of(boat));
-    when(boats.save(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
+    when(boats.saveAndFlush(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
 
     Boat reserved = service.reserve(boat.id());
 
     assertThat(reserved.state()).isEqualTo(BoatState.RESERVED);
-    verify(boats).save(reserved);
+    verify(boats).saveAndFlush(reserved);
     verify(events).publishEvent(new BoatStateChanged(reserved, BoatState.AVAILABLE));
+  }
+
+  @Test
+  void aReservationThatLosesTheRaceIsNotBookable() {
+    Boat boat = boatIn(BoatState.AVAILABLE, 80);
+    when(boats.findById(boat.id())).thenReturn(Optional.of(boat));
+    when(boats.saveAndFlush(any(Boat.class)))
+        .thenThrow(new ObjectOptimisticLockingFailureException(Boat.class, boat.id()));
+
+    assertThatThrownBy(() -> service.reserve(boat.id()))
+        .isInstanceOf(BoatTransitionRefusedException.class)
+        .hasMessage("B-16 is not available to reserve; pick another boat.");
+    verify(events, never()).publishEvent(any());
   }
 
   @Test
@@ -63,7 +77,7 @@ class BoatServiceReservationTest {
 
     assertThatThrownBy(() -> service.reserve(boat.id()))
         .isInstanceOf(BoatTransitionRefusedException.class);
-    verify(boats, never()).save(any());
+    verify(boats, never()).saveAndFlush(any());
     verify(events, never()).publishEvent(any());
   }
 

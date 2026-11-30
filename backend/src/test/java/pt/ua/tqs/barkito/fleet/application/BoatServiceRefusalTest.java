@@ -38,7 +38,7 @@ class BoatServiceRefusalTest {
     assertThatThrownBy(() -> service.register("B-16", BoatType.STANDARD, DOCK))
         .isInstanceOf(DuplicateBoatCodeException.class)
         .hasMessageContaining("B-16");
-    verify(boats, never()).save(any(Boat.class));
+    verify(boats, never()).saveAndFlush(any(Boat.class));
   }
 
   @Test
@@ -47,6 +47,6 @@ class BoatServiceRefusalTest {
 
     assertThatThrownBy(() -> service.register("B-16", BoatType.STANDARD, DOCK))
         .isInstanceOf(DockNotFoundException.class);
-    verify(boats, never()).save(any(Boat.class));
+    verify(boats, never()).saveAndFlush(any(Boat.class));
   }
 }

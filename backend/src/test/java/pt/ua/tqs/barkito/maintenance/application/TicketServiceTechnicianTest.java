@@ -119,7 +119,7 @@ class TicketServiceTechnicianTest {
             opened.plusSeconds(7200),
             null,
             null);
-    when(tickets.findById(ticket.id())).thenReturn(Optional.of(ticket));
+    when(tickets.findLockedById(ticket.id())).thenReturn(Optional.of(ticket));
     return ticket;
   }
 
@@ -127,8 +127,9 @@ class TicketServiceTechnicianTest {
   void aTechnicianSeesTheirOpenTicketsWithTheBoatCodeAndNotes() {
     Ticket charge = ticket(TicketType.CHARGE, TIAGO, TicketStatus.OPEN);
     TicketNote note = TicketNote.write(charge.id(), TIAGO.id(), "On my way", NINE_FORTY);
-    when(tickets.findOpenByTechnician(TIAGO.id())).thenReturn(List.of(charge));
-    when(notes.findByTicketId(charge.id())).thenReturn(List.of(note));
+    when(tickets.findByStatusAndTechnicianIdOrderByDueAtAsc(TicketStatus.OPEN, TIAGO.id()))
+        .thenReturn(List.of(charge));
+    when(notes.findByTicketIdOrderByCreatedAtAsc(charge.id())).thenReturn(List.of(note));
 
     List<TicketDetails> mine = service.findAssignedTo(TIAGO_SUBJECT);
 
@@ -255,9 +256,9 @@ class TicketServiceTechnicianTest {
   }
 
   @Test
-  void aTicketThatDisappearsWhileClosingIsNotFound() {
+  void aTicketThatIsGoneWhenItsLockIsTakenIsNotFound() {
     Ticket charge = ticket(TicketType.CHARGE, TIAGO, TicketStatus.OPEN);
-    when(tickets.findById(charge.id())).thenReturn(Optional.of(charge), Optional.empty());
+    when(tickets.findLockedById(charge.id())).thenReturn(Optional.empty());
 
     assertThatThrownBy(() -> service.close(TIAGO_SUBJECT, charge.id()))
         .isInstanceOf(TicketNotFoundException.class);

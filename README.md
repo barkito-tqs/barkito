@@ -14,7 +14,7 @@ Needs Docker with the Compose plugin; no Java or Node installation.
 
 ```bash
 docker compose up --build -d   # build the images and start the system
-docker compose ps              # both services should be running, the backend "healthy"
+docker compose ps              # all three services should be running, the backend "healthy"
 docker compose down            # stop and remove the containers
 ```
 
@@ -23,7 +23,7 @@ docker compose down            # stop and remove the containers
 | Web UI | <http://localhost:3000> (calls to `/api` are proxied to the backend) |
 | Backend API | <http://localhost:8080> (Swagger UI at `/swagger-ui.html`, health at `/actuator/health`) |
 
-The repositories are still in memory, so data resets when the backend container restarts. A database service joins the Compose file when persistence arrives.
+`docker compose up` also starts PostgreSQL (the `db` service, port 5432). The backend creates its tables with Flyway migrations on start, and the data lives in the `barkito-db` volume, so it survives `docker compose restart` and `docker compose down`. `docker compose down -v` deletes the volume and with it all data.
 
 ### Payments (Stripe test mode)
 
@@ -37,7 +37,7 @@ docker compose up --build -d
 
 In the wallet, use the test card `4242 4242 4242 4242` with any future expiry date and any CVC. For `npm run dev`, put `VITE_STRIPE_PUBLISHABLE_KEY` in `frontend/.env.local`.
 
-The backend runs the `dev` profile by default, which also seeds the six docks the web UI uses. To run it on its own with the same data: `cd backend && ./mvnw spring-boot:run`, then `cd frontend && npm run dev` (Vite proxies `/api` to port 8080).
+The backend runs the `dev` profile by default, which also seeds the six docks the web UI uses, their boats and two Field Technicians (once: running it again adds nothing). To run the backend from the IDE or the terminal, start the database first: `docker compose up -d db`, then `cd backend && ./mvnw spring-boot:run` (it connects to `localhost:5432` with the user, password and database `barkito`), and `cd frontend && npm run dev` (Vite proxies `/api` to port 8080). The backend tests need Docker too: they start PostgreSQL with Testcontainers.
 
 ## Project team
 

@@ -48,14 +48,25 @@ class TicketTest {
             OperatingHours.DEFAULT,
             ZONE);
     UUID technician = UUID.randomUUID();
+    Ticket before =
+        new Ticket(
+            unassigned.id(),
+            unassigned.boatId(),
+            unassigned.type(),
+            unassigned.status(),
+            null,
+            unassigned.openedAt(),
+            unassigned.dueAt(),
+            unassigned.onSiteDueAt(),
+            unassigned.closedAt());
 
-    Ticket assigned = unassigned.assignTo(technician);
+    unassigned.assignTo(technician);
 
-    assertThat(assigned.technicianId()).isEqualTo(technician);
-    assertThat(assigned)
+    assertThat(unassigned.technicianId()).isEqualTo(technician);
+    assertThat(unassigned)
         .usingRecursiveComparison()
         .ignoringFields("technicianId")
-        .isEqualTo(unassigned);
+        .isEqualTo(before);
   }
 
   @Test
@@ -87,26 +98,25 @@ class TicketTest {
             ZONE);
     Instant closingTime = TEN_AM.plusSeconds(40 * 60);
 
-    Ticket closed = ticket.close(closingTime);
+    ticket.close(closingTime);
 
-    assertThat(closed.status()).isEqualTo(TicketStatus.CLOSED);
-    assertThat(closed.isOpen()).isFalse();
-    assertThat(closed.closedAt()).isEqualTo(closingTime);
-    assertThat(ticket.closedAt()).isNull();
+    assertThat(ticket.status()).isEqualTo(TicketStatus.CLOSED);
+    assertThat(ticket.isOpen()).isFalse();
+    assertThat(ticket.closedAt()).isEqualTo(closingTime);
   }
 
   @Test
   void aClosedTicketCannotBeClosedAgain() {
     Ticket closed =
         Ticket.open(
-                UUID.randomUUID(),
-                TicketType.CHARGE,
-                UUID.randomUUID(),
-                TEN_AM,
-                MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.CHARGE),
-                OperatingHours.DEFAULT,
-                ZONE)
-            .close(TEN_AM);
+            UUID.randomUUID(),
+            TicketType.CHARGE,
+            UUID.randomUUID(),
+            TEN_AM,
+            MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.CHARGE),
+            OperatingHours.DEFAULT,
+            ZONE);
+    closed.close(TEN_AM);
 
     assertThatThrownBy(() -> closed.close(TEN_AM)).isInstanceOf(TicketActionRefusedException.class);
   }

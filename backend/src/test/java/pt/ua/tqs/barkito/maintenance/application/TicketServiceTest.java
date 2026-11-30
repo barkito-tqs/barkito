@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.maintenance.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -26,6 +27,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataAccessResourceFailureException;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.application.DockDetails;
 import pt.ua.tqs.barkito.fleet.application.DockService;
@@ -90,7 +93,8 @@ class TicketServiceTest {
             List.of(
                 new DockDetails(OLD_MARKET, List.of(MARKET_BERTH)),
                 new DockDetails(UNIVERSITY, List.of())));
-    when(technicians.findAll()).thenReturn(List.of(RUI, TIAGO));
+    when(technicians.findAllByOrderByNameAsc()).thenReturn(List.of(RUI, TIAGO));
+    when(technicians.findAllLockedForAssignment()).thenReturn(List.of(RUI, TIAGO));
     when(tickets.save(any(Ticket.class))).thenAnswer(call -> call.getArgument(0));
   }
 
@@ -167,7 +171,8 @@ class TicketServiceTest {
   @Test
   void aBoatWithAnOpenTicketOfTheSameTypeGetsNoSecondOne() {
     Boat boat = boat(BoatState.REPAIR_REQUIRED, mooredAt(MARKET_BERTH));
-    when(tickets.existsOpen(boat.id(), TicketType.REPAIR)).thenReturn(true);
+    when(tickets.existsByBoatIdAndTypeAndStatus(boat.id(), TicketType.REPAIR, TicketStatus.OPEN))
+        .thenReturn(true);
 
     service.onBoatStateChanged(new BoatStateChanged(boat, BoatState.CHARGING));
 
@@ -176,7 +181,7 @@ class TicketServiceTest {
 
   @Test
   void withoutTechniciansTheTicketIsOpenedUnassigned() {
-    when(technicians.findAll()).thenReturn(List.of());
+    when(technicians.findAllLockedForAssignment()).thenReturn(List.of());
     Boat boat = boat(BoatState.REPAIR_REQUIRED, mooredAt(MARKET_BERTH));
 
     service.onBoatStateChanged(new BoatStateChanged(boat, BoatState.AVAILABLE));
@@ -188,7 +193,7 @@ class TicketServiceTest {
   void theTicketListNamesEachTechnician() {
     Ticket assigned = ticketFor(TIAGO.id());
     Ticket unassigned = ticketFor(null);
-    when(tickets.findAll()).thenReturn(List.of(assigned, unassigned));
+    when(tickets.findAllByOrderByDueAtAsc()).thenReturn(List.of(assigned, unassigned));
 
     assertThat(service.findAll())
         .extracting(TicketDetails::technicianName)
@@ -231,9 +236,36 @@ class TicketServiceTest {
         .doesNotThrowAnyException();
   }
 
+  /** A database error while storing the ticket fails the boat change it belongs to. */
   @Test
-  void aFailureWhileChoosingTheTechnicianStillOpensTheTicketUnassigned() {
-    when(technicians.findAll()).thenThrow(new IllegalStateException("technicians unavailable"));
+  void aDatabaseErrorWhileOpeningATicketIsRethrown() {
+    DataAccessException down = new DataAccessResourceFailureException("database is down");
+    when(tickets.save(any(Ticket.class))).thenThrow(down);
+    Boat boat = boat(BoatState.REPAIR_REQUIRED, mooredAt(MARKET_BERTH));
+
+    assertThatThrownBy(
+            () -> service.onBoatStateChanged(new BoatStateChanged(boat, BoatState.AVAILABLE)))
+        .isSameAs(down);
+  }
+
+  /** A database error while choosing the technician also fails the boat change. */
+  @Test
+  void aDatabaseErrorWhileChoosingTheTechnicianIsRethrown() {
+    DataAccessException down = new DataAccessResourceFailureException("database is down");
+    when(technicians.findAllLockedForAssignment()).thenThrow(down);
+    Boat boat = boat(BoatState.TOW_REQUIRED, mooredAt(MARKET_BERTH));
+
+    assertThatThrownBy(
+            () -> service.onBoatStateChanged(new BoatStateChanged(boat, BoatState.IN_USE)))
+        .isSameAs(down);
+    verify(tickets, never()).save(any(Ticket.class));
+  }
+
+  /** A non-database failure while choosing; a database error would fail the boat change instead. */
+  @Test
+  void aNonDatabaseFailureWhileChoosingTheTechnicianStillOpensTheTicketUnassigned() {
+    when(technicians.findAllLockedForAssignment())
+        .thenThrow(new IllegalStateException("technicians unavailable"));
     Boat boat = boat(BoatState.TOW_REQUIRED, mooredAt(MARKET_BERTH));
 
     service.onBoatStateChanged(new BoatStateChanged(boat, BoatState.IN_USE));
@@ -251,7 +283,7 @@ class TicketServiceTest {
     BoatRepository boatRepository = mock(BoatRepository.class);
     Boat available = boat(BoatState.AVAILABLE, mooredAt(MARKET_BERTH));
     when(boatRepository.findByCode("B-07")).thenReturn(Optional.of(available));
-    when(boatRepository.save(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
+    when(boatRepository.saveAndFlush(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
     ApplicationEventPublisher events =
         event -> service.onBoatStateChanged((BoatStateChanged) event);
     BoatService fleet = new BoatService(boatRepository, mock(DockRepository.class), events);
@@ -259,14 +291,15 @@ class TicketServiceTest {
     Optional<Boat> updated = fleet.recordStatus("B-07", mooredAt(MARKET_BERTH));
 
     assertThat(updated).map(Boat::state).contains(BoatState.REPAIR_REQUIRED);
-    verify(boatRepository).save(updated.get());
+    verify(boatRepository).saveAndFlush(updated.get());
   }
 
   @Test
   void anUnassignedTicketIsAssignedOnceATechnicianCanTakeIt() {
     Boat boat = boat(BoatState.REPAIR_REQUIRED, mooredAt(MARKET_BERTH));
     Ticket pending = ticketForBoat(boat.id(), null);
-    when(tickets.findOpenUnassigned()).thenReturn(List.of(pending));
+    when(tickets.findByStatusAndTechnicianIdIsNullOrderByDueAtAsc(TicketStatus.OPEN))
+        .thenReturn(List.of(pending));
     when(boats.findById(boat.id())).thenReturn(Optional.of(boat));
 
     int assigned = service.assignUnassignedTickets();
@@ -280,9 +313,10 @@ class TicketServiceTest {
 
   @Test
   void aTicketStaysUnassignedWhileNoTechnicianExists() {
-    when(technicians.findAll()).thenReturn(List.of());
+    when(technicians.findAllLockedForAssignment()).thenReturn(List.of());
     Boat boat = boat(BoatState.REPAIR_REQUIRED, mooredAt(MARKET_BERTH));
-    when(tickets.findOpenUnassigned()).thenReturn(List.of(ticketForBoat(boat.id(), null)));
+    when(tickets.findByStatusAndTechnicianIdIsNullOrderByDueAtAsc(TicketStatus.OPEN))
+        .thenReturn(List.of(ticketForBoat(boat.id(), null)));
     when(boats.findById(boat.id())).thenReturn(Optional.of(boat));
 
     assertThat(service.assignUnassignedTickets()).isZero();

@@ -13,4 +13,12 @@ public final class TestDocks {
   public static Dock dock(String name) {
     return new Dock(UUID.randomUUID(), name, null, CANAL);
   }
+
+  /**
+   * A dock whose name is the given one plus a random suffix, for tests that store docks in the
+   * database shared by every test, where names are unique and may already be taken.
+   */
+  public static Dock uniqueDock(String name) {
+    return dock(name + " #" + UUID.randomUUID().toString().substring(0, 8));
+  }
 }

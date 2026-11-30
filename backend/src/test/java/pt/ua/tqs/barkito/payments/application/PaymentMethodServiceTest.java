@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -15,10 +16,15 @@ import static org.mockito.Mockito.when;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
-import pt.ua.tqs.barkito.accounts.repository.InMemoryCustomerRepository;
+import pt.ua.tqs.barkito.accounts.models.Customer;
+import pt.ua.tqs.barkito.accounts.repository.CustomerRepository;
 import pt.ua.tqs.barkito.payments.models.CardSetup;
 import pt.ua.tqs.barkito.payments.models.CardSetupRefusedException;
 import pt.ua.tqs.barkito.payments.models.CardSummary;
@@ -39,12 +45,31 @@ class PaymentMethodServiceTest {
   @BeforeEach
   void setUp() {
     customers =
-        new CustomerService(
-            new InMemoryCustomerRepository(), Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+        new CustomerService(rememberingCustomers(), Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
     service = new PaymentMethodService(customers, gateway);
     when(gateway.createCustomer(any())).thenReturn("cus_1");
     when(gateway.describe(anyString())).thenReturn(CARD);
     when(gateway.startCardSetup("cus_1")).thenReturn(SETUP);
+  }
+
+  /** A repository that keeps the accounts it registers, as the database would. */
+  private static CustomerRepository rememberingCustomers() {
+    Map<String, Customer> stored = new HashMap<>();
+    CustomerRepository repository = mock(CustomerRepository.class);
+    when(repository.findByIdpSubject(anyString()))
+        .thenAnswer(call -> Optional.ofNullable(stored.get(call.<String>getArgument(0))));
+    when(repository.findLockedByIdpSubject(anyString()))
+        .thenAnswer(call -> Optional.ofNullable(stored.get(call.<String>getArgument(0))));
+    doAnswer(
+            call -> {
+              UUID id = call.getArgument(0);
+              String subject = call.getArgument(1);
+              stored.putIfAbsent(subject, Customer.restore(id, subject, null, null, null, 0));
+              return null;
+            })
+        .when(repository)
+        .registerIfAbsent(any(), anyString());
+    return repository;
   }
 
   private void saveCard(String setupId, String paymentMethodId) {
