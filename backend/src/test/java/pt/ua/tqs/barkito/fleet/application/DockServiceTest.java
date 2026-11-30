@@ -28,6 +28,7 @@ import pt.ua.tqs.barkito.fleet.models.Dock;
 import pt.ua.tqs.barkito.fleet.models.Position;
 import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
+import pt.ua.tqs.barkito.fleet.repository.FreeBerthCount;
 
 /** US-04: registering docks and berths. */
 @ExtendWith(MockitoExtension.class)
@@ -216,5 +217,39 @@ class DockServiceTest {
     assertThat(service.findAll())
         .extracting(details -> details.dock().name(), details -> details.berths().size())
         .containsExactly(tuple("Arts District", 1), tuple("Waterfront", 2));
+  }
+
+  @Test
+  void listsEveryDockWithItsFreeBerthsAndZeroWhenNoneIsFree() {
+    Dock full = docks.saveAndFlush(Dock.register("Fish Quay", "Aveiro", LOCATION));
+    Dock open = docks.saveAndFlush(Dock.register("Old Market", "Aveiro", LOCATION));
+    when(berths.countFreeBerthsPerDock()).thenReturn(List.of(new FreeBerthCount(open.id(), 2)));
+
+    assertThat(service.freeBerthsPerDock())
+        .extracting(DockFreeBerths::dock, DockFreeBerths::freeBerths)
+        .containsExactly(tuple(full, 0L), tuple(open, 2L));
+  }
+
+  @Test
+  void theNearestDockWithAFreeBerthSkipsACloserFullDock() {
+    Position boat = new Position(40.6365, -8.6430);
+    Dock closeButFull = docks.saveAndFlush(Dock.register("Fish Quay", "Aveiro", boat));
+    Dock farther = docks.saveAndFlush(Dock.register("Old Market", "Aveiro", LOCATION));
+    when(berths.countFreeBerthsPerDock()).thenReturn(List.of(new FreeBerthCount(farther.id(), 1)));
+
+    NearestDock nearest = service.nearestDockWithFreeBerth(boat).orElseThrow();
+
+    assertThat(nearest.dock()).isEqualTo(farther);
+    assertThat(nearest.freeBerths()).isEqualTo(1);
+    assertThat(nearest.distanceMetres()).isEqualTo(boat.distanceInMetresTo(LOCATION));
+    assertThat(closeButFull.position()).isEqualTo(boat);
+  }
+
+  @Test
+  void thereIsNoNearestDockWhenNoBerthIsFree() {
+    docks.saveAndFlush(Dock.register("Old Market", "Aveiro", LOCATION));
+    when(berths.countFreeBerthsPerDock()).thenReturn(List.of());
+
+    assertThat(service.nearestDockWithFreeBerth(LOCATION)).isEmpty();
   }
 }

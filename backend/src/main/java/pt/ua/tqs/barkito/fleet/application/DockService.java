@@ -1,9 +1,12 @@
 package pt.ua.tqs.barkito.fleet.application;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,6 +15,7 @@ import pt.ua.tqs.barkito.fleet.models.Dock;
 import pt.ua.tqs.barkito.fleet.models.Position;
 import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
+import pt.ua.tqs.barkito.fleet.repository.FreeBerthCount;
 
 /**
  * US-04: the operator registers docks and their berths. The database refuses a second dock with the
@@ -86,6 +90,39 @@ public class DockService {
   @Transactional(readOnly = true)
   public List<DockDetails> findAll() {
     return docks.findAllByOrderByNameAsc().stream().map(this::withBerths).toList();
+  }
+
+  /** BR14: every dock, ordered by name, with how many of its berths in service are free. */
+  @Transactional(readOnly = true)
+  public List<DockFreeBerths> freeBerthsPerDock() {
+    Map<UUID, Long> free =
+        berths.countFreeBerthsPerDock().stream()
+            .collect(Collectors.toMap(FreeBerthCount::dockId, FreeBerthCount::freeBerths));
+    return docks.findAllByOrderByNameAsc().stream()
+        .map(dock -> new DockFreeBerths(dock, free.getOrDefault(dock.id(), 0L)))
+        .toList();
+  }
+
+  /** BR14: the dock nearest to {@code from} that has a free berth, if any has one. */
+  @Transactional(readOnly = true)
+  public Optional<NearestDock> nearestDockWithFreeBerth(Position from) {
+    return freeBerthsPerDock().stream()
+        .filter(free -> free.freeBerths() > 0)
+        .map(
+            free ->
+                new NearestDock(
+                    free.dock(),
+                    free.freeBerths(),
+                    from.distanceInMetresTo(free.dock().position())))
+        .min(Comparator.comparingDouble(NearestDock::distanceMetres));
+  }
+
+  /**
+   * BR14: the berth a boat reports being moored in, locked until the caller's transaction ends, so
+   * that of two trips ending in it at once the second sees the first one's boat there.
+   */
+  public Optional<Berth> lockBerth(UUID berthId) {
+    return berths.findLockedById(berthId);
   }
 
   /** The dock a berth belongs to, for example where a boat is moored now. */

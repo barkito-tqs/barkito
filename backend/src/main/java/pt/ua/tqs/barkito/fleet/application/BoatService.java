@@ -136,6 +136,11 @@ public class BoatService {
     return change(find(id), Boat::repaired);
   }
 
+  /** US-13: the trip of an IN_USE boat ended at a dock (lifecycle transitions 9 to 13, BR20). */
+  public Boat endTrip(UUID id, boolean problemReported) {
+    return change(find(id), boat -> boat.endTrip(problemReported));
+  }
+
   /**
    * Applies the action to the boat, stores it and, when its state changed, publishes the change.
    * Listeners run before this returns, inside the transaction.
@@ -152,6 +157,12 @@ public class BoatService {
 
   private Boat find(UUID id) {
     return boats.findById(id).orElseThrow(() -> new BoatNotFoundException(id));
+  }
+
+  /** BR14: whether another boat, not on a trip, reports being moored in the berth. */
+  @Transactional(readOnly = true)
+  public boolean isBerthTakenByAnotherBoat(UUID berthId, UUID boatId) {
+    return boats.existsMooredInBerthOutsideATrip(berthId, boatId);
   }
 
   @Transactional(readOnly = true)

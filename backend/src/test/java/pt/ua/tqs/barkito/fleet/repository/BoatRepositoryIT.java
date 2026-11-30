@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.tqs.barkito.PostgresTestcontainer;
 import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.models.Dock;
@@ -157,5 +158,29 @@ class BoatRepositoryIT {
     Boat boat = boats.saveAndFlush(aBoat(code()));
 
     assertThat(reload(boat.id()).version()).isZero();
+  }
+
+  private Boat inBerth(UUID berthId, BoatState state) {
+    BoatStatus moored = new BoatStatus(80, berthId, null, true, true, List.of());
+    return boats.saveAndFlush(
+        Boat.restore(UUID.randomUUID(), code(), BoatType.STANDARD, aDock().id(), state, moored));
+  }
+
+  @Test
+  void aBerthIsTakenByAnotherBoatMooredInItThatIsNotOnATrip() {
+    UUID berth = UUID.randomUUID();
+    Boat ending = inBerth(berth, BoatState.IN_USE);
+    inBerth(berth, BoatState.AVAILABLE);
+
+    assertThat(boats.existsMooredInBerthOutsideATrip(berth, ending.id())).isTrue();
+  }
+
+  @Test
+  void aBerthIsNotTakenByTheBoatItselfNorByAnotherBoatOnATrip() {
+    UUID berth = UUID.randomUUID();
+    Boat ending = inBerth(berth, BoatState.IN_USE);
+    inBerth(berth, BoatState.IN_USE);
+
+    assertThat(boats.existsMooredInBerthOutsideATrip(berth, ending.id())).isFalse();
   }
 }

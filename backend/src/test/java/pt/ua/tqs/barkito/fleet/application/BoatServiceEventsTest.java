@@ -108,4 +108,16 @@ class BoatServiceEventsTest {
         .extracting(BoatStateChanged::previousState)
         .containsExactly(BoatState.CHARGE_REQUIRED, BoatState.REPAIR_REQUIRED);
   }
+
+  @Test
+  void endingATripPublishesTheStateTheBoatLeavesItIn() {
+    Boat inUse = boatIn(BoatState.IN_USE);
+    when(boats.findById(inUse.id())).thenReturn(Optional.of(inUse));
+
+    assertThat(service.endTrip(inUse.id(), false).state()).isEqualTo(BoatState.AVAILABLE);
+
+    ArgumentCaptor<BoatStateChanged> event = ArgumentCaptor.forClass(BoatStateChanged.class);
+    verify(events).publishEvent(event.capture());
+    assertThat(event.getValue().previousState()).isEqualTo(BoatState.IN_USE);
+  }
 }

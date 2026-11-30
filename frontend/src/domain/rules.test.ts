@@ -7,7 +7,6 @@ import {
   freeBerths,
   isBookable,
   meetsMinimumAge,
-  nearestDockWithFreeBerth,
 } from './rules';
 import type { Boat, Dock } from './types';
 
@@ -107,22 +106,10 @@ describe('low battery (BR7)', () => {
   });
 });
 
-describe('berths and nearest dock (BR14)', () => {
+describe('berths (BR14)', () => {
   it('counts free berths in service', () => {
     expect(freeBerths(dock({ berthsInService: 2 }), [boat(), boat({ id: 'b2' })])).toBe(0);
     expect(freeBerths(dock({ berthsInService: 3 }), [boat()])).toBe(2);
-  });
-
-  it('skips a closer dock that is full', () => {
-    const full = dock({ id: 'near', x: 10, y: 0, berthsInService: 1 });
-    const free = dock({ id: 'far', x: 100, y: 0 });
-    const boats = [boat({ dockId: 'near' })];
-    expect(nearestDockWithFreeBerth({ x: 0, y: 0 }, [full, free], boats)?.id).toBe('far');
-  });
-
-  it('returns null when every dock is full', () => {
-    const full = dock({ berthsInService: 1 });
-    expect(nearestDockWithFreeBerth({ x: 0, y: 0 }, [full], [boat()])).toBeNull();
   });
 });
 

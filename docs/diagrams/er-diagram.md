@@ -18,7 +18,7 @@ The source is [`er-diagram.dbml`](er-diagram.dbml). To update the image, paste i
 
 ## What exists now
 
-The Flyway migrations in `backend/src/main/resources/db/migration` create 10 of the tables, one script per module:
+The Flyway migrations in `backend/src/main/resources/db/migration` create 11 of the tables, one script per module:
 
 | Script | Tables |
 |---|---|
@@ -28,8 +28,9 @@ The Flyway migrations in `backend/src/main/resources/db/migration` create 10 of 
 | `V4__accounts.sql` | `customer` (the columns US-16 needs) |
 | `V5__reservation_end.sql` | `reservation.end_reason`, `hold_fee_cents` and `version` (US-11) |
 | `V6__payments.sql` | `payment` (US-17: deposit, capture, release and charge of a trip) |
+| `V7__trip.sql` | `trip` (US-13: from unlock to its end in a berth, with its price) |
 
-The other tables in the DBML (`telemetry_reading`, `trip`, `problem_report`, `sla_policy`, `usage_rules`, `boat_type_rules`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
+The other tables in the DBML (`telemetry_reading`, `problem_report`, `sla_policy`, `usage_rules`, `boat_type_rules`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
 
 ## Tables by module
 
@@ -40,7 +41,7 @@ The "Tables" column is the target; the ones marked (planned) do not exist yet.
 | Accounts | `customer` | US-01, US-02, US-16 |
 | Fleet | `boat_type`, `dock`, `berth`, `boat` | US-03 to US-06, US-27 |
 | Telemetry | `telemetry_reading` (planned) | US-07, US-08 |
-| Trips | `reservation`; `trip`, `problem_report` (planned) | US-09 to US-15, US-38 |
+| Trips | `reservation`, `trip`; `problem_report` (planned) | US-09 to US-15, US-38 |
 | Payments | `payment` (debt in `customer.debt_cents`) | US-16 to US-20 |
 | Maintenance | `field_technician` (with its assigned `dock_id`), `ticket`, `ticket_note`; `sla_policy` (planned) | US-21 to US-25, US-28, US-39 |
 | Rules | `usage_rules`, `boat_type_rules` (planned; minimum age and prices per boat type) | US-26 |
@@ -49,7 +50,7 @@ The "Tables" column is the target; the ones marked (planned) do not exist yet.
 ## Constraints the database must guard
 
 - `boat.code` is unique (US-03); `boat.unlock_code` will be unique too (US-12, planned).
-- One boat per berth (BR14): intended as a unique `boat.berth_id`, but not enforced yet (see the deviations); the trip-end story US-14 checks it.
+- One boat per berth (BR14): intended as a unique `boat.berth_id`, but not enforced yet (see the deviations); ending a trip (US-13) checks it with the berth row locked.
 - `berth (dock_id, number)` is unique.
 - `dock.name` is unique ignoring case (a unique index on `lower(name)`), and a dock has from 1 to 10 berths (US-04).
 - A trip ends only in a free berth with `in_service = true` (BR14); the berths in service of a dock are counted, not stored.
@@ -70,13 +71,14 @@ The migrations follow the code, which reached some tables before the stories tha
 | `customer.name`, `email`, `birth_date`, `created_at` | absent | in the DBML | Added with the profile (US-01); until then the birth date comes from a temporary adapter. |
 | `customer.payment_method_expiry` | the first day of the month | the month | A `date` column holds the expiry month (`YearMonthAsFirstDay`). |
 | `reservation.boat_type` | present, references `boat_type.code` | not in the first ER | The reservation records the type of the boat it held. |
-| `payment.trip_id` | no FK | references `trip.id` | `trip` does not exist yet (US-12); the caller passes the trip's id. |
+| `payment.trip_id` | no FK | references `trip.id` | The deposit tests hold deposits for trip ids with no `trip` row; the FK can come once unlocking (US-12) creates every trip. |
+| `trip` | `customer_id` as the token subject, `boat_type`, `end_berth_id`, `price_cents`, `version`; no `reservation_id`, docks, `passengers`, `end_reason` or price breakdown | the DBML `trip` | US-13 needed only the end in a berth and the BR11 price; unlocking (US-12), overtime (US-20) and the trip-ending stories (US-14, US-15) add the rest. |
 | `ticket.technician_id` | nullable | `not null` | A ticket stays open and unassigned while no technician has room (BR17). |
 | `ticket.type` | no FK | FK to `sla_policy.ticket_type` | `sla_policy` is planned (US-26); the SLA values are code constants until then. |
 | `boat` status columns (`battery_level`, `latitude`, `longitude`, `plugged_in`) | nullable | `not null` battery and charger | A boat has no reading until the first telemetry arrives. |
 | `boat.locked`, `boat.faults` | added; `faults` is `text[]` | not in the first ER | They are part of the last reading the boat keeps. Fault strings are free text; an array keeps a comma inside a fault. |
 | Coordinates (`dock`, `boat`) | `double precision` | `decimal(9,6)` | The code reads and writes doubles. |
-| `boat.berth_id` | plain index `boat_berth`, no FK, no unique constraint | unique FK to `berth.id` | It copies the last telemetry reading, which is stored even when its berth is unknown or reported by another boat. BR14 is checked by the trip-end story (US-14), whose migration may add the constraint. |
+| `boat.berth_id` | plain index `boat_berth`, no FK, no unique constraint | unique FK to `berth.id` | It copies the last telemetry reading, which is stored even when its berth is unknown or reported by another boat. BR14 is checked when a trip ends (US-13), with the berth row locked, so no constraint was added. |
 | `boat.unlock_code`, `boat.last_reading_at`, `boat.retirement_reason` | absent | in the DBML | Added with US-12, US-07 and US-06. |
 | `ticket.arrived_at`, `ticket.problem_report_id` | absent | in the DBML | Added with US-25 and US-38. |
 | `ticket_note.text` | `varchar(1000)` | `varchar` | A length limit on a note. |
