@@ -10,6 +10,8 @@ import { useNow } from '../../lib/useNow';
 
 /** Tickets from the API have a UUID; its first characters are enough to tell them apart here. */
 const SHORT_ID_LENGTH = 8;
+/** Less than this left on the SLA deadline is shown as a warning. */
+const DUE_SOON_MS = 30 * 60_000;
 
 /** US-21, US-24: tickets from the REST API with technician and SLA deadline; overdue ones stand out. */
 export function Tickets() {
@@ -126,7 +128,7 @@ export function Tickets() {
                         ) : late ? (
                           <Badge tone="danger">Overdue by {formatDuration(now - t.dueAt)}</Badge>
                         ) : (
-                          <Badge tone={t.dueAt - now < 30 * 60_000 ? 'warn' : 'info'}>
+                          <Badge tone={t.dueAt - now < DUE_SOON_MS ? 'warn' : 'info'}>
                             {formatTime(t.dueAt)} · in {formatDuration(t.dueAt - now)}
                           </Badge>
                         )}

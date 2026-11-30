@@ -578,13 +578,23 @@ export function toTicket(response: TicketResponse): Ticket {
   };
 }
 
-/** US-21: loads every ticket for the operator; on failure the tickets already shown are kept. */
+/** Set once the tickets come from the API, so a later failure keeps them. */
+let ticketsFromApi = false;
+
+/**
+ * US-21: loads every ticket for the operator. On failure the tickets from an earlier load are kept;
+ * before any load the seed tickets are cleared, so mock tickets are not taken for real ones.
+ */
 export async function loadTickets(): Promise<void> {
   try {
     const tickets = await http.get<TicketResponse[]>('/tickets');
+    ticketsFromApi = true;
     set({ tickets: tickets.map(toTicket), ticketsError: null });
   } catch (e) {
-    set({ ticketsError: failedWith(e, 'The tickets could not be loaded.') });
+    set({
+      tickets: ticketsFromApi ? state.tickets : [],
+      ticketsError: failedWith(e, 'The tickets could not be loaded.'),
+    });
   }
 }
 

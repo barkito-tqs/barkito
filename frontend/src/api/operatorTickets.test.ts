@@ -33,6 +33,17 @@ describe("the operator's tickets from the REST API (BRK-679)", () => {
     vi.unstubAllGlobals();
   });
 
+  it('shows no seed tickets when the first load fails', async () => {
+    vi.resetModules();
+    const store = await import('./store');
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+
+    await store.loadTickets();
+
+    expect(store.getState().tickets).toEqual([]);
+    expect(store.getState().ticketsError).toBe('The server cannot be reached.');
+  });
+
   it('loads every ticket with its boat code, technician, deadlines and notes', async () => {
     const fetchMock = vi.fn().mockResolvedValue(reply(200, [TOW]));
     vi.stubGlobal('fetch', fetchMock);
