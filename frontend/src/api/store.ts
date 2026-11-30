@@ -58,6 +58,8 @@ export interface State {
   /** Why the docks could not be loaded from the API, if they could not (US-04). */
   docksError: string | null;
   boats: Boat[];
+  /** Why the fleet could not be loaded from the API, if it could not (US-07). */
+  boatsError: string | null;
   reservations: Reservation[];
   trips: Trip[];
   tickets: Ticket[];
@@ -81,6 +83,7 @@ let state: State = {
   docks: DOCKS,
   docksError: null,
   boats: BOATS,
+  boatsError: null,
   reservations: [],
   trips: seedTrips(now),
   tickets: seedTickets(now),
@@ -409,28 +412,94 @@ function openTicket(
 
 // ---------- Operator (US-03 to US-06, US-23, US-39) ----------
 
-export function registerBoat(code: string, type: BoatType, dockId: string): Boat {
-  const normalised = code.trim().toUpperCase();
-  if (!/^B-\d{2,3}$/.test(normalised))
-    throw new ApiError(400, 'Use the format B-00, for example B-16.');
-  if (state.boats.some((b) => b.code === normalised))
-    throw new ApiError(409, `${normalised} is already registered.`);
-  if (!state.docks.some((d) => d.id === dockId))
-    throw new ApiError(404, 'Pick an existing home dock.');
-  const unlockCode = String(Math.floor(100000 + Math.random() * 900000));
-  const boat: Boat = {
-    id: normalised,
-    code: normalised,
-    type,
-    state: 'INACTIVE',
-    battery: 100,
-    dockId,
-    berth: null,
-    pluggedIn: true,
-    unlockCode,
+/** The latest telemetry reading of a boat, as the REST API returns it. */
+export interface BoatStatusResponse {
+  batteryPercent: number;
+  berthId: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  locked: boolean;
+  pluggedIn: boolean;
+  faults: string[];
+}
+
+/** A boat as the REST API returns it (/api/v1/boats). `status` is null until it first reports. */
+export interface BoatResponse {
+  id: string;
+  code: string;
+  type: BoatType;
+  state: Boat['state'];
+  homeDockId: string;
+  status: BoatStatusResponse | null;
+}
+
+/** Each berth id the API has returned, with its dock and number, to place the boats moored there. */
+const berthsById = new Map<string, { dockId: string; number: number }>();
+
+function rememberBerths(response: DockResponse) {
+  for (const berth of response.berths ?? []) {
+    berthsById.set(berth.id, { dockId: response.id, number: berth.number });
+  }
+}
+
+/**
+ * A boat moored in a berth is at that berth's dock; one that has not reported yet is shown at its
+ * home dock, as registered; any other is on the canal. The API has no unlock code yet.
+ */
+export function toBoat(response: BoatResponse): Boat {
+  const status = response.status;
+  const berth = status?.berthId ? berthsById.get(status.berthId) : undefined;
+  return {
+    id: response.id,
+    code: response.code,
+    type: response.type,
+    state: response.state,
+    battery: status?.batteryPercent ?? 0,
+    dockId: berth?.dockId ?? (status === null ? response.homeDockId : null),
+    berth: berth?.number ?? null,
+    pluggedIn: status?.pluggedIn ?? false,
+    unlockCode: '',
     reservedBy: null,
+    awaitingTelemetry: status === null,
   };
-  set({ boats: [...state.boats, boat] });
+}
+
+function withBoat(boat: Boat): Boat[] {
+  return state.boats.some((b) => b.id === boat.id)
+    ? state.boats.map((b) => (b.id === boat.id ? boat : b))
+    : [...state.boats, boat];
+}
+
+/** Set once the fleet comes from the API, whose telemetry then replaces the simulator below. */
+let fleetFromApi = false;
+
+/** US-07: loads the fleet from the API; on failure the boats already shown are kept. */
+export async function loadBoats(): Promise<void> {
+  try {
+    const boats = await http.get<BoatResponse[]>('/boats');
+    fleetFromApi = true;
+    set({ boats: boats.map(toBoat), boatsError: null });
+  } catch (e) {
+    set({ boatsError: e instanceof ApiError ? e.message : 'The fleet could not be loaded.' });
+  }
+}
+
+/** US-07: reloads one boat from the API, for its page; a 404 leaves the list as it was. */
+export async function loadBoat(boatId: string): Promise<void> {
+  try {
+    const boat = toBoat(await http.get<BoatResponse>(`/boats/${boatId}`));
+    set({ boats: withBoat(boat), boatsError: null });
+  } catch (e) {
+    set({ boatsError: e instanceof ApiError ? e.message : 'The boat could not be loaded.' });
+  }
+}
+
+/** US-03: registers a boat through the API; 400, 404 or 409 come back as ApiError. */
+export async function registerBoat(code: string, type: BoatType, dockId: string): Promise<Boat> {
+  const boat = toBoat(
+    await http.post<BoatResponse>('/boats', { code: code.trim(), type, homeDockId: dockId }),
+  );
+  set({ boats: withBoat(boat) });
   return boat;
 }
 
@@ -443,9 +512,11 @@ export interface DockResponse {
   longitude: number;
   berthCount: number;
   berthsInService: number;
+  berths?: { id: string; number: number; inService: boolean }[];
 }
 
 export function toDock(response: DockResponse): Dock {
+  rememberBerths(response);
   return {
     id: response.id,
     name: response.name,
@@ -501,35 +572,21 @@ export async function addBerths(dockId: string, count: number): Promise<Dock> {
   return dock;
 }
 
-/** US-05 / BR19: activation needs the boat moored and plugged in. */
-export function activateBoat(boatId: string) {
-  const boat = findBoat(boatId);
-  if (boat.state !== 'INACTIVE') throw new ApiError(409, 'Only an inactive boat can be activated.');
-  if (!boat.dockId || !boat.pluggedIn) {
-    throw new ApiError(
-      409,
-      `${boat.code} must be moored in a berth and plugged in before it is activated.`,
-    );
-  }
-  set({
-    boats: patchBoat(boatId, {
-      state: boat.battery >= RULES.minBattery ? 'AVAILABLE' : 'CHARGING',
-    }),
-  });
+/**
+ * US-05 / BR19: activates a boat through the API; it must be inactive, moored and plugged in. A
+ * refusal (409) comes back as ApiError and leaves the boat as it was.
+ */
+export async function activateBoat(boatId: string): Promise<Boat> {
+  const boat = toBoat(await http.post<BoatResponse>(`/boats/${boatId}/activation`, {}));
+  set({ boats: withBoat(boat) });
+  return boat;
 }
 
-export function deactivateBoat(boatId: string) {
-  const boat = findBoat(boatId);
-  if (boat.state === 'IN_USE' || boat.state === 'RESERVED') {
-    throw new ApiError(
-      409,
-      `${boat.code} is ${boat.state === 'IN_USE' ? 'on a trip' : 'reserved'}. Deactivate it once it is back.`,
-    );
-  }
-  if (boat.state !== 'AVAILABLE' && boat.state !== 'CHARGING') {
-    throw new ApiError(409, 'Only an available or charging boat can be deactivated.');
-  }
-  set({ boats: patchBoat(boatId, { state: 'INACTIVE' }) });
+/** US-05 / BR19: deactivates an available or charging boat through the API (409 when refused). */
+export async function deactivateBoat(boatId: string): Promise<Boat> {
+  const boat = toBoat(await http.post<BoatResponse>(`/boats/${boatId}/deactivation`, {}));
+  set({ boats: withBoat(boat) });
+  return boat;
 }
 
 const RETIRABLE: Boat['state'][] = [
@@ -656,6 +713,7 @@ function tick() {
   const notices = [...state.notices];
   const sentAlerts = { ...state.sentAlerts };
   const boats = state.boats.map((b) => {
+    if (fleetFromApi) return b;
     if (b.state === 'IN_USE') {
       const battery = Math.max(0, b.battery - DRAIN_PER_TICK);
       const trip = state.trips.find((t) => t.boatId === b.id && t.endedAt === null);

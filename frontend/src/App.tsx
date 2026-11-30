@@ -1,7 +1,7 @@
 import { Compass } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
-import { loadDocks } from './api/store';
+import { loadBoats, loadDocks } from './api/store';
 import { HOME_BY_ROLE, useSession } from './auth/session';
 import { AppShell } from './components/AppShell';
 import { RequireRole } from './components/RequireRole';
@@ -66,9 +66,11 @@ export function App() {
   const { user } = useSession();
   const isOperator = user?.role === 'OPERATOR';
 
-  // US-04: the dock endpoints belong to the operator; other roles keep the seed docks.
+  // US-04, US-07: the dock and fleet endpoints belong to the operator; other roles keep the seed
+  // docks and boats, which the reservation and trip mocks still use. The docks come first so that
+  // each boat is placed at the dock of its berth.
   useEffect(() => {
-    if (isOperator) void loadDocks();
+    if (isOperator) void loadDocks().then(loadBoats);
   }, [isOperator]);
 
   return (
