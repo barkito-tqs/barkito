@@ -7,6 +7,9 @@ services:
     # tokens signed with the dev secret committed in the repository. Fine on a laptop;
     # a deployed environment must set SPRING_PROFILES_ACTIVE to a non-dev profile.
     # The dev profile also seeds the six docks the web UI uses (DevDockSeeder).
+    environment:
+      # US-16: Stripe test-mode key; empty means the fake payment gateway
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
     ports:
       - "8080:8080"
     restart: unless-stopped
@@ -20,7 +23,10 @@ services:
   # dps vem o postgre e tals
   
   web:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        VITE_STRIPE_PUBLISHABLE_KEY: ${VITE_STRIPE_PUBLISHABLE_KEY:-}
     ports:
       - "3000:8080"
     depends_on:

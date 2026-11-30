@@ -25,6 +25,18 @@ docker compose down            # stop and remove the containers
 
 The repositories are still in memory, so data resets when the backend container restarts. A database service joins the Compose file when persistence arrives.
 
+### Payments (Stripe test mode)
+
+Without Stripe keys the backend uses a fake payment gateway, and the wallet saves a Visa test card with one click. To use Stripe's test mode, set both keys of a Stripe test account before starting Compose (never commit them):
+
+```bash
+export STRIPE_SECRET_KEY=sk_test_...              # read by the backend
+export VITE_STRIPE_PUBLISHABLE_KEY=pk_test_...    # built into the web UI
+docker compose up --build -d
+```
+
+In the wallet, use the test card `4242 4242 4242 4242` with any future expiry date and any CVC. For `npm run dev`, put `VITE_STRIPE_PUBLISHABLE_KEY` in `frontend/.env.local`.
+
 The backend runs the `dev` profile by default, which also seeds the six docks the web UI uses. To run it on its own with the same data: `cd backend && ./mvnw spring-boot:run`, then `cd frontend && npm run dev` (Vite proxies `/api` to port 8080).
 
 ## Project team

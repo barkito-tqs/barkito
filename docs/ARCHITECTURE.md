@@ -23,7 +23,7 @@ Each module is a package `pt.ua.tqs.barkito.<module>` with these packages:
 ├── application/   services (use cases), application exceptions, results returned to controllers
 ├── models/        JPA entities, value objects, enums, domain exceptions
 ├── repository/    Spring Data repositories (interfaces extending JpaRepository)
-├── port/          interfaces for external integrations, only in modules that have one (TelemetrySource)
+├── port/          interfaces for external integrations, only in modules that have one (TelemetrySource, PaymentGateway)
 └── adapter/       implementations of those ports and other infrastructure, e.g. telemetry/adapter/simulator, accounts/adapter/security
 ```
 
@@ -33,11 +33,12 @@ Until BRK-413 moves persistence to PostgreSQL, the classes in `models` are plain
 
 | Module | Holds | Status |
 |---|---|---|
-| `accounts` | `Role`, JWT security, the rules for who can reach each endpoint | in code |
+| `accounts` | `Role`, JWT security, the rules for who can reach each endpoint; `Customer`, the end user's account, with the BR2 check that reserving and unlocking call (`CustomerService.requireCanReserveOrUnlock`) | in code |
 | `fleet` | boats, docks, berths, boat lifecycle; publishes `BoatStateChanged` | in code |
 | `telemetry` | parses telemetry readings and applies them to boats | in code |
 | `maintenance` | tickets opened when a boat needs a Field Technician, their assignment (BR17) and SLA deadlines (BR18) | in code |
-| `trips`, `payments`, `rules`, `extensions` | see the ER diagram's "Tables by module" | planned |
+| `payments` | the saved payment method (US-16) behind the `PaymentGateway` port: `adapter/stripe` when `STRIPE_SECRET_KEY` is set, `adapter/fake` otherwise | in code |
+| `trips`, `rules`, `extensions` | see the ER diagram's "Tables by module" | planned |
 | `config` | cross-cutting Spring config (OpenAPI, the `Clock`, dev data seeding) | in code |
 
 ### Dependency rules
