@@ -18,6 +18,7 @@ import pt.ua.tqs.barkito.fleet.models.TestDocks;
 import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
+import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.Trip;
 import pt.ua.tqs.barkito.trips.models.TripPrice;
 import pt.ua.tqs.barkito.trips.models.TripStatus;
@@ -35,6 +36,8 @@ class TripRepositoryIT {
   @Autowired private DockRepository docks;
 
   @Autowired private BerthRepository berths;
+
+  @Autowired private ReservationRepository reservations;
 
   private Dock dock;
   private String customer;
@@ -79,5 +82,18 @@ class TripRepositoryIT {
     assertThat(stored.endedAt()).isEqualTo(TEN_O_CLOCK.plusSeconds(740));
     assertThat(stored.endBerthId()).isEqualTo(berth.id());
     assertThat(stored.priceCents()).isEqualTo(750);
+  }
+
+  @Test
+  void storesTheReservationATripStartedFrom() {
+    String code = "B-" + UUID.randomUUID().toString().substring(0, 6);
+    Boat boat = boats.saveAndFlush(Boat.register(code, BoatType.STANDARD, dock.id()));
+    Reservation reservation =
+        Reservation.start(customer, boat.id(), BoatType.STANDARD, TEN_O_CLOCK);
+    reservation.convert(TEN_O_CLOCK.plusSeconds(60));
+    reservations.saveAndFlush(reservation);
+    Trip trip = trips.saveAndFlush(Trip.start(reservation, TEN_O_CLOCK.plusSeconds(60)));
+
+    assertThat(trips.findById(trip.id()).orElseThrow().reservationId()).contains(reservation.id());
   }
 }
