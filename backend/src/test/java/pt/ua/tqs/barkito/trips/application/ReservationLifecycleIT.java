@@ -103,6 +103,9 @@ class ReservationLifecycleIT {
           "delete from ticket_note where ticket_id in (select id from ticket where boat_id = ?)",
           boat);
       jdbc.update("delete from ticket where boat_id = ?", boat);
+      jdbc.update(
+          "delete from payment where reservation_id in (select id from reservation where boat_id = ?)",
+          boat);
       jdbc.update("delete from reservation where boat_id = ?", boat);
       jdbc.update("delete from boat where id = ?", boat);
     }
