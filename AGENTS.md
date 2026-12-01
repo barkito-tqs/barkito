@@ -36,6 +36,6 @@ See [`docs/qa/development-workflow.md`](docs/qa/development-workflow.md). In sho
 ## Test rules
 
 - Unit tests for business logic.
-- Integration tests (Testcontainers) for API and persistence, run separately from unit tests.
+- Integration tests (Testcontainers) for API and persistence, run separately from unit tests by Failsafe (`*IT`); API tests use REST Assured over HTTP (`ApiIntegrationTest`) and remove the rows they store.
 - Gherkin/Cucumber for core stories; end-to-end UI tests only for the main use cases.
 - Do not weaken or delete tests to make the build pass.
