@@ -79,6 +79,10 @@ public abstract class ApiIntegrationTest {
   void removeWhatTheTestStored() {
     for (String code : createdBoatCodes) {
       jdbc.update(
+          "delete from payment where reservation_id in (select id from reservation where boat_id"
+              + " in (select id from boat where code = ?))",
+          code);
+      jdbc.update(
           "delete from reservation where boat_id in (select id from boat where code = ?)", code);
       jdbc.update("delete from boat where code = ?", code);
     }
