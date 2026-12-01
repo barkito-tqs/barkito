@@ -37,6 +37,7 @@ import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.payments.application.HoldFeeService;
 import pt.ua.tqs.barkito.trips.models.CustomerProfile;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.ReservationStatus;
@@ -58,6 +59,8 @@ class ReservationServiceTest {
 
   @Mock private CustomerService customers;
 
+  @Mock private HoldFeeService holdFees;
+
   @Mock private ApplicationEventPublisher events;
 
   private Boat standard;
@@ -78,7 +81,13 @@ class ReservationServiceTest {
   private ReservationService serviceAt(String time) {
     ZonedDateTime now = TODAY.atTime(LocalTime.parse(time)).atZone(LISBON);
     return new ReservationService(
-        reservations, boats, profiles, customers, Clock.fixed(now.toInstant(), LISBON), events);
+        reservations,
+        boats,
+        profiles,
+        customers,
+        holdFees,
+        Clock.fixed(now.toInstant(), LISBON),
+        events);
   }
 
   private void boatExists(Boat boat) {
@@ -121,6 +130,22 @@ class ReservationServiceTest {
             ReservationRefusedException.class, e -> assertThat(e.rule()).isEqualTo(rule));
     verify(boats, never()).reserve(any());
     verify(reservations, never()).saveAndFlush(any());
+  }
+
+  @Test
+  void cancellingRecordsTheHoldFeeForPaymentsToCharge() {
+    Reservation active =
+        Reservation.start(
+            CUSTOMER,
+            standard.id(),
+            BoatType.STANDARD,
+            TODAY.atTime(10, 0).atZone(LISBON).toInstant());
+    when(reservations.findById(active.id())).thenReturn(Optional.of(active));
+
+    serviceAt("10:04:20").cancel(CUSTOMER, active.id());
+
+    // BR8: 4 min 20 s is 5 started minutes of a STANDARD boat, 5 x 0.25 €
+    verify(holdFees).recordPending(active.id(), CUSTOMER, 125);
   }
 
   @Test
