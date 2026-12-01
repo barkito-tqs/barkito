@@ -12,7 +12,7 @@ Feature: Hold fee for cancelled or expired reservations
     And it is 10:00
     And the user has a saved payment method
 
-  @BR8
+  @BR8 @BRK-1185
   Scenario: The hold fee of an expired reservation is charged to the saved card
     Given the user has reserved the boat "C-01"
     And 15:00 have passed
@@ -21,7 +21,7 @@ Feature: Hold fee for cancelled or expired reservations
     Then 3.75 € is charged to the user's card for the reservation
     And the user's debt is 0.00 €
 
-  @BR2 @BR8
+  @BR2 @BR8 @BRK-1186
   Scenario: A hold fee the card declines becomes debt
     Given the user has reserved the boat "C-01"
     And the user's card now declines payments
