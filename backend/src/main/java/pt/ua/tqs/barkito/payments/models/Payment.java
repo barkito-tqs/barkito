@@ -11,9 +11,10 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * One money movement of a trip at the payment gateway (US-17): its deposit, what was captured or
- * released of it, and the charge for what it did not cover. Rows are never changed: each movement
- * is a new row.
+ * One money movement at the payment gateway: of a trip (US-17), its deposit, what was captured or
+ * released of it, and the charge for what it did not cover; or of a reservation (US-19), its hold
+ * fee. A movement belongs to exactly one trip or one reservation. Rows are never changed, each
+ * movement is a new row, except a PENDING one, which is settled once when it is charged.
  */
 @Entity
 @Table(name = "payment")
@@ -24,8 +25,11 @@ public class Payment {
   @Column(name = "customer_id", nullable = false)
   private UUID customerId;
 
-  @Column(name = "trip_id", nullable = false)
+  @Column(name = "trip_id")
   private UUID tripId;
+
+  @Column(name = "reservation_id")
+  private UUID reservationId;
 
   @Enumerated(EnumType.STRING)
   @Column(nullable = false)
@@ -49,6 +53,7 @@ public class Payment {
   private Payment(
       UUID customerId,
       UUID tripId,
+      UUID reservationId,
       PaymentKind kind,
       PaymentStatus status,
       int amountCents,
@@ -56,7 +61,11 @@ public class Payment {
       Instant createdAt) {
     this.id = UUID.randomUUID();
     this.customerId = Objects.requireNonNull(customerId);
-    this.tripId = Objects.requireNonNull(tripId);
+    if ((tripId == null) == (reservationId == null)) {
+      throw new IllegalArgumentException("A payment belongs to exactly one trip or reservation");
+    }
+    this.tripId = tripId;
+    this.reservationId = reservationId;
     this.kind = Objects.requireNonNull(kind);
     this.status = Objects.requireNonNull(status);
     this.amountCents = amountCents;
@@ -73,7 +82,43 @@ public class Payment {
       int amountCents,
       String gatewayReference,
       Instant createdAt) {
-    return new Payment(customerId, tripId, kind, status, amountCents, gatewayReference, createdAt);
+    return new Payment(
+        customerId,
+        Objects.requireNonNull(tripId),
+        null,
+        kind,
+        status,
+        amountCents,
+        gatewayReference,
+        createdAt);
+  }
+
+  /** The hold fee of a reservation (BR8), waiting to be charged to the saved card (US-19). */
+  public static Payment pendingHoldFee(
+      UUID customerId, UUID reservationId, int amountCents, Instant createdAt) {
+    return new Payment(
+        customerId,
+        null,
+        Objects.requireNonNull(reservationId),
+        PaymentKind.HOLD_FEE,
+        PaymentStatus.PENDING,
+        amountCents,
+        null,
+        createdAt);
+  }
+
+  /**
+   * Settles a PENDING movement once it was charged ({@code CAPTURED}, with the gateway's reference)
+   * or could not be ({@code FAILED}, with none).
+   *
+   * @throws IllegalStateException when the movement is not PENDING
+   */
+  public void settle(PaymentStatus newStatus, String reference) {
+    if (status != PaymentStatus.PENDING) {
+      throw new IllegalStateException("Payment %s is already %s.".formatted(id, status));
+    }
+    this.status = Objects.requireNonNull(newStatus);
+    this.gatewayReference = reference;
   }
 
   public UUID id() {
@@ -84,8 +129,14 @@ public class Payment {
     return customerId;
   }
 
+  /** The trip of the movement; null for the hold fee of a reservation. */
   public UUID tripId() {
     return tripId;
+  }
+
+  /** The reservation of a hold fee; null for a movement of a trip. */
+  public UUID reservationId() {
+    return reservationId;
   }
 
   public PaymentKind kind() {
