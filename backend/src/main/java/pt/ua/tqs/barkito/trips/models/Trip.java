@@ -10,12 +10,14 @@ import jakarta.persistence.Version;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 
 /**
  * The use of a boat from unlock to its end. The customer is the subject of their token. The end,
- * the berth it ended in and the price in cents are null while the trip is IN_PROGRESS (US-13).
+ * the berth it ended in and the price in cents are null while the trip is IN_PROGRESS (US-13). A
+ * trip unlocked from a reservation keeps it, so its hold fee is added to the price (US-18, BR8).
  * {@code version} makes a stale copy refuse to overwrite a newer one, so a trip ends once.
  */
 @Entity
@@ -29,6 +31,9 @@ public class Trip {
 
   @Column(name = "boat_id", nullable = false)
   private UUID boatId;
+
+  @Column(name = "reservation_id")
+  private UUID reservationId;
 
   @Enumerated(EnumType.STRING)
   @Column(name = "boat_type", nullable = false)
@@ -54,10 +59,12 @@ public class Trip {
 
   protected Trip() {}
 
-  private Trip(String customerId, UUID boatId, BoatType boatType, Instant startedAt) {
+  private Trip(
+      String customerId, UUID boatId, UUID reservationId, BoatType boatType, Instant startedAt) {
     this.id = UUID.randomUUID();
     this.customerId = Objects.requireNonNull(customerId);
     this.boatId = Objects.requireNonNull(boatId);
+    this.reservationId = reservationId;
     this.boatType = Objects.requireNonNull(boatType);
     this.status = TripStatus.IN_PROGRESS;
     this.startedAt = Objects.requireNonNull(startedAt);
@@ -65,11 +72,24 @@ public class Trip {
 
   /** A trip that starts now, when the boat is unlocked (US-12). */
   public static Trip start(String customerId, UUID boatId, BoatType boatType, Instant now) {
-    return new Trip(customerId, boatId, boatType, now);
+    return new Trip(customerId, boatId, null, boatType, now);
   }
 
-  /** US-13: the trip ends in a berth now, and is charged its price (BR11). */
-  public void end(UUID berthId, Instant now) {
+  /** A trip that starts now on the boat of {@code converted}, unlocked by its customer (US-18). */
+  public static Trip start(Reservation converted, Instant now) {
+    if (converted.status() != ReservationStatus.CONVERTED) {
+      throw new IllegalStateException(
+          "Reservation %s is %s, not CONVERTED".formatted(converted.id(), converted.status()));
+    }
+    return new Trip(
+        converted.customerId(), converted.boatId(), converted.id(), converted.boatType(), now);
+  }
+
+  /**
+   * US-13: the trip ends in a berth now, and is charged its price (BR11) plus the hold fee of its
+   * reservation (BR8), {@link TripPrice#NO_HOLD_FEE} without one.
+   */
+  public void end(UUID berthId, Instant now, int holdFeeCents) {
     if (status != TripStatus.IN_PROGRESS) {
       throw new IllegalStateException("Trip " + id + " has already ended");
     }
@@ -77,8 +97,7 @@ public class Trip {
     this.endedAt = Objects.requireNonNull(now);
     this.endBerthId = Objects.requireNonNull(berthId);
     this.priceCents =
-        TripPrice.of(boatType, Duration.between(startedAt, now), TripPrice.NO_HOLD_FEE)
-            .totalCents();
+        TripPrice.of(boatType, Duration.between(startedAt, now), holdFeeCents).totalCents();
   }
 
   public UUID id() {
@@ -91,6 +110,11 @@ public class Trip {
 
   public UUID boatId() {
     return boatId;
+  }
+
+  /** The reservation the trip started from, empty for a trip unlocked without one. */
+  public Optional<UUID> reservationId() {
+    return Optional.ofNullable(reservationId);
   }
 
   public BoatType boatType() {

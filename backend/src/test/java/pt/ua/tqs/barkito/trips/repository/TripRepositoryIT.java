@@ -19,6 +19,7 @@ import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 import pt.ua.tqs.barkito.trips.models.Trip;
+import pt.ua.tqs.barkito.trips.models.TripPrice;
 import pt.ua.tqs.barkito.trips.models.TripStatus;
 
 @DataJpaTest
@@ -53,7 +54,10 @@ class TripRepositoryIT {
   @Test
   void findsTheTripInProgressOfACustomer() {
     Trip ended = aTripOf(customer);
-    ended.end(berths.saveAndFlush(Berth.create(dock.id(), 1)).id(), TEN_O_CLOCK.plusSeconds(60));
+    ended.end(
+        berths.saveAndFlush(Berth.create(dock.id(), 1)).id(),
+        TEN_O_CLOCK.plusSeconds(60),
+        TripPrice.NO_HOLD_FEE);
     trips.saveAndFlush(ended);
     trips.saveAndFlush(aTripOf("someone-else-" + UUID.randomUUID()));
     Trip inProgress = trips.saveAndFlush(aTripOf(customer));
@@ -66,7 +70,7 @@ class TripRepositoryIT {
   void storesWhereAndWhenATripEndedAndItsPrice() {
     Berth berth = berths.saveAndFlush(Berth.create(dock.id(), 1));
     Trip trip = aTripOf(customer);
-    trip.end(berth.id(), TEN_O_CLOCK.plusSeconds(740));
+    trip.end(berth.id(), TEN_O_CLOCK.plusSeconds(740), TripPrice.NO_HOLD_FEE);
     trips.saveAndFlush(trip);
 
     Trip stored = trips.findById(trip.id()).orElseThrow();

@@ -36,6 +36,7 @@ import pt.ua.tqs.barkito.payments.application.DepositService;
 import pt.ua.tqs.barkito.trips.models.Trip;
 import pt.ua.tqs.barkito.trips.models.TripStatus;
 import pt.ua.tqs.barkito.trips.port.BoatControl;
+import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
 import pt.ua.tqs.barkito.trips.repository.TripRepository;
 
 /** US-13: ending a trip at a dock. */
@@ -53,6 +54,8 @@ class TripServiceTest {
 
   @Mock private TripRepository trips;
 
+  @Mock private ReservationRepository reservations;
+
   @Mock private BoatService boats;
 
   @Mock private BoatControl boatControl;
@@ -68,7 +71,7 @@ class TripServiceTest {
 
   @BeforeEach
   void aCustomerOnATripInABoatMooredInABerth() {
-    service = new TripService(trips, boats, docks, boatControl, deposits, clock);
+    service = new TripService(trips, reservations, boats, docks, boatControl, deposits, clock);
     BoatStatus moored = new BoatStatus(80, BERTH, null, false, true, List.of());
     boat =
         Boat.restore(
