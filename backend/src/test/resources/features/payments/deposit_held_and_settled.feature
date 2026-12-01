@@ -7,7 +7,7 @@ Feature: Deposit held and settled
   (US-12) calls the deposit hold before the unlock command, and ending a trip (US-13) settles it
   with the amount due. The fake declines every payment of the card "pm_fake_decline".
 
-  @BR13
+  @BR13 @BRK-1197
   Scenario Outline: The deposit of the boat type is held when the trip starts
     Given an end user whose card accepts payments
     When a trip on a <type> boat starts
@@ -18,7 +18,7 @@ Feature: Deposit held and settled
       | STANDARD | 30.00   |
       | XL       | 60.00   |
 
-  @BR13
+  @BR13 @BRK-1198
   Scenario Outline: The amount due is captured up to the deposit and the rest is released
     Given an end user whose card accepts payments
     And a trip on a STANDARD boat has started
@@ -33,7 +33,7 @@ Feature: Deposit held and settled
       | 30.00 | 30.00    | 0.00     |
       | 0.00  | 0.00     | 30.00    |
 
-  @BR2 @BR13
+  @BR2 @BR13 @BRK-1199
   Scenario: The amount above the deposit is charged to the card at once
     Given an end user whose card accepts payments
     And a trip on a STANDARD boat has started
@@ -43,7 +43,7 @@ Feature: Deposit held and settled
     And the end user's debt is 0.00 €
     And the end user may still reserve or unlock a boat
 
-  @BR2 @BR13
+  @BR2 @BR13 @BRK-1200
   Scenario: An amount above the deposit that the card declines becomes debt
     Given an end user whose card accepts payments
     And a trip on a STANDARD boat has started
@@ -54,7 +54,7 @@ Feature: Deposit held and settled
     And the end user's debt is 0.01 €
     And the end user may no longer reserve or unlock a boat
 
-  @BR13
+  @BR13 @BRK-1201
   Scenario: A declined deposit holds nothing
     Given an end user whose card declines payments
     When a trip on a STANDARD boat starts
