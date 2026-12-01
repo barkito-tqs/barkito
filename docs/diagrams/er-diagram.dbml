@@ -135,7 +135,7 @@ Table problem_report { // PLANNED: no table yet, added with US-38
 }
 
 // ---------- Payments ----------
-Table payment { // V6 (US-17), V8 (US-19); RECOVERY_FEE comes with US-25
+Table payment { // V6 (US-17), V9 (US-19); RECOVERY_FEE comes with US-25
   id uuid [pk]
   customer_id uuid [not null, ref: > customer.id]
   trip_id uuid [note: 'no FK until trip exists (US-12); null for a hold fee. Exactly one of trip_id and reservation_id is set']
