@@ -81,6 +81,7 @@ Tests mirror the main package. Each test runs at the narrowest level that proves
 | Endpoint authorization | `accounts/adapter/security/EndpointAuthorizationTest` | One row per endpoint and role. Every new endpoint adds a row. |
 | Acceptance (Gherkin) | `src/test/resources/features/<module>/*.feature`, steps in `bdd/` | Cucumber with Spring. |
 | Architecture | `ArchitectureTest` | ArchUnit. |
+| API (HTTP) | `<module>/*ApiIT`, extending `ApiIntegrationTest` | REST Assured against the whole app on a random port, with real dev tokens, a fixed clock (10:00 Lisbon) and the shared PostgreSQL container. Each test removes the rows it stored. |
 | Integration | `*IT` classes (Spring context, concurrency, API documentation) | Failsafe, against the shared PostgreSQL container. Surefire runs the `*Test` classes, Failsafe the `*IT` ones; `./mvnw verify` runs both. |
 
 ## Web UI
