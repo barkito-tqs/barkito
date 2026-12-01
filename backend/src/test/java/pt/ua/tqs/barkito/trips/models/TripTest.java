@@ -32,7 +32,7 @@ class TripTest {
     Trip trip = aTrip();
     Instant ended = UNLOCKED.plus(Duration.ofMinutes(12).plusSeconds(20));
 
-    trip.end(BERTH, ended);
+    trip.end(BERTH, ended, TripPrice.NO_HOLD_FEE);
 
     assertThat(trip.status()).isEqualTo(TripStatus.ENDED);
     assertThat(trip.endedAt()).isEqualTo(ended);
@@ -43,9 +43,33 @@ class TripTest {
   @Test
   void aTripEndsOnlyOnce() {
     Trip trip = aTrip();
-    trip.end(BERTH, UNLOCKED.plusSeconds(60));
+    trip.end(BERTH, UNLOCKED.plusSeconds(60), TripPrice.NO_HOLD_FEE);
 
-    assertThatThrownBy(() -> trip.end(BERTH, UNLOCKED.plusSeconds(120)))
+    assertThatThrownBy(() -> trip.end(BERTH, UNLOCKED.plusSeconds(120), TripPrice.NO_HOLD_FEE))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void aTripFromAReservationAddsItsHoldFeeToThePrice() {
+    Reservation reservation =
+        Reservation.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED);
+    Instant unlocked = UNLOCKED.plus(Duration.ofMinutes(4).plusSeconds(20));
+    reservation.convert(unlocked);
+    Trip trip = Trip.start(reservation, unlocked);
+
+    trip.end(
+        BERTH, unlocked.plus(Duration.ofMinutes(12).plusSeconds(20)), reservation.holdFeeCents());
+
+    assertThat(trip.reservationId()).contains(reservation.id());
+    assertThat(trip.priceCents()).isEqualTo(875);
+  }
+
+  @Test
+  void onlyAConvertedReservationStartsATrip() {
+    Reservation active =
+        Reservation.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED);
+
+    assertThatThrownBy(() -> Trip.start(active, UNLOCKED))
         .isInstanceOf(IllegalStateException.class);
   }
 }

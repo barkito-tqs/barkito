@@ -29,6 +29,7 @@ The Flyway migrations in `backend/src/main/resources/db/migration` create 11 of 
 | `V5__reservation_end.sql` | `reservation.end_reason`, `hold_fee_cents` and `version` (US-11) |
 | `V6__payments.sql` | `payment` (US-17: deposit, capture, release and charge of a trip) |
 | `V7__trip.sql` | `trip` (US-13: from unlock to its end in a berth, with its price) |
+| `V8__trip_reservation.sql` | `trip.reservation_id` (US-18: the reservation a trip started from, whose hold fee is added to its price) |
 
 The other tables in the DBML (`telemetry_reading`, `problem_report`, `sla_policy`, `usage_rules`, `boat_type_rules`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
 
@@ -72,7 +73,7 @@ The migrations follow the code, which reached some tables before the stories tha
 | `customer.payment_method_expiry` | the first day of the month | the month | A `date` column holds the expiry month (`YearMonthAsFirstDay`). |
 | `reservation.boat_type` | present, references `boat_type.code` | not in the first ER | The reservation records the type of the boat it held. |
 | `payment.trip_id` | no FK | references `trip.id` | The deposit tests hold deposits for trip ids with no `trip` row; the FK can come once unlocking (US-12) creates every trip. |
-| `trip` | `customer_id` as the token subject, `boat_type`, `end_berth_id`, `price_cents`, `version`; no `reservation_id`, docks, `passengers`, `end_reason` or price breakdown | the DBML `trip` | US-13 needed only the end in a berth and the BR11 price; unlocking (US-12), overtime (US-20) and the trip-ending stories (US-14, US-15) add the rest. |
+| `trip` | `customer_id` as the token subject, `boat_type`, `end_berth_id`, `price_cents`, `version`, `reservation_id` (V8); no docks, `passengers`, `end_reason` or price breakdown | the DBML `trip` | US-13 needed only the end in a berth and the BR11 price; unlocking (US-12), overtime (US-20) and the trip-ending stories (US-14, US-15) add the rest. |
 | `ticket.technician_id` | nullable | `not null` | A ticket stays open and unassigned while no technician has room (BR17). |
 | `ticket.type` | no FK | FK to `sla_policy.ticket_type` | `sla_policy` is planned (US-26); the SLA values are code constants until then. |
 | `boat` status columns (`battery_level`, `latitude`, `longitude`, `plugged_in`) | nullable | `not null` battery and charger | A boat has no reading until the first telemetry arrives. |

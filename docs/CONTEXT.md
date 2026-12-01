@@ -140,6 +140,10 @@ _Avoid_: Complaint, issue
 The card an end user saves in their account. It is valid until the end of its expiry month (BR2).
 _Avoid_: Wallet, card on file
 
+**Trip price**:
+What an end user pays for a trip: the unlock fee, every started minute (at least one) and, when the trip started from a reservation, its hold fee.
+_Avoid_: Fare, trip cost
+
 **Unlock fee**:
 The fixed part of a trip's price.
 _Avoid_: Base fee, start fee

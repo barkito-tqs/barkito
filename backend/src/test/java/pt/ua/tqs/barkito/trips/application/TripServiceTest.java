@@ -33,9 +33,11 @@ import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.models.Dock;
 import pt.ua.tqs.barkito.fleet.models.Position;
 import pt.ua.tqs.barkito.payments.application.DepositService;
+import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.Trip;
 import pt.ua.tqs.barkito.trips.models.TripStatus;
 import pt.ua.tqs.barkito.trips.port.BoatControl;
+import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
 import pt.ua.tqs.barkito.trips.repository.TripRepository;
 
 /** US-13: ending a trip at a dock. */
@@ -47,11 +49,14 @@ class TripServiceTest {
   private static final Instant ENDED = Instant.parse("2026-11-30T10:12:20Z");
   private static final UUID BERTH = UUID.randomUUID();
   private static final int PRICE_OF_12_MIN_20_S = 750;
+  private static final int HOLD_FEE_OF_4_MIN_20_S = 125;
   private static final UUID DOCK = UUID.randomUUID();
   private static final Position ON_THE_CANAL = new Position(40.6365, -8.6430);
   private static final Position DOCK_POSITION = new Position(40.6418, -8.6646);
 
   @Mock private TripRepository trips;
+
+  @Mock private ReservationRepository reservations;
 
   @Mock private BoatService boats;
 
@@ -68,7 +73,7 @@ class TripServiceTest {
 
   @BeforeEach
   void aCustomerOnATripInABoatMooredInABerth() {
-    service = new TripService(trips, boats, docks, boatControl, deposits, clock);
+    service = new TripService(trips, reservations, boats, docks, boatControl, deposits, clock);
     BoatStatus moored = new BoatStatus(80, BERTH, null, false, true, List.of());
     boat =
         Boat.restore(
@@ -116,6 +121,20 @@ class TripServiceTest {
 
     verify(boatControl).lock("T-01");
     verify(deposits).settle(trip.id(), PRICE_OF_12_MIN_20_S);
+  }
+
+  @Test
+  void aTripFromAReservationSettlesItsPricePlusTheHoldFee() {
+    Reservation reservation = Reservation.start(CUSTOMER, boat.id(), BoatType.STANDARD, UNLOCKED);
+    reservation.convert(UNLOCKED.plusSeconds(260));
+    Trip fromReservation = Trip.start(reservation, UNLOCKED);
+    when(trips.findLockedByCustomerIdAndStatus(CUSTOMER, TripStatus.IN_PROGRESS))
+        .thenReturn(Optional.of(fromReservation));
+    when(reservations.findById(reservation.id())).thenReturn(Optional.of(reservation));
+
+    service.endCurrentTrip(CUSTOMER);
+
+    verify(deposits).settle(fromReservation.id(), PRICE_OF_12_MIN_20_S + HOLD_FEE_OF_4_MIN_20_S);
   }
 
   @Test
