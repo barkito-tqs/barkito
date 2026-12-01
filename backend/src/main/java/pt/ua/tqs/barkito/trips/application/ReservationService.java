@@ -26,6 +26,7 @@ import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStateChanged;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.maintenance.models.OperatingHours;
+import pt.ua.tqs.barkito.payments.application.HoldFeeService;
 import pt.ua.tqs.barkito.trips.models.CustomerProfile;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.ReservationEndReason;
@@ -60,6 +61,7 @@ public class ReservationService {
   private final BoatService boats;
   private final CustomerProfiles profiles;
   private final CustomerService customers;
+  private final HoldFeeService holdFees;
   private final Clock clock;
   private final ApplicationEventPublisher events;
 
@@ -68,12 +70,14 @@ public class ReservationService {
       BoatService boats,
       CustomerProfiles profiles,
       CustomerService customers,
+      HoldFeeService holdFees,
       Clock clock,
       ApplicationEventPublisher events) {
     this.reservations = reservations;
     this.boats = boats;
     this.profiles = profiles;
     this.customers = customers;
+    this.holdFees = holdFees;
     this.clock = clock;
     this.events = events;
   }
@@ -224,12 +228,13 @@ public class ReservationService {
   }
 
   /**
-   * Stores the ended reservation, frees its boat unless a fault took it to repair, and announces
-   * the fee for payments (US-19). The boat is freed only while it is still RESERVED: a refused
-   * change inside the transaction would roll back the whole end.
+   * Stores the ended reservation, records its hold fee for payments to charge (US-19), frees its
+   * boat unless a fault took it to repair, and announces the end. The boat is freed only while it
+   * is still RESERVED: a refused change inside the transaction would roll back the whole end.
    */
   private Reservation finish(Reservation ended) {
     Reservation saved = reservations.saveAndFlush(ended);
+    holdFees.recordPending(saved.id(), saved.customerId(), saved.holdFeeCents());
     if (saved.endReason() != ReservationEndReason.BOAT_FAULT) {
       boats
           .findById(saved.boatId())

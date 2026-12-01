@@ -5,10 +5,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Removes the docks, berths, boats, reservations, trips, tickets and Field Technicians a scenario
- * stored in PostgreSQL, so that the fixed codes and names of the features ("B-16", "Old Market")
- * are free again for the next scenario. The docks and technicians the dev profile seeds, and their
- * boats, stay: other tests read them. Rows go in the order their foreign keys allow.
+ * Removes the docks, berths, boats, reservations and their hold fees, trips, tickets and Field
+ * Technicians a scenario stored in PostgreSQL, so that the fixed codes and names of the features
+ * ("B-16", "Old Market") are free again for the next scenario. The docks and technicians the dev
+ * profile seeds, and their boats, stay: other tests read them. Rows go in the order their foreign
+ * keys allow.
  *
  * <p>It assumes scenarios and integration tests run sequentially in one JVM: parallel execution in
  * the same JVM would let its blanket deletes remove the rows of other tests. The seeded rows stay
@@ -48,6 +49,10 @@ public class ScenarioCleanup {
         "delete from ticket where boat_id in (%s) or technician_id in (%s)"
             .formatted(scenarioBoats, scenarioTechnicians),
         ticketArgs);
+    jdbc.update(
+        "delete from payment where reservation_id in (select id from reservation where boat_id in (%s))"
+            .formatted(scenarioBoats),
+        SEEDED_DOCK);
     jdbc.update(
         "delete from reservation where boat_id in (%s)".formatted(scenarioBoats), SEEDED_DOCK);
     jdbc.update("delete from trip where boat_id in (%s)".formatted(scenarioBoats), SEEDED_DOCK);
