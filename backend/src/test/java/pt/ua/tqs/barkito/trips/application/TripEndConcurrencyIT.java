@@ -1,0 +1,152 @@
+package pt.ua.tqs.barkito.trips.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Instant;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.context.ImportTestcontainers;
+import pt.ua.tqs.barkito.PostgresTestcontainer;
+import pt.ua.tqs.barkito.accounts.application.CustomerService;
+import pt.ua.tqs.barkito.fleet.application.DockDetails;
+import pt.ua.tqs.barkito.fleet.application.DockService;
+import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatState;
+import pt.ua.tqs.barkito.fleet.models.BoatStatus;
+import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.fleet.models.TestDocks;
+import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
+import pt.ua.tqs.barkito.payments.application.DepositService;
+import pt.ua.tqs.barkito.payments.models.PaymentKind;
+import pt.ua.tqs.barkito.payments.repository.PaymentRepository;
+import pt.ua.tqs.barkito.trips.models.Trip;
+import pt.ua.tqs.barkito.trips.models.TripStatus;
+import pt.ua.tqs.barkito.trips.repository.TripRepository;
+
+/**
+ * BR14 under load: two boats cannot end a trip in the same berth, even when their telemetry places
+ * both in it at once. The real services and PostgreSQL; the database is shared with the other
+ * tests, so the dock and the boats here are this test's own.
+ */
+@SpringBootTest
+@ImportTestcontainers(PostgresTestcontainer.class)
+class TripEndConcurrencyIT {
+
+  private static final int USERS = 5;
+  private static final Instant UNLOCKED = Instant.parse("2026-11-30T10:00:00Z");
+
+  @Autowired private TripService service;
+
+  @Autowired private DockService docks;
+
+  @Autowired private BoatRepository boats;
+
+  @Autowired private TripRepository trips;
+
+  @Autowired private CustomerService customers;
+
+  @Autowired private DepositService deposits;
+
+  @Autowired private PaymentRepository payments;
+
+  /** An end user on a trip in a boat that reports being moored in the berth. */
+  private String aUserOnATripMooredIn(UUID berth, UUID dock) {
+    String subject = "user-" + UUID.randomUUID();
+    customers.linkGatewayCustomer(subject, "cus_test");
+    customers.savePaymentMethod(subject, "pm_test", YearMonth.of(2034, 12));
+    String code = "E-" + UUID.randomUUID().toString().substring(0, 8);
+    BoatStatus moored = new BoatStatus(80, berth, null, false, true, List.of());
+    Boat boat =
+        boats.save(
+            Boat.restore(
+                UUID.randomUUID(), code, BoatType.STANDARD, dock, BoatState.IN_USE, moored));
+    Trip trip = trips.save(Trip.start(subject, boat.id(), BoatType.STANDARD, UNLOCKED));
+    deposits.hold(subject, trip.id(), BoatType.STANDARD);
+    return subject;
+  }
+
+  /** Ends the trips of the users at the same moment; null for each end that succeeded. */
+  private List<Throwable> endAtOnce(List<String> users) throws Exception {
+    ExecutorService pool = Executors.newFixedThreadPool(users.size());
+    CountDownLatch start = new CountDownLatch(1);
+    try {
+      List<Future<TripDetails>> results = new ArrayList<>();
+      for (String user : users) {
+        Callable<TripDetails> end =
+            () -> {
+              start.await();
+              return service.endCurrentTrip(user);
+            };
+        results.add(pool.submit(end));
+      }
+      start.countDown();
+      List<Throwable> outcomes = new ArrayList<>();
+      for (Future<TripDetails> result : results) {
+        try {
+          result.get();
+          outcomes.add(null);
+        } catch (ExecutionException failed) {
+          outcomes.add(failed.getCause());
+        }
+      }
+      return outcomes;
+    } finally {
+      pool.shutdownNow();
+    }
+  }
+
+  private DockDetails aDockWithOneBerth() {
+    return docks.register("Concurrency " + UUID.randomUUID(), null, TestDocks.CANAL, 1);
+  }
+
+  @Test
+  void ofFiveBoatsEndingTheirTripsInOneBerthExactlyOneEndsThere() throws Exception {
+    DockDetails dock = aDockWithOneBerth();
+    UUID berth = dock.berths().get(0).id();
+    List<String> users = new ArrayList<>();
+    for (int i = 0; i < USERS; i++) {
+      users.add(aUserOnATripMooredIn(berth, dock.dock().id()));
+    }
+
+    List<Throwable> outcomes = endAtOnce(users);
+
+    assertThat(outcomes).filteredOn(Objects::isNull).hasSize(1);
+    assertThat(outcomes)
+        .filteredOn(Objects::nonNull)
+        .allSatisfy(
+            refused ->
+                assertThat(refused)
+                    .isInstanceOfSatisfying(
+                        TripEndRefusedException.class,
+                        e -> assertThat(e.reason()).isEqualTo(TripEndRefusal.BERTH_TAKEN)));
+  }
+
+  /** A double click or a retry: the trip ends once, and the other request finds no trip. */
+  @Test
+  void aTripEndedTwiceAtOnceEndsOnceAndIsSettledOnce() throws Exception {
+    DockDetails dock = aDockWithOneBerth();
+    String user = aUserOnATripMooredIn(dock.berths().get(0).id(), dock.dock().id());
+    UUID trip = trips.findByCustomerIdAndStatus(user, TripStatus.IN_PROGRESS).orElseThrow().id();
+
+    List<Throwable> outcomes = endAtOnce(List.of(user, user));
+
+    assertThat(outcomes).filteredOn(Objects::isNull).hasSize(1);
+    assertThat(outcomes)
+        .filteredOn(Objects::nonNull)
+        .singleElement()
+        .isInstanceOf(NoTripInProgressException.class);
+    assertThat(payments.findByTripIdAndKind(trip, PaymentKind.CAPTURE)).isPresent();
+  }
+}

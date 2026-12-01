@@ -11,6 +11,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: ApiStatus,
     message: string,
+    /** The whole Problem Details body, for members beyond the detail (e.g. why it was refused). */
+    readonly problem: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -29,15 +31,15 @@ const MESSAGES: Partial<Record<number, string>> = {
 };
 
 async function problemOf(response: Response): Promise<ApiError> {
-  let detail: string | undefined;
+  let problem: Record<string, unknown> = {};
   try {
-    const body = (await response.json()) as { detail?: string };
-    detail = body.detail;
+    problem = (await response.json()) as Record<string, unknown>;
   } catch {
     // Not a Problem Details body; fall back to a generic message.
   }
+  const detail = typeof problem.detail === 'string' ? problem.detail : undefined;
   const message = detail ?? MESSAGES[response.status] ?? 'Something went wrong.';
-  return new ApiError(response.status as ApiStatus, message);
+  return new ApiError(response.status as ApiStatus, message, problem);
 }
 
 async function request<T>(

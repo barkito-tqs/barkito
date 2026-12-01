@@ -365,4 +365,38 @@ class BoatTest {
         .isInstanceOf(BoatTransitionRefusedException.class)
         .hasMessageContaining(state.name());
   }
+
+  /** BR20 at the end of a trip: a fault or reported problem first, then the charger and battery. */
+  @ParameterizedTest(name = "plugged in {0}, battery {1} %, fault {2}, problem {3} -> {4}")
+  @CsvSource({
+    "true, 29, false, false, CHARGING",
+    "true, 30, false, false, AVAILABLE",
+    "false, 29, false, false, CHARGE_REQUIRED",
+    "false, 30, false, false, AVAILABLE",
+    "true, 80, true, false, REPAIR_REQUIRED",
+    "true, 80, false, true, REPAIR_REQUIRED"
+  })
+  void aBoatAtTheEndOfATripFollowsBr20(
+      boolean pluggedIn,
+      int batteryPercent,
+      boolean fault,
+      boolean problemReported,
+      BoatState expected) {
+    List<String> faults = fault ? List.of("MOTOR") : List.of();
+    Boat boat = boatReporting(BoatState.IN_USE, pluggedIn, batteryPercent, faults);
+
+    boat.endTrip(problemReported);
+
+    assertThat(boat.state()).isEqualTo(expected);
+  }
+
+  @ParameterizedTest
+  @EnumSource(value = BoatState.class, names = "IN_USE", mode = EnumSource.Mode.EXCLUDE)
+  void onlyABoatInUseEndsATrip(BoatState state) {
+    Boat boat = boatReporting(state, true, FULL_BATTERY, List.of());
+
+    assertThatThrownBy(() -> boat.endTrip(false))
+        .isInstanceOf(BoatTransitionRefusedException.class)
+        .hasMessageContaining(state.name());
+  }
 }

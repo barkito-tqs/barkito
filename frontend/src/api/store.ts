@@ -1,11 +1,9 @@
 import { useSyncExternalStore } from 'react';
-import { tripCharges } from '../domain/pricing';
 import {
   RULES,
   batteryAlert,
   canUnlockAt,
   fitsCapacity,
-  freeBerths,
   isBookable,
   meetsMinimumAge,
 } from '../domain/rules';
@@ -33,8 +31,6 @@ import { BOATS, DOCKS, TECHNICIANS, USERS, seedTickets, seedTrips } from './mock
  */
 
 export { ApiError };
-
-export type ProblemCategory = 'ENGINE' | 'HULL' | 'BATTERY' | 'OTHER';
 
 export interface Notice {
   id: number;
@@ -264,76 +260,6 @@ export function unlock(userId: string, code: string, passengers: number): Trip {
     }),
   });
   return trip;
-}
-
-/** US-13 + US-38: end the trip at a dock with a free berth, optionally reporting a problem. */
-export function endTrip(
-  userId: string,
-  dockId: string,
-  pluggedIn: boolean,
-  problem?: { category: ProblemCategory; note: string },
-): Trip {
-  const trip = activeTripOf(userId);
-  if (!trip) throw new ApiError(404, 'You have no trip in progress.');
-  const dock = state.docks.find((d) => d.id === dockId);
-  if (!dock) throw new ApiError(404, 'Unknown dock.');
-  if (freeBerths(dock, state.boats) === 0) {
-    throw new ApiError(409, `${dock.name} has no free berth. Go to another dock to end your trip.`);
-  }
-  const boat = findBoat(trip.boatId);
-  const seconds = (Date.now() - trip.startedAt) / 1000;
-  const charges = tripCharges(boat.type, seconds, trip.holdSeconds, state.settings.maxTripMinutes);
-  const usedBerths = state.boats.filter((b) => b.dockId === dockId).map((b) => b.berth);
-  const berth =
-    Array.from({ length: dock.berthsInService }, (_, i) => i + 1).find(
-      (n) => !usedBerths.includes(n),
-    ) ?? 1;
-
-  // BR20: a reported problem takes priority, then the charger, then the battery.
-  let next: Boat['state'];
-  if (problem) next = 'REPAIR_REQUIRED';
-  else if (pluggedIn) next = boat.battery >= RULES.minBattery ? 'AVAILABLE' : 'CHARGING';
-  else next = boat.battery >= RULES.minBattery ? 'AVAILABLE' : 'CHARGE_REQUIRED';
-
-  const ended: Trip = { ...trip, endedAt: Date.now(), toDockId: dockId, totalCents: charges.total };
-  let tickets = state.tickets;
-  if (next === 'REPAIR_REQUIRED' || next === 'CHARGE_REQUIRED') {
-    tickets = [
-      ...tickets,
-      openTicket(next === 'REPAIR_REQUIRED' ? 'REPAIR' : 'CHARGE', boat.id, dockId, problem?.note),
-    ];
-  }
-  set({
-    trips: state.trips.map((t) => (t.id === trip.id ? ended : t)),
-    boats: patchBoat(boat.id, { state: next, dockId, berth, pluggedIn }),
-    tickets,
-  });
-  return ended;
-}
-
-/** US-21 / US-39: assign to the technician who covers the dock, else the one with the fewest open tickets. */
-function openTicket(
-  type: TicketType,
-  boatId: string,
-  dockId: string | null,
-  note?: string,
-): Ticket {
-  const covering = state.technicians.find((t) => t.dockId === dockId);
-  const openCount = (id: string) =>
-    state.tickets.filter((t) => t.technicianId === id && !t.closedAt).length;
-  const fallback = [...state.technicians].sort((a, b) => openCount(a.id) - openCount(b.id))[0];
-  const technician = covering ?? fallback;
-  const openedAt = Date.now();
-  return {
-    id: `T-${Math.floor(openedAt / 1000) % 100000}`,
-    type,
-    boatId,
-    technicianId: technician.id,
-    openedAt,
-    dueAt: openedAt + state.settings.slaHours[type] * 60 * 60 * 1000,
-    closedAt: null,
-    notes: note ? [`Reported by the user: ${note}`] : [],
-  };
 }
 
 // ---------- Operator (US-03 to US-06, US-23, US-39) ----------

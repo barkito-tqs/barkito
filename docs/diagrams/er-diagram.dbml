@@ -104,7 +104,7 @@ Table reservation {
   }
 }
 
-Table trip { // PLANNED: no table yet, added with US-11 and US-14
+Table trip { // V7__trip.sql (US-13); DEVIATION: see er-diagram.md for the columns that differ
   id uuid [pk]
   customer_id uuid [not null, ref: > customer.id]
   boat_id uuid [not null, ref: > boat.id]

@@ -13,25 +13,25 @@ public enum BoatType {
   private final int minimumAge;
   private final int holdCentsPerMinute;
   private final int depositCents;
-  private final int unlockCents;
+  private final int unlockFeeCents;
   private final int tripCentsPerMinute;
 
   BoatType(
       int minimumAge,
       int holdCentsPerMinute,
       int depositCents,
-      int unlockCents,
+      int unlockFeeCents,
       int tripCentsPerMinute) {
     this.minimumAge = minimumAge;
     this.holdCentsPerMinute = holdCentsPerMinute;
     this.depositCents = depositCents;
-    this.unlockCents = unlockCents;
+    this.unlockFeeCents = unlockFeeCents;
     this.tripCentsPerMinute = tripCentsPerMinute;
   }
 
   /** BR11: the fixed part of the price of a trip of this type. */
-  public int unlockCents() {
-    return unlockCents;
+  public int unlockFeeCents() {
+    return unlockFeeCents;
   }
 
   /** BR11: the price of each started minute of a trip of this type. */

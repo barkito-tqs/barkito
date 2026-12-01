@@ -1,4 +1,4 @@
-import { BatteryWarning, CheckCircle2, Clock, Navigation, QrCode, Ship, Timer } from 'lucide-react';
+import { BatteryWarning, CheckCircle2, Clock, QrCode, Ship, Timer } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -7,23 +7,22 @@ import {
   latestReservation,
   type ActiveReservation,
 } from '../../api/reservations';
-import { ApiError, activeTripOf, endTrip, useStore, type ProblemCategory } from '../../api/store';
-import { useUser } from '../../auth/session';
+import { ApiError, useStore } from '../../api/store';
+import {
+  currentTrip,
+  endCurrentTrip,
+  freeBerthsPerDock,
+  tripEndRefusalOf,
+  type ApiTrip,
+  type DockFreeBerths,
+  type NearestDock,
+} from '../../api/trips';
 import { CanalMap } from '../../components/CanalMap';
 import { Alert, Battery, Empty, PageHead, TypeChip } from '../../components/ui';
 import { PRICES, formatCents, holdFee, tripCharges } from '../../domain/pricing';
-import { batteryAlert, freeBerths, nearestDockWithFreeBerth } from '../../domain/rules';
-import type { Trip } from '../../domain/types';
-import { formatClock, formatTime } from '../../lib/format';
+import { batteryAlert } from '../../domain/rules';
+import { formatClock, formatDuration, formatTime } from '../../lib/format';
 import { useNow } from '../../lib/useNow';
-import { TripReceipt } from './TripReceipt';
-
-const PROBLEMS: { value: ProblemCategory; label: string }[] = [
-  { value: 'ENGINE', label: 'Engine' },
-  { value: 'HULL', label: 'Hull' },
-  { value: 'BATTERY', label: 'Battery' },
-  { value: 'OTHER', label: 'Other' },
-];
 
 /** How often a reservation past its expiry is asked again while the server still holds it. */
 const EXPIRY_RETRY_MS = 5000;
@@ -106,18 +105,16 @@ function useReservation() {
 
 /** Reservation countdown (US-10, US-11) and the trip in progress (US-08, US-13, US-20, US-38). */
 export function MyTrip() {
-  const user = useUser();
-  useStore((s) => s.trips);
-  const [ended, setEnded] = useState<Trip | null>(null);
+  const [ended, setEnded] = useState<ApiTrip | null>(null);
   const [cancelled, setCancelled] = useState<ActiveReservation | null>(null);
   const onCancelled = useCallback((ended: ActiveReservation) => {
     if (endedNotice(ended)) markNoticeSeen(ended.id);
     setCancelled(ended);
   }, []);
   const { reservation, notice, error, reload, dismissNotice } = useReservation();
-  const trip = activeTripOf(user.id);
+  const trip = useCurrentTrip();
 
-  if (trip) return <TripInProgress trip={trip} onEnded={setEnded} />;
+  if (trip && !ended) return <TripInProgress trip={trip} onEnded={setEnded} />;
   if (reservation && !cancelled) {
     return (
       <ReservationCountdown
@@ -134,7 +131,25 @@ export function MyTrip() {
         <Alert tone="ok">
           The boat is locked and the deposit is released, minus the amount below.
         </Alert>
-        <TripReceipt trip={ended} />
+        <article className="card receipt">
+          <header className="row between">
+            <h3>
+              <span className="code" translate="no">
+                {ended.boatCode}
+              </span>{' '}
+              <TypeChip type={ended.boatType} />
+            </h3>
+            <p className="small muted">
+              {formatDuration(Date.parse(ended.endedAt ?? '') - Date.parse(ended.startedAt))}
+            </p>
+          </header>
+          <dl className="facts">
+            <div className="total">
+              <dt>Total</dt>
+              <dd>{formatCents(ended.priceCents ?? 0)}</dd>
+            </div>
+          </dl>
+        </article>
         <div className="row">
           <Link to="/boats" className="btn btn-primary">
             Find Another Boat
@@ -327,47 +342,78 @@ function ReservationCountdown({ reservation, onCancelled, onExpired }: Reservati
   );
 }
 
-function TripInProgress({ trip, onEnded }: { trip: Trip; onEnded: (t: Trip) => void }) {
-  const user = useUser();
+/** The user's trip in progress from the REST API (US-13), or null when there is none. */
+function useCurrentTrip() {
+  const [trip, setTrip] = useState<ApiTrip | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    currentTrip()
+      .then((found) => {
+        if (live) setTrip(found);
+      })
+      .catch(() => {
+        if (live) setTrip(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  return trip;
+}
+
+/** The free berths of each dock from the REST API (BR14); empty until they load. */
+function useFreeBerths() {
+  const [docks, setDocks] = useState<DockFreeBerths[]>([]);
+
+  useEffect(() => {
+    let live = true;
+    freeBerthsPerDock()
+      .then((list) => {
+        if (live) setDocks(list);
+      })
+      .catch(() => {
+        if (live) setDocks([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  return docks;
+}
+
+/**
+ * The trip in progress (US-13). Telemetry decides where it ends (BR14), so the user only asks to
+ * end it once the boat is moored in a free berth.
+ */
+function TripInProgress({ trip, onEnded }: { trip: ApiTrip; onEnded: (t: ApiTrip) => void }) {
   const now = useNow();
-  const boats = useStore((s) => s.boats);
-  const docks = useStore((s) => s.docks);
   const maxMinutes = useStore((s) => s.settings.maxTripMinutes);
-  const boat = boats.find((b) => b.id === trip.boatId);
-  const fromDock = docks.find((d) => d.id === trip.fromDockId) ?? docks[0];
-
-  const [dockId, setDockId] = useState('');
-  const [pluggedIn, setPluggedIn] = useState(true);
-  const [reporting, setReporting] = useState(false);
-  const [problem, setProblem] = useState<ProblemCategory>('ENGINE');
-  const [note, setNote] = useState('');
+  const freeDocks = useFreeBerths();
+  const [ending, setEnding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nearest, setNearest] = useState<NearestDock | null>(null);
 
-  if (!boat) return null;
-  const seconds = (now - trip.startedAt) / 1000;
+  const startedAt = Date.parse(trip.startedAt);
+  const seconds = (now - startedAt) / 1000;
   const minutes = seconds / 60;
-  const charges = tripCharges(boat.type, seconds, trip.holdSeconds, maxMinutes);
-  const alert = batteryAlert(boat.battery);
-  // The live position comes from telemetry; until then the trip's start dock stands in for it.
-  const nearest = nearestDockWithFreeBerth(fromDock, docks, boats);
+  const charges = tripCharges(trip.boatType, seconds, 0, maxMinutes);
+  const alert = trip.batteryPercent === null ? 'NONE' : batteryAlert(trip.batteryPercent);
   const warnAt = maxMinutes - 10;
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!dockId) {
-      setError('Pick the dock where the boat is moored.');
-      return;
-    }
+    setEnding(true);
+    setError(null);
+    setNearest(null);
     try {
-      const done = endTrip(
-        user.id,
-        dockId,
-        pluggedIn,
-        reporting ? { category: problem, note } : undefined,
-      );
-      onEnded(done);
+      onEnded(await endCurrentTrip());
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
+      setNearest(tripEndRefusalOf(e)?.nearestDock ?? null);
+      setEnding(false);
     }
   }
 
@@ -375,32 +421,26 @@ function TripInProgress({ trip, onEnded }: { trip: Trip; onEnded: (t: Trip) => v
     <>
       <PageHead
         eyebrow="Trip in progress"
-        title={`On the Water with ${boat.code}`}
-        lead={`Started at ${formatTime(trip.startedAt)} from ${fromDock?.name}, with ${trip.passengers} ${trip.passengers === 1 ? 'person' : 'people'} on board.`}
+        title={`On the Water with ${trip.boatCode}`}
+        lead={`Started at ${formatTime(startedAt)}.`}
       />
 
       {alert !== 'NONE' && (
         <Alert tone="warn">
-          <strong>Battery at {boat.battery} %.</strong> Head to the nearest dock with a free berth
-          {nearest ? (
-            <>
-              : <strong>{nearest.name}</strong> ({freeBerths(nearest, boats)} free).
-            </>
-          ) : (
-            '.'
-          )}
+          <strong>Battery at {trip.batteryPercent} %.</strong> Head to a dock with a free berth on
+          the map.
         </Alert>
       )}
       {minutes >= maxMinutes ? (
         <Alert tone="danger">
           You reached the {maxMinutes}-minute maximum. Every extra minute costs{' '}
-          {formatCents(PRICES.overtimePerMinute[boat.type])}.
+          {formatCents(PRICES.overtimePerMinute[trip.boatType])}.
         </Alert>
       ) : (
         minutes >= warnAt && (
           <Alert tone="warn">
             {Math.ceil(maxMinutes - minutes)} minutes left before overtime (
-            {formatCents(PRICES.overtimePerMinute[boat.type])}/min).
+            {formatCents(PRICES.overtimePerMinute[trip.boatType])}/min).
           </Alert>
         )
       )}
@@ -417,12 +457,14 @@ function TripInProgress({ trip, onEnded }: { trip: Trip; onEnded: (t: Trip) => v
             <dt>So far</dt>
             <dd className="num">{formatCents(charges.total)}</dd>
           </div>
-          <div>
-            <dt>Battery</dt>
-            <dd>
-              <Battery level={boat.battery} />
-            </dd>
-          </div>
+          {trip.batteryPercent !== null && (
+            <div>
+              <dt>Battery</dt>
+              <dd>
+                <Battery level={trip.batteryPercent} />
+              </dd>
+            </div>
+          )}
           <div>
             <dt>Overtime from</dt>
             <dd className="num">{maxMinutes} min</dd>
@@ -434,21 +476,20 @@ function TripInProgress({ trip, onEnded }: { trip: Trip; onEnded: (t: Trip) => v
         <div className="stack">
           <CanalMap
             label="Docks and free berths"
-            markers={docks.map((d) => {
-              const free = freeBerths(d, boats);
-              return { dock: d, count: free, tone: free > 0 ? 'ok' : 'alert' };
-            })}
-            selectedId={dockId || null}
-            highlight={alert !== 'NONE' ? nearest?.id : null}
-            onSelect={(id) => {
-              setDockId(id);
-              setError(null);
-            }}
+            markers={freeDocks.map((d) => ({
+              dock: { id: d.dockId, name: d.name, x: d.x, y: d.y },
+              count: d.freeBerths,
+              tone: d.freeBerths > 0 ? 'ok' : 'alert',
+            }))}
+            highlight={nearest?.dockId ?? null}
           />
-          <p className="small muted">
-            Numbers on the pins are free berths.{' '}
-            {alert !== 'NONE' && 'The green pin is the nearest dock with a free berth.'}
-          </p>
+          <ul className="small muted" aria-label="Free berths">
+            {freeDocks.map((d) => (
+              <li key={d.dockId}>
+                {d.name} — {d.freeBerths === 0 ? 'full' : `${d.freeBerths} free`}
+              </li>
+            ))}
+          </ul>
         </div>
 
         <form className="card stack" onSubmit={submit} aria-labelledby="end-title" noValidate>
@@ -456,83 +497,6 @@ function TripInProgress({ trip, onEnded }: { trip: Trip; onEnded: (t: Trip) => v
           <p className="small muted">
             Moor the boat in a free berth first. The trip ends once telemetry sees it moored.
           </p>
-          <div className="field">
-            <label htmlFor="end-dock">Dock</label>
-            <select
-              id="end-dock"
-              name="dock"
-              className="select"
-              value={dockId}
-              onChange={(e) => {
-                setDockId(e.target.value);
-                setError(null);
-              }}
-              aria-invalid={error ? true : undefined}
-              aria-describedby={error ? 'end-error' : undefined}
-            >
-              <option value="">Choose the dock…</option>
-              {docks.map((d) => {
-                const free = freeBerths(d, boats);
-                return (
-                  <option key={d.id} value={d.id} disabled={free === 0}>
-                    {d.name} — {free === 0 ? 'full' : `${free} free`}
-                  </option>
-                );
-              })}
-            </select>
-            {error && (
-              <p id="end-error" className="error" role="alert">
-                {error}
-              </p>
-            )}
-          </div>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={pluggedIn}
-              onChange={(e) => setPluggedIn(e.target.checked)}
-            />
-            I plugged the boat into the berth&rsquo;s charger
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={reporting}
-              onChange={(e) => setReporting(e.target.checked)}
-            />
-            Report a problem with the boat
-          </label>
-          {reporting && (
-            <fieldset className="problem">
-              <legend className="label">What is wrong?</legend>
-              <div className="segmented" role="radiogroup" aria-label="Problem category">
-                {PROBLEMS.map((p) => (
-                  <button
-                    key={p.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={problem === p.value}
-                    onClick={() => setProblem(p.value)}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-              <div className="field">
-                <label htmlFor="problem-note">Note for the technician (optional)</label>
-                <textarea
-                  id="problem-note"
-                  name="problemNote"
-                  className="textarea"
-                  autoComplete="off"
-                  placeholder="e.g. The throttle sticks when turning left…"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                />
-              </div>
-              <p className="help">Reporting a problem does not change the price of your trip.</p>
-            </fieldset>
-          )}
           <dl className="facts">
             <div>
               <dt>Unlock fee</dt>
@@ -540,7 +504,7 @@ function TripInProgress({ trip, onEnded }: { trip: Trip; onEnded: (t: Trip) => v
             </div>
             <div>
               <dt>
-                {charges.normalMinutes} min × {formatCents(PRICES.perMinute[boat.type])}
+                {charges.normalMinutes} min × {formatCents(PRICES.perMinute[trip.boatType])}
               </dt>
               <dd>{formatCents(charges.normalCost)}</dd>
             </div>
@@ -550,18 +514,24 @@ function TripInProgress({ trip, onEnded }: { trip: Trip; onEnded: (t: Trip) => v
                 <dd>{formatCents(charges.overtimeCost)}</dd>
               </div>
             )}
-            {charges.holdFee > 0 && (
-              <div>
-                <dt>Hold fee</dt>
-                <dd>{formatCents(charges.holdFee)}</dd>
-              </div>
-            )}
             <div className="total">
               <dt>If you end now</dt>
               <dd>{formatCents(charges.total)}</dd>
             </div>
           </dl>
-          <button type="submit" className="btn btn-primary btn-lg btn-block">
+          {error && (
+            <p className="error" role="alert">
+              {error}
+              {nearest && (
+                <>
+                  {' '}
+                  Nearest dock with a free berth: {nearest.name} ({nearest.freeBerths} free,{' '}
+                  {nearest.distanceMetres} m away).
+                </>
+              )}
+            </p>
+          )}
+          <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={ending}>
             <CheckCircle2 aria-hidden="true" /> End Trip
           </button>
           <p className="small muted row">
@@ -570,12 +540,6 @@ function TripInProgress({ trip, onEnded }: { trip: Trip; onEnded: (t: Trip) => v
           </p>
         </form>
       </div>
-      {alert === 'NONE' && nearest && (
-        <p className="small muted row">
-          <Navigation aria-hidden="true" width={16} height={16} /> Nearest dock with a free berth:{' '}
-          {nearest.name}.
-        </p>
-      )}
       {alert === 'OPERATOR' && (
         <p className="small muted row">
           <BatteryWarning aria-hidden="true" width={16} height={16} /> The operator was alerted and

@@ -27,7 +27,7 @@ public record TripPrice(int unlockCents, int minutes, int minutesCents, int hold
     }
     int minutes = startedMinutes(duration);
     return new TripPrice(
-        type.unlockCents(), minutes, minutes * type.tripCentsPerMinute(), holdFeeCents);
+        type.unlockFeeCents(), minutes, minutes * type.tripCentsPerMinute(), holdFeeCents);
   }
 
   /** The started minutes of {@code duration}, at least 1: 12 min 20 s counts as 13 (BR11). */

@@ -18,7 +18,14 @@ class TripPriceTest {
   }
 
   @ParameterizedTest(name = "{0} for {1} s → {2} cents")
-  @CsvSource({"STANDARD, 740, 750", "XL, 740, 1500", "STANDARD, 0, 150"})
+  @CsvSource({
+    "STANDARD, 740, 750",
+    "STANDARD, 720, 700",
+    "STANDARD, 721, 750",
+    "STANDARD, 0, 150",
+    "XL, 740, 1500",
+    "XL, 720, 1400"
+  })
   void thePriceIsTheUnlockFeePlusTheStartedMinutes(BoatType type, long seconds, int cents) {
     TripPrice price = TripPrice.of(type, Duration.ofSeconds(seconds), TripPrice.NO_HOLD_FEE);
 
