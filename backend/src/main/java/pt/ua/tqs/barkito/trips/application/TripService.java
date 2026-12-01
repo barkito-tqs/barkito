@@ -17,22 +17,27 @@ import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.Position;
 import pt.ua.tqs.barkito.payments.application.DepositService;
+import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.Trip;
+import pt.ua.tqs.barkito.trips.models.TripPrice;
 import pt.ua.tqs.barkito.trips.models.TripStatus;
 import pt.ua.tqs.barkito.trips.port.BoatControl;
+import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
 import pt.ua.tqs.barkito.trips.repository.TripRepository;
 
 /**
  * US-13: an end user ends their trip at a dock. The boat leaves IN_USE (BR20), the trip records the
- * berth and its price (BR11), the boat is locked and the price is settled from the deposit (US-17).
- * All of it runs in one transaction, so when the lock command or the payment gateway fails nothing
- * is ended and the user can try again; both are safe to repeat. The trip row is locked first, so
- * two requests ending one trip (a double click, a retry) end it once.
+ * berth and its price (BR11) plus the hold fee of its reservation (BR8), the boat is locked and the
+ * price is settled from the deposit (US-17). All of it runs in one transaction, so when the lock
+ * command or the payment gateway fails nothing is ended and the user can try again; both are safe
+ * to repeat. The trip row is locked first, so two requests ending one trip (a double click, a
+ * retry) end it once.
  */
 @Service
 public class TripService {
 
   private final TripRepository trips;
+  private final ReservationRepository reservations;
   private final BoatService boats;
   private final DockService docks;
   private final BoatControl boatControl;
@@ -41,12 +46,14 @@ public class TripService {
 
   public TripService(
       TripRepository trips,
+      ReservationRepository reservations,
       BoatService boats,
       DockService docks,
       BoatControl boatControl,
       DepositService deposits,
       Clock clock) {
     this.trips = trips;
+    this.reservations = reservations;
     this.boats = boats;
     this.docks = docks;
     this.boatControl = boatControl;
@@ -79,11 +86,19 @@ public class TripService {
     Boat boat = boatOf(trip);
     UUID berthId = freeBerthOf(boat);
     Boat afterTrip = boats.endTrip(boat.id(), false);
-    trip.end(berthId, clock.instant());
+    trip.end(berthId, clock.instant(), holdFeeOf(trip));
     Trip ended = trips.saveAndFlush(trip);
     boatControl.lock(afterTrip.code());
     deposits.settle(ended.id(), ended.priceCents());
     return new TripDetails(ended, afterTrip);
+  }
+
+  /** BR8: the hold fee of the reservation the trip started from, none without one. */
+  private int holdFeeOf(Trip trip) {
+    return trip.reservationId()
+        .map(id -> reservations.findById(id).orElseThrow())
+        .map(Reservation::holdFeeCents)
+        .orElse(TripPrice.NO_HOLD_FEE);
   }
 
   /** BR14: the berth in service the boat is moored in, free of other boats. */

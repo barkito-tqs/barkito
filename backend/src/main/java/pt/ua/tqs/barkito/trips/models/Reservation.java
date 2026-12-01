@@ -16,9 +16,10 @@ import pt.ua.tqs.barkito.fleet.models.BoatType;
 /**
  * A boat held for an end user before they unlock it (US-10). The customer is the subject of their
  * token. The end, its reason and the hold fee in cents are null while the reservation is ACTIVE;
- * they are set when it is cancelled, expires or the boat reports a fault (US-11). {@code version}
- * makes a stale copy refuse to overwrite a newer one, so a cancel, the expiry and a fault cannot
- * all end the same reservation.
+ * they are set when it is cancelled, expires or the boat reports a fault (US-11). A reservation
+ * converted into a trip (US-18) has an end and a hold fee but no end reason. {@code version} makes
+ * a stale copy refuse to overwrite a newer one, so a cancel, the expiry and a fault cannot all end
+ * the same reservation.
  */
 @Entity
 @Table(name = "reservation")
@@ -158,6 +159,23 @@ public class Reservation {
         expiresAt,
         ReservationEndReason.EXPIRED,
         HoldFee.maxCents(boatType));
+  }
+
+  /**
+   * BR8: the user unlocks the reserved boat, so the reservation becomes a trip and its started
+   * minutes of hold are added to the trip's price. From the expiry on, the reservation expires
+   * instead and the unlock is refused (14:59 converts, 15:00 expires).
+   *
+   * @throws ReservationExpiredException when the hold is over, after expiring the reservation
+   */
+  public void convert(Instant now) {
+    requireActive();
+    if (isDue(now)) {
+      expire();
+      throw new ReservationExpiredException(id);
+    }
+    int fee = HoldFee.cents(boatType, Duration.between(startedAt, now));
+    end(ReservationStatus.CONVERTED, now, null, fee);
   }
 
   /** BR10: the reserved boat reported a fault, so the reservation is cancelled with no fee. */
