@@ -29,6 +29,7 @@ The Flyway migrations in `backend/src/main/resources/db/migration` create 11 of 
 | `V5__reservation_end.sql` | `reservation.end_reason`, `hold_fee_cents` and `version` (US-11) |
 | `V6__payments.sql` | `payment` (US-17: deposit, capture, release and charge of a trip) |
 | `V7__trip.sql` | `trip` (US-13: from unlock to its end in a berth, with its price) |
+| `V8__hold_fee.sql` | `payment.reservation_id`, kind `HOLD_FEE` and status `PENDING` (US-19: the hold fee of a reservation that ended without a trip); `payment.trip_id` becomes nullable, and exactly one of the two is set |
 
 The other tables in the DBML (`telemetry_reading`, `problem_report`, `sla_policy`, `usage_rules`, `boat_type_rules`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
 

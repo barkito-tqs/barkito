@@ -135,13 +135,13 @@ Table problem_report { // PLANNED: no table yet, added with US-38
 }
 
 // ---------- Payments ----------
-Table payment { // V6 (US-17); reservation_id, HOLD_FEE and RECOVERY_FEE come with US-19 and US-25
+Table payment { // V6 (US-17), V8 (US-19); RECOVERY_FEE comes with US-25
   id uuid [pk]
   customer_id uuid [not null, ref: > customer.id]
-  trip_id uuid [not null, note: 'no FK until trip exists (US-12); PLANNED: null for a reservation fee']
-  reservation_id uuid [ref: > reservation.id, note: 'PLANNED with US-19: null for a trip']
-  kind varchar [not null, note: 'DEPOSIT, CAPTURE, RELEASE, CHARGE (excess above the deposit, BR2); PLANNED: HOLD_FEE, RECOVERY_FEE. One DEPOSIT per trip']
-  status varchar [not null, note: 'AUTHORISED, CAPTURED, RELEASED, FAILED']
+  trip_id uuid [note: 'no FK until trip exists (US-12); null for a hold fee. Exactly one of trip_id and reservation_id is set']
+  reservation_id uuid [ref: > reservation.id, note: 'the reservation of a HOLD_FEE (US-19); null for a trip']
+  kind varchar [not null, note: 'DEPOSIT, CAPTURE, RELEASE, CHARGE (excess above the deposit, BR2), HOLD_FEE (BR8); PLANNED: RECOVERY_FEE. One DEPOSIT per trip, one HOLD_FEE per reservation']
+  status varchar [not null, note: 'PENDING (a hold fee waiting to be charged), AUTHORISED, CAPTURED, RELEASED, FAILED']
   amount_cents int [not null]
   gateway_reference varchar [note: 'Stripe payment intent id']
   created_at timestamptz [not null]
