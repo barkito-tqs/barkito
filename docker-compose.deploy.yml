@@ -1,0 +1,24 @@
+# D4: the deployment environment, on top of docker-compose.yml. Run by .github/scripts/deploy.sh
+# (see deploy.env.example).
+services:
+  backend:
+    environment:
+      SPRING_PROFILES_ACTIVE: demo
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the deployment env file}
+      BARKITO_DEMO_JWT_SECRET: ${BARKITO_DEMO_JWT_SECRET:?set BARKITO_DEMO_JWT_SECRET in the deployment env file}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:?set STRIPE_SECRET_KEY in the deployment env file}
+    ports: !reset []
+
+  db:
+    environment:
+      # Applied only when the barkito-db volume is created; changing it later needs ALTER USER.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the deployment env file}
+    ports: !reset []
+
+  web:
+    build:
+      args:
+        VITE_STRIPE_PUBLISHABLE_KEY: ${VITE_STRIPE_PUBLISHABLE_KEY:?set VITE_STRIPE_PUBLISHABLE_KEY in the deployment env file}
+        BARKITO_DEMO_TOKENS: ${BARKITO_DEMO_TOKENS:?minted by .github/scripts/deploy.sh}
+    ports: !override
+      - "${BARKITO_WEB_PORT:-80}:8080"

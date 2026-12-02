@@ -11,6 +11,9 @@ import java.util.List;
 import java.util.Map;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.autoconfigure.context.PropertyPlaceholderAutoConfiguration;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.BadJwtException;
@@ -92,6 +95,44 @@ class DevJwtConfigTest {
           assertThatThrownBy(() -> decoder.decode(expired))
               .isInstanceOf(JwtValidationException.class);
         });
+  }
+
+  /**
+   * Loads the real application.properties and application-demo.properties, and resolves
+   * placeholders strictly, as the application does.
+   */
+  private final ApplicationContextRunner demoRunner =
+      new ApplicationContextRunner()
+          .withInitializer(new ConfigDataApplicationContextInitializer())
+          .withConfiguration(AutoConfigurations.of(PropertyPlaceholderAutoConfiguration.class))
+          .withUserConfiguration(DevJwtConfig.class)
+          .withPropertyValues("spring.profiles.active=demo");
+
+  @Test
+  void theDemoProfileDecodesATokenSignedWithItsSecret() {
+    demoRunner
+        .withPropertyValues("BARKITO_DEMO_JWT_SECRET=" + SECRET)
+        .run(
+            context -> {
+              Map<String, Object> realmAccess =
+                  context
+                      .getBean(JwtDecoder.class)
+                      .decode(validToken(SECRET))
+                      .getClaim("realm_access");
+
+              assertThat(realmAccess).containsEntry("roles", List.of("OPERATOR"));
+            });
+  }
+
+  @Test
+  void theDemoProfileWithoutASecretStopsTheApplication() {
+    demoRunner.run(
+        context ->
+            assertThat(context)
+                .hasFailed()
+                .getFailure()
+                .rootCause()
+                .hasMessageContaining("BARKITO_DEMO_JWT_SECRET"));
   }
 
   @Test

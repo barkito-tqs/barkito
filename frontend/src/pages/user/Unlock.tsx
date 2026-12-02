@@ -295,7 +295,7 @@ export function Unlock() {
             are charged as overtime. The deposit is released when you end the trip, minus what you
             owe.
           </p>
-          {import.meta.env.DEV && <DemoCodes />}
+          {(import.meta.env.DEV || __DEMO_BUILD__) && <DemoCodes />}
         </aside>
       </div>
     </>
@@ -336,7 +336,7 @@ function PassengerField({ value, onChange }: { value: number; onChange: (n: numb
   );
 }
 
-/** Development only: the codes printed on the boats, since there are no physical QR codes yet. */
+/** The codes printed on the boats, since there are no physical QR codes yet. */
 function DemoCodes() {
   const boats = useStore((s) => s.boats);
   return (

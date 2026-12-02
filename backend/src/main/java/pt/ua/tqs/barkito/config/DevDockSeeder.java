@@ -17,10 +17,10 @@ import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 /**
  * Development data: the six docks of Ria Nova that the web UI also uses, with the same fixed ids
  * (frontend/src/api/mockData.ts). Berths out of service are stored as they are, since changing them
- * is the municipality's job (US-27). Runs only with the {@code dev} profile.
+ * is the municipality's job (US-27).
  */
 @Component
-@Profile("dev")
+@Profile({"dev", "demo"})
 @Order(DevDockSeeder.ORDER)
 public class DevDockSeeder implements ApplicationRunner {
 

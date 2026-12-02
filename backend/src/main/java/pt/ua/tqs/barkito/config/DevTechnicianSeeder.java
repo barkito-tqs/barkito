@@ -13,11 +13,10 @@ import pt.ua.tqs.barkito.maintenance.repository.FieldTechnicianRepository;
  * Development data: the two Field Technicians of the web UI, each in charge of one dock seeded by
  * {@link DevDockSeeder} (Old Market and Station), until the operator assigns docks (US-39). The
  * other docks have no technician and get help from the nearest one (BR17). Tiago signs in with the
- * technician token of dev-tokens.env (US-22). Runs only with the {@code dev} profile, and seeds
- * each technician once.
+ * technician token of dev-tokens.env (US-22). Seeds each technician once.
  */
 @Component
-@Profile("dev")
+@Profile({"dev", "demo"})
 public class DevTechnicianSeeder implements ApplicationRunner {
 
   static final List<FieldTechnician> SEEDED_TECHNICIANS =
