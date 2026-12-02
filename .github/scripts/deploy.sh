@@ -7,10 +7,14 @@ set -euo pipefail
 env_file=${1:?usage: deploy.sh <deployment env file, see deploy.env.example>}
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 
-set -a
-# shellcheck source=/dev/null
-source "$env_file"
-set +a
+# KEY=value lines, values taken literally: never sourced, so a secret with $, quotes or spaces
+# is neither expanded nor run.
+while IFS= read -r line || [ -n "$line" ]; do
+  line=${line%$'\r'}
+  [[ -z "$line" || "$line" == \#* ]] && continue
+  [[ "$line" =~ ^([A-Z_][A-Z0-9_]*)=(.*)$ ]] || { echo "Malformed line in $env_file: $line" >&2; exit 1; }
+  export "${BASH_REMATCH[1]}=${BASH_REMATCH[2]}"
+done < "$env_file"
 : "${BARKITO_DEMO_JWT_SECRET:?BARKITO_DEMO_JWT_SECRET is missing from $env_file}"
 web_port=${BARKITO_WEB_PORT:-80}
 
@@ -41,7 +45,6 @@ export BARKITO_DEMO_TOKENS="{$tokens}"
 
 compose=(docker compose
   --project-directory "$repo_root"
-  --env-file "$env_file"
   -f "$repo_root/docker-compose.yml"
   -f "$repo_root/docker-compose.deploy.yml")
 
@@ -50,8 +53,9 @@ echo "Deploying $(git -C "$repo_root" rev-parse --short HEAD)"
 
 curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 3 \
   "http://localhost:$web_port/" > /dev/null
-curl --fail --silent --show-error -H "Authorization: Bearer $(mint_token OPERATOR)" \
-  "http://localhost:$web_port/api/v1/docks" | grep --quiet "Old Market"
+docks=$(curl --fail --silent --show-error -H "Authorization: Bearer $(mint_token OPERATOR)" \
+  "http://localhost:$web_port/api/v1/docks")
+grep --quiet "Old Market" <<< "$docks" || { echo "Smoke test: seeded docks missing" >&2; exit 1; }
 
 docker image prune --force > /dev/null
 echo "Deployed: web UI on port $web_port"
