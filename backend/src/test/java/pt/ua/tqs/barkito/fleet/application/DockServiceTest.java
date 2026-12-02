@@ -3,24 +3,100 @@ package pt.ua.tqs.barkito.fleet.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import pt.ua.tqs.barkito.fleet.adapter.persistence.InMemoryBerthRepository;
-import pt.ua.tqs.barkito.fleet.adapter.persistence.InMemoryDockRepository;
-import pt.ua.tqs.barkito.fleet.domain.Berth;
-import pt.ua.tqs.barkito.fleet.domain.Position;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
+import pt.ua.tqs.barkito.fleet.models.Berth;
+import pt.ua.tqs.barkito.fleet.models.Dock;
+import pt.ua.tqs.barkito.fleet.models.Position;
+import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
+import pt.ua.tqs.barkito.fleet.repository.DockRepository;
+import pt.ua.tqs.barkito.fleet.repository.FreeBerthCount;
 
 /** US-04: registering docks and berths. */
+@ExtendWith(MockitoExtension.class)
 class DockServiceTest {
 
   private static final Position LOCATION = new Position(40.641817, -8.66465);
 
-  private final InMemoryDockRepository docks = new InMemoryDockRepository();
-  private final InMemoryBerthRepository berths = new InMemoryBerthRepository();
-  private final DockService service = new DockService(docks, berths);
+  @Mock private DockRepository docks;
+
+  @Mock private BerthRepository berths;
+
+  private final Map<UUID, Dock> storedDocks = new LinkedHashMap<>();
+  private final List<Berth> storedBerths = new ArrayList<>();
+  private DockService service;
+
+  /** The mocked repositories keep what is saved, like the database does. */
+  @BeforeEach
+  void repositoriesThatRememberWhatIsSaved() {
+    lenient()
+        .when(docks.saveAndFlush(any(Dock.class)))
+        .thenAnswer(
+            call -> {
+              Dock dock = call.getArgument(0);
+              storedDocks.put(dock.id(), dock);
+              return dock;
+            });
+    lenient()
+        .when(docks.findById(any()))
+        .thenAnswer(call -> Optional.ofNullable(storedDocks.get(call.<UUID>getArgument(0))));
+    lenient()
+        .when(docks.findLockedById(any()))
+        .thenAnswer(call -> Optional.ofNullable(storedDocks.get(call.<UUID>getArgument(0))));
+    lenient()
+        .when(docks.existsByNameIgnoreCase(anyString()))
+        .thenAnswer(
+            call ->
+                storedDocks.values().stream()
+                    .anyMatch(dock -> dock.name().equalsIgnoreCase(call.<String>getArgument(0))));
+    lenient()
+        .when(docks.findAllByOrderByNameAsc())
+        .thenAnswer(
+            call ->
+                storedDocks.values().stream().sorted(Comparator.comparing(Dock::name)).toList());
+    lenient()
+        .when(berths.save(any(Berth.class)))
+        .thenAnswer(
+            call -> {
+              Berth berth = call.getArgument(0);
+              storedBerths.add(berth);
+              return berth;
+            });
+    lenient()
+        .when(berths.findById(any()))
+        .thenAnswer(
+            call ->
+                storedBerths.stream()
+                    .filter(berth -> berth.id().equals(call.<UUID>getArgument(0)))
+                    .findFirst());
+    lenient()
+        .when(berths.findByDockIdOrderByNumberAsc(any()))
+        .thenAnswer(
+            call ->
+                storedBerths.stream()
+                    .filter(berth -> berth.dockId().equals(call.<UUID>getArgument(0)))
+                    .sorted(Comparator.comparingInt(Berth::number))
+                    .toList());
+    service = new DockService(docks, berths);
+  }
 
   private DockDetails register(String name, int berthCount) {
     return service.register(name, "Mercado", LOCATION, berthCount);
@@ -34,8 +110,16 @@ class DockServiceTest {
     assertThat(details.dock().position()).isEqualTo(LOCATION);
     assertThat(details.berths()).extracting(Berth::number).containsExactly(1, 2, 3, 4);
     assertThat(details.berths()).allMatch(Berth::inService);
-    assertThat(docks.findById(details.dock().id())).isPresent();
-    assertThat(berths.findByDockId(details.dock().id())).hasSize(4);
+    assertThat(storedDocks).containsKey(details.dock().id());
+    assertThat(berths.findByDockIdOrderByNumberAsc(details.dock().id())).hasSize(4);
+  }
+
+  @Test
+  void findsTheDockOfABerth() {
+    DockDetails details = register("Old Market", 2);
+
+    assertThat(service.findDockOfBerth(details.berths().get(1).id())).contains(details.dock().id());
+    assertThat(service.findDockOfBerth(UUID.randomUUID())).isEmpty();
   }
 
   @ParameterizedTest
@@ -49,7 +133,7 @@ class DockServiceTest {
   void refusesFewerThan1OrMoreThan10Berths(int berthCount) {
     assertThatThrownBy(() -> register("Old Market", berthCount))
         .isInstanceOf(InvalidBerthCountException.class);
-    assertThat(docks.findAll()).isEmpty();
+    assertThat(storedDocks).isEmpty();
   }
 
   @Test
@@ -59,7 +143,17 @@ class DockServiceTest {
     assertThatThrownBy(() -> register("  old MARKET ", 2))
         .isInstanceOf(DuplicateDockNameException.class)
         .hasMessage("A dock named old MARKET is already registered.");
-    assertThat(docks.findAll()).hasSize(1);
+    assertThat(storedDocks).hasSize(1);
+  }
+
+  @Test
+  void aNameTakenMeanwhileIsADuplicate() {
+    when(docks.saveAndFlush(any(Dock.class))).thenThrow(new DataIntegrityViolationException("x"));
+
+    assertThatThrownBy(() -> register("Old Market", 4))
+        .isInstanceOf(DuplicateDockNameException.class)
+        .hasMessage("A dock named Old Market is already registered.");
+    assertThat(storedBerths).isEmpty();
   }
 
   @Test
@@ -86,7 +180,7 @@ class DockServiceTest {
     assertThatThrownBy(() -> service.addBerths(dock, 2))
         .isInstanceOf(InvalidBerthCountException.class)
         .hasMessage("Old Market has 9 berths; adding 2 would exceed the maximum of 10.");
-    assertThat(berths.findByDockId(dock)).hasSize(9);
+    assertThat(berths.findByDockIdOrderByNumberAsc(dock)).hasSize(9);
   }
 
   @ParameterizedTest
@@ -123,5 +217,39 @@ class DockServiceTest {
     assertThat(service.findAll())
         .extracting(details -> details.dock().name(), details -> details.berths().size())
         .containsExactly(tuple("Arts District", 1), tuple("Waterfront", 2));
+  }
+
+  @Test
+  void listsEveryDockWithItsFreeBerthsAndZeroWhenNoneIsFree() {
+    Dock full = docks.saveAndFlush(Dock.register("Fish Quay", "Aveiro", LOCATION));
+    Dock open = docks.saveAndFlush(Dock.register("Old Market", "Aveiro", LOCATION));
+    when(berths.countFreeBerthsPerDock()).thenReturn(List.of(new FreeBerthCount(open.id(), 2)));
+
+    assertThat(service.freeBerthsPerDock())
+        .extracting(DockFreeBerths::dock, DockFreeBerths::freeBerths)
+        .containsExactly(tuple(full, 0L), tuple(open, 2L));
+  }
+
+  @Test
+  void theNearestDockWithAFreeBerthSkipsACloserFullDock() {
+    Position boat = new Position(40.6365, -8.6430);
+    Dock closeButFull = docks.saveAndFlush(Dock.register("Fish Quay", "Aveiro", boat));
+    Dock farther = docks.saveAndFlush(Dock.register("Old Market", "Aveiro", LOCATION));
+    when(berths.countFreeBerthsPerDock()).thenReturn(List.of(new FreeBerthCount(farther.id(), 1)));
+
+    NearestDock nearest = service.nearestDockWithFreeBerth(boat).orElseThrow();
+
+    assertThat(nearest.dock()).isEqualTo(farther);
+    assertThat(nearest.freeBerths()).isEqualTo(1);
+    assertThat(nearest.distanceMetres()).isEqualTo(boat.distanceInMetresTo(LOCATION));
+    assertThat(closeButFull.position()).isEqualTo(boat);
+  }
+
+  @Test
+  void thereIsNoNearestDockWhenNoBerthIsFree() {
+    docks.saveAndFlush(Dock.register("Old Market", "Aveiro", LOCATION));
+    when(berths.countFreeBerthsPerDock()).thenReturn(List.of());
+
+    assertThat(service.nearestDockWithFreeBerth(LOCATION)).isEmpty();
   }
 }

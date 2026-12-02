@@ -1,0 +1,128 @@
+# Architecture
+
+Map of the code: where things live, which way the dependencies point, and where to add new work. Domain words are defined in [`CONTEXT.md`](CONTEXT.md). The data model is in [`diagrams/er-diagram.md`](diagrams/er-diagram.md).
+
+## System
+
+| Part | Path | Stack |
+|---|---|---|
+| Backend | `backend/` | Java 21, Spring Boot, Maven. A modular monolith exposing a REST API under `/api/v1`. |
+| Web UI | `frontend/` | React 18, TypeScript, Vite, React Router. Served by nginx in Docker, which proxies `/api` to the backend. |
+| Identity provider | external | Keycloak (OpenID Connect). Issues the JWTs whose roles the backend checks. |
+| Database | `db` service in Compose | PostgreSQL through Spring Data JPA. Flyway migrations in `backend/src/main/resources/db/migration`, one per module (`V1__fleet.sql`, `V2__maintenance.sql`, `V3__trips.sql`, `V4__accounts.sql`, `V6__payments.sql`; `V5__reservation_end.sql` changes trips `V7__trip.sql` adds the `trip` table to them and `V8__trip_reservation.sql` links a trip to its reservation). |
+
+`docker-compose.yml` runs PostgreSQL, the backend and the web UI. The data lives in a named volume, so it survives a restart of the containers (`docker compose down -v` deletes it). Telemetry arrives through a port; today the source is an in-process simulator.
+
+## Backend modules
+
+Each module is a package `pt.ua.tqs.barkito.<module>` with these packages:
+
+```
+<module>/
+├── controller/    REST controllers, request/response records, @RestControllerAdvice
+├── application/   services (use cases), application exceptions, results returned to controllers
+├── models/        JPA entities, value objects, enums, domain exceptions
+├── repository/    Spring Data repositories (interfaces extending JpaRepository)
+├── port/          interfaces for external integrations, only in modules that have one (TelemetrySource, PaymentGateway, BoatControl)
+└── adapter/       implementations of those ports and other infrastructure, e.g. telemetry/adapter/simulator, trips/adapter/simulator, accounts/adapter/security
+```
+
+Persistence has no port: services use the Spring Data repositories and JPA entities directly. Every other external integration (fleet simulator, payment gateway, metrics store, WebSocket push) sits behind a port in `port/`, so it can be replaced by a fake in tests.
+
+| Module | Holds | Status |
+|---|---|---|
+| `accounts` | `Role`, JWT security, the rules for who can reach each endpoint; `Customer`, the end user's account, with the BR2 check that reserving and unlocking call (`CustomerService.requireCanReserveOrUnlock`) | in code |
+| `fleet` | boats, docks, berths, boat lifecycle; publishes `BoatStateChanged` | in code |
+| `telemetry` | parses telemetry readings and applies them to boats | in code |
+| `maintenance` | tickets opened when a boat needs a Field Technician, their assignment (BR17) and SLA deadlines (BR18); each technician's own tickets, notes and closing, which moves the boat through the fleet (US-22); the dock each technician is in charge of, set by the operator (US-39) | in code |
+| `payments` | the saved payment method (US-16) and the trip deposit (US-17, BR2, BR13): `DepositService.hold(idpSubject, tripId, boatType)` authorises the deposit with manual capture, and unlocking (US-12) calls it before the unlock command and maps `DepositDeclinedException` to 422; `DepositService.settle(tripId, amountDueCents)` captures up to the deposit, releases the rest and charges the excess off-session, adding to `customer.debt_cents` only what cannot be charged; ending a trip (US-13) calls it with the price, and a failed unlock calls it with 0 in the same transaction before it rethrows (both methods join the caller's transaction, so a rollback after `hold` would lose the deposit row while the card stays authorised). Callers map `PaymentGatewayException` to 502 in their own handler, since `PaymentsExceptionHandler` covers only `PaymentMethodController`. The hold fee of a reservation that ended without a trip (US-19, BR8): `HoldFeeService.recordPending(reservationId, idpSubject, cents)`, which ending a reservation calls in its own transaction, stores a `PENDING` `HOLD_FEE` row (a fee of 0 stores nothing) without calling the gateway; `HoldFeeChargeJob` charges each one every 10 s in a transaction of its own, with the row locked, off-session with the key `hold-fee-<reservationId>`. A decline, or an account with no saved card, records it `FAILED` and adds it to the debt (BR2); any other gateway failure leaves it `PENDING` for the next run. Every money movement is a row of `payment` (`V6__payments.sql`, `V9__hold_fee.sql`: a row belongs to a trip or to a reservation). Each gateway call carries an idempotency key built from the trip (`deposit-<tripId>-<paymentMethodId>`, `capture-`, `cancel-`, `charge-<tripId>`), so a retry does not move the money twice. The gateway sits behind the `PaymentGateway` port: `adapter/stripe` when `STRIPE_SECRET_KEY` is set, `adapter/fake` otherwise in the `dev` profile only (other profiles refuse to start without the key) | in code |
+| `trips` | reservations (US-10, US-11): BR3, BR6, BR8, BR9, BR10; cancelling, expiry every 10 s (`ReservationExpiryJob`) and the hold fee, handed to payments with `HoldFeeService.recordPending` (US-19) and announced as a `ReservationEnded` event; BR2 through `accounts` (`CustomerService.requireCanReserveOrUnlock`, which unlocking in US-12 must call too); BR1 from the birth date behind the temporary `CustomerProfiles` port until US-01. Trips (US-13): `TripService.endCurrentTrip` ends the customer's trip in progress in the berth the boat reports (`GET /api/v1/trips/current`, `POST /api/v1/trips/current/end`); BR14 refuses with 409, a `reason` (`NOT_MOORED`, `BERTH_NOT_IN_SERVICE`, `BERTH_TAKEN`) and the `nearestDock` with a free berth (left out when none has one), measured from the boat or from the dock of its berth; the berth row is locked (`BerthRepository.findLockedById`) so that of two boats ending in one berth only the first does. In one transaction it moves the boat through `BoatService.endTrip` (BR20), records the berth, the end and the price (`TripPrice`: BR11 plus the BR8 hold fee), sends the lock command through the `BoatControl` port (`adapter/simulator/SimulatedBoatControl` for now) and settles the deposit, so a failed lock or payment leaves the trip in progress. End users read the free berths of every dock at `GET /api/v1/docks/free-berths`. The trip price (US-18, BR8, BR11): unlocking (US-12) calls `Reservation.convert(now)`, which turns the reservation CONVERTED with the hold fee of its started minutes, or expires it and throws `ReservationExpiredException` from 15:00 of hold on (the caller must keep the expiry: save before rethrowing or use `noRollbackFor`); unlocking then starts the trip with `Trip.start(reservation, now)`, which keeps `reservation_id`; ending a trip (US-13) prices it with `TripPrice.of(boatType, duration, holdFeeCents)`, the hold fee read from that reservation (`TripPrice.NO_HOLD_FEE` without one), and settles the deposit with `totalCents()` | in code |
+| `rules`, `extensions` | see the ER diagram's "Tables by module" | planned |
+| `config` | cross-cutting Spring config (OpenAPI, the `Clock`, dev data seeding) | in code |
+
+### Dependency rules
+
+[`ArchitectureTest`](../backend/src/test/java/pt/ua/tqs/barkito/ArchitectureTest.java) (ArchUnit) enforces these, and the build fails when one is broken:
+
+- `models` depends on no other package of its module. It may use JPA annotations, but not Spring beans or web types. It may use other modules' `models` types.
+- `repository` depends only on `models`.
+- `application` depends on `models`, `repository` and `port`, never on `controller` or `adapter`.
+- `controller` depends on `application` and `models`, never on `repository`.
+- A module's adapters do not depend on another module's adapters.
+- There are no dependency cycles between modules.
+
+A module uses another module through its `application` services or `models` types, never through its `repository`. Only the cross-cutting `config` package (the dev seeders) may use any module's repositories. For example, `TelemetryService` calls `fleet.application.BoatService.recordStatus`, and `TelemetryReading` carries a `fleet.models.BoatStatus`.
+
+The fleet publishes every change of a boat's state as a `BoatStateChanged` event through Spring's `ApplicationEventPublisher`; other modules react with an `@EventListener` in their `application` layer (for example `TicketService` opens a ticket when a boat enters `REPAIR_REQUIRED`). Listeners run synchronously, inside the transaction of `BoatService`. `trips` publishes `ReservationEnded` the same way when a reservation ends without becoming a trip; after a fault it is published inside the boat's transaction, so its listeners must hand slow work off, for example with `@Async`. The hold fee does not go through the event: `trips` already depends on `payments` (`DepositService`), so a `payments` listener on a `trips` event would make a cycle; `trips` calls `HoldFeeService.recordPending` instead, which only writes a row, and `HoldFeeChargeJob` calls the gateway later.
+
+### Conventions
+
+- **Entities** are JPA `@Entity` classes in `models`. A state change goes through a method named after the domain action, which checks the business rule and refuses an invalid change (`boat.activate()` throws `BoatTransitionRefusedException`). Entities have no public setters for state that a rule guards. Factories are named after the domain action (`Boat.register`, `Dock.register`). Value objects and enums that are not stored on their own are records or enums.
+- **Business rule constants** live on the domain type they constrain, as named constants that cite the rule ID from [`business-rules.md`](business-rules.md) (`Boat.MIN_BOOKABLE_BATTERY_PERCENT`, BR5).
+- **Repositories** in `repository` extend `JpaRepository<Entity, Id>` (`BoatRepository`). Tables and columns take the names in the ER diagram. Services receive repositories through their constructor.
+- **Ports** are interfaces in `port`, only for external integrations (`TelemetrySource`). Adapters in `adapter` implement them as Spring beans. Services receive the ports through their constructor.
+- **Services** in `application` are `@Service` classes, one per aggregate or use case group (`BoatService`, `DockService`). They throw application exceptions such as `DockNotFoundException` or `DuplicateDockNameException`. The domain throws its own, such as `BoatTransitionRefusedException`.
+- **Controllers** map `/api/v1/<resource>`. They take `@Valid` request records and return response records built with `XResponse.from(...)`, never domain objects. They are documented with springdoc `@Operation`/`@ApiResponse`. An action on a resource is a `POST` to a sub-resource noun (`POST /boats/{id}/activation`).
+- **Errors** are RFC 9457 Problem Details. Each module has one `@RestControllerAdvice` (for example `FleetExceptionHandler`) that maps its exceptions: not found → 404, conflict with current state → 409, a broken business rule → 422, bean validation → 400.
+- **Security**: `SecurityConfig` grants every endpoint to exactly one role and refuses everything else (`denyAll`). Roles come from the JWT claim `realm_access.roles`. The `dev` profile (`DevJwtConfig`) accepts the tokens in `dev-tokens.env`.
+- **Concurrency** is settled by the database, never by `synchronized` or an in-memory lock: `@Version` on `Boat` (optimistic lock, a boat is reserved once), unique indexes (one active reservation per customer, dock names ignoring case) and row locks for tickets (`TicketRepository.findLockedById`) for docks when berths are added (`DockRepository.findLockedById`) and for accounts when they change (`CustomerRepository.findLockedByIdpSubject`). An account is registered with `insert ... on conflict do nothing`, so two first requests of one user register it once. `BoatService.recordStatus` is `@Retryable`: a telemetry reading is retried, up to 3 attempts, when it hits an optimistic-lock conflict.
+- **Migrations**: the schema changes only through a new Flyway script (`V<n>__<module>.sql`); `spring.jpa.hibernate.ddl-auto=validate` makes the application refuse to start when an entity and the schema disagree.
+- **Dev profile**: `@Profile("dev")` beans seed data (`DevDockSeeder`, `DevBoatSeeder`, `DevTechnicianSeeder`, idempotent: they add only what is missing; `DevTripSeeder` puts the dev end user on a trip on `BK-T01`, moored in a free berth, until unlocking (US-12) exists, and only with the fake payment gateway) and configure the dev JWT decoder. Deployed environments must not run it.
+
+## Backend tests
+
+Tests mirror the main package. Each test runs at the narrowest level that proves the behaviour:
+
+| What | Where | How |
+|---|---|---|
+| Entities and services | `<module>/models`, `<module>/application` | Plain JUnit 5 and Mockito, no Spring. Services get a mocked repository. |
+| Repositories | `<module>/repository/*RepositoryIT` | `@DataJpaTest` against PostgreSQL in Testcontainers (`PostgresTestcontainer`, one container shared by all tests). Constraints, custom queries and locks. |
+| Controllers | `<module>/controller/*ControllerTest` | `@WebMvcTest` with `SecuredWebMvcTestConfig` and `TestRoles.as(Role)`. The service is a `@MockitoBean`. |
+| Endpoint authorization | `accounts/adapter/security/EndpointAuthorizationTest` | One row per endpoint and role. Every new endpoint adds a row. |
+| Acceptance (Gherkin) | `src/test/resources/features/<module>/*.feature`, steps in `bdd/` | Cucumber with Spring. |
+| Architecture | `ArchitectureTest` | ArchUnit. |
+| API (HTTP) | `<module>/*ApiIT`, extending `ApiIntegrationTest` | REST Assured against the whole app on a random port, with real dev tokens, a fixed clock (10:00 Lisbon) and the shared PostgreSQL container. Each test removes the rows it stored. |
+| Integration | `*IT` classes (Spring context, concurrency, API documentation) | Failsafe, against the shared PostgreSQL container. Surefire runs the `*Test` classes, Failsafe the `*IT` ones; `./mvnw verify` runs both. |
+
+## Web UI
+
+```
+frontend/src/
+├── api/         http.ts (fetch wrapper, ApiError from Problem Details), store.ts (app state), mockData.ts
+├── auth/        session.tsx: dev sign-in by persona until OpenID Connect (US-01)
+├── domain/      types.ts mirrors the API types; rules.ts and pricing.ts are client-side checks
+├── pages/       one folder per role: user/, operator/, technician/, client/, admin/
+├── components/  AppShell, RequireRole, nav, shared UI (ui.tsx)
+├── lib/         formatting and hooks with no domain meaning
+└── styles/      tokens.css (design tokens), base.css, components.css
+```
+
+- **`store.ts` mixes the real API and mocks.** Docks and berths call the backend through `http`. Every other action is an in-memory stand-in with the same signature and the same `ApiError` status codes, so a screen moves to the real API by changing only the store function. When a backend endpoint arrives, replace the matching mock in `store.ts`.
+- **The backend is the source of truth for business rules.** `domain/rules.ts` and `domain/pricing.ts` exist for the mocks and for immediate feedback in forms. A rule that the backend enforces must not live only in the frontend.
+- **Routes** are declared in the `AREAS` table in `App.tsx`, each with the one role that may open it. `RequireRole` guards them.
+- **Styling** uses the CSS variables in `styles/tokens.css`. Shared components are in `components/ui.tsx`.
+
+## Where to add
+
+**A new endpoint**
+1. Add the use case to the module's service in `application`, and the rule it needs to the entity in `models`.
+2. Add the controller method, the request/response records and the springdoc annotations in `controller`.
+3. Map any new exception in the module's `@RestControllerAdvice`.
+4. Add the role rule in `SecurityConfig` and a row in `EndpointAuthorizationTest`.
+5. Tests: entity/service unit tests, a `@WebMvcTest`, and a Cucumber scenario if it is a core story.
+
+**A new entity or aggregate**
+1. Add the `@Entity` in `<module>/models`. Use the table and column names in the ER diagram.
+2. Add a Flyway script `V<n>__<module>.sql` for its table, and its `JpaRepository` interface in `<module>/repository`, with a `*RepositoryIT` for its constraints and custom queries.
+
+**A new external integration**
+1. Add the port interface in `<module>/port`, named after what the module needs (`PaymentGateway`), not after the provider.
+2. Add the adapter in `<module>/adapter/<name>` and a fake for tests.
+
+**A new module**
+1. Create `pt.ua.tqs.barkito.<module>` with `controller`, `application`, `models` and `repository`, plus `port` and `adapter` only if it has an external integration. `ArchitectureTest` covers it automatically.
+2. Take the module name and its tables from the ER diagram's "Tables by module".
+
+**A new screen**
+1. Add the page under `pages/<role>/` and a row in `AREAS` in `App.tsx`. Add it to `components/nav.ts` if it belongs in the menu.
+2. Read and write through `api/store.ts`, never with `fetch` directly.

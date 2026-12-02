@@ -9,7 +9,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
-import pt.ua.tqs.barkito.accounts.domain.Role;
+import pt.ua.tqs.barkito.accounts.models.Role;
 
 /**
  * Who may reach each endpoint (US-02). Every endpoint is granted to one role; anything without a
@@ -38,9 +38,30 @@ class SecurityConfig {
                     .hasRole(Role.OPERATOR.name())
                     .requestMatchers(HttpMethod.GET, "/api/v1/docks/*/boats")
                     .hasRole(Role.END_USER.name())
+                    // US-13: where the end user can end a trip
+                    .requestMatchers(HttpMethod.GET, "/api/v1/docks/free-berths")
+                    .hasRole(Role.END_USER.name())
                     // US-04: registering and reading docks; after the end-user rule above
                     .requestMatchers("/api/v1/docks/**")
                     .hasRole(Role.OPERATOR.name())
+                    // US-10: the end user reserves a boat
+                    .requestMatchers("/api/v1/reservations/**")
+                    .hasRole(Role.END_USER.name())
+                    // US-13: the end user's trip in progress
+                    .requestMatchers("/api/v1/trips/**")
+                    .hasRole(Role.END_USER.name())
+                    // US-21: the operator follows the tickets
+                    .requestMatchers("/api/v1/tickets/**")
+                    .hasRole(Role.OPERATOR.name())
+                    // US-16: the end user's saved card
+                    .requestMatchers("/api/v1/payment-method/**")
+                    .hasRole(Role.END_USER.name())
+                    // US-39: the operator puts the Field Technicians in charge of docks
+                    .requestMatchers("/api/v1/technicians/**")
+                    .hasRole(Role.OPERATOR.name())
+                    // US-22: a Field Technician works on their own tickets
+                    .requestMatchers("/api/v1/technician/**")
+                    .hasRole(Role.TECHNICIAN.name())
                     .anyRequest()
                     .denyAll())
         .oauth2ResourceServer(

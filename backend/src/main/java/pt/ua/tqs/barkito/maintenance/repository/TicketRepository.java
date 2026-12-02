@@ -1,0 +1,36 @@
+package pt.ua.tqs.barkito.maintenance.repository;
+
+import jakarta.persistence.LockModeType;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import pt.ua.tqs.barkito.maintenance.models.Ticket;
+import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
+import pt.ua.tqs.barkito.maintenance.models.TicketType;
+
+public interface TicketRepository extends JpaRepository<Ticket, UUID> {
+
+  /** Every ticket, ordered by SLA deadline. */
+  List<Ticket> findAllByOrderByDueAtAsc();
+
+  /** The tickets of a technician in a status, ordered by SLA deadline (US-22). */
+  List<Ticket> findByStatusAndTechnicianIdOrderByDueAtAsc(TicketStatus status, UUID technicianId);
+
+  /** The number of tickets of a technician in a status. */
+  long countByStatusAndTechnicianId(TicketStatus status, UUID technicianId);
+
+  /** The tickets in a status that have no technician, ordered by SLA deadline. */
+  List<Ticket> findByStatusAndTechnicianIdIsNullOrderByDueAtAsc(TicketStatus status);
+
+  /** Whether the boat has a ticket of this type in this status. */
+  boolean existsByBoatIdAndTypeAndStatus(UUID boatId, TicketType type, TicketStatus status);
+
+  /**
+   * The ticket, with its row locked until the transaction ends, so that a note and a closing of one
+   * ticket cannot interleave.
+   */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  Optional<Ticket> findLockedById(UUID id);
+}

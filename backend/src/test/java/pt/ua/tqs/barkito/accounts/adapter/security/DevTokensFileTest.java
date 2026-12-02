@@ -15,7 +15,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import pt.ua.tqs.barkito.accounts.domain.Role;
+import pt.ua.tqs.barkito.accounts.models.Role;
 
 /** The tokens committed in {@code dev-tokens.env} must work with the dev decoder. */
 class DevTokensFileTest {

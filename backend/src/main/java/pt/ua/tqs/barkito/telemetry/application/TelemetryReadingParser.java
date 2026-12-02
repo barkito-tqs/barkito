@@ -12,9 +12,9 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import pt.ua.tqs.barkito.fleet.domain.BoatStatus;
-import pt.ua.tqs.barkito.fleet.domain.Position;
-import pt.ua.tqs.barkito.telemetry.domain.TelemetryReading;
+import pt.ua.tqs.barkito.fleet.models.BoatStatus;
+import pt.ua.tqs.barkito.fleet.models.Position;
+import pt.ua.tqs.barkito.telemetry.models.TelemetryReading;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 

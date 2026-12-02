@@ -16,7 +16,7 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.stereotype.Component;
-import pt.ua.tqs.barkito.accounts.domain.Role;
+import pt.ua.tqs.barkito.accounts.models.Role;
 
 /**
  * Signs real dev tokens, so the scenarios go through the dev decoder and the realm roles converter
@@ -37,11 +37,16 @@ public class DevTokens {
 
   /** The value of an Authorization header for a user with the given role. */
   public String bearer(Role role) {
+    return bearer(role, "dev-" + role.name().toLowerCase(Locale.ROOT));
+  }
+
+  /** The same for a given subject, so a scenario can act as a user of its own. */
+  public String bearer(Role role, String subject) {
     Instant now = Instant.now();
     JwtClaimsSet claims =
         JwtClaimsSet.builder()
             .issuer(ISSUER)
-            .subject("dev-" + role.name().toLowerCase(Locale.ROOT))
+            .subject(subject)
             .issuedAt(now)
             .expiresAt(now.plus(LIFETIME))
             .claim("realm_access", Map.of("roles", List.of(role.name())))

@@ -1,45 +1,58 @@
-import { ArrowLeft, CheckCircle2, ChevronRight, MapPin, Wrench } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { ArrowLeft, CheckCircle2, ChevronRight, Wrench } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { addTicketNote, closeTicket, useStore } from '../../api/store';
-import { useUser } from '../../auth/session';
-import { Badge, Battery, Empty, PageHead, StateBadge, TypeChip } from '../../components/ui';
-import type { Ticket } from '../../domain/types';
+import { ApiError, addMyTicketNote, closeMyTicket, loadMyTickets, useStore } from '../../api/store';
+import { Alert, Badge, Empty, PageHead } from '../../components/ui';
+import type { TechnicianTicket } from '../../domain/types';
 import { TICKET_LABEL, formatDuration, formatTime } from '../../lib/format';
 import { useNow } from '../../lib/useNow';
 
-const TOW_ON_SITE_MS = 30 * 60_000;
+/** Less than this left on the SLA deadline is shown as a warning. */
+const DUE_SOON_MS = 30 * 60_000;
 
-function DueBadge({ ticket, now }: { ticket: Ticket; now: number }) {
+function DueBadge({ ticket, now }: { ticket: TechnicianTicket; now: number }) {
   if (ticket.dueAt < now)
     return <Badge tone="danger">Overdue {formatDuration(now - ticket.dueAt)}</Badge>;
   return (
-    <Badge tone={ticket.dueAt - now < 30 * 60_000 ? 'warn' : 'info'}>
+    <Badge tone={ticket.dueAt - now < DUE_SOON_MS ? 'warn' : 'info'}>
       Due {formatTime(ticket.dueAt)} · in {formatDuration(ticket.dueAt - now)}
     </Badge>
   );
 }
 
-/** US-22: a Field Technician's own tickets, most urgent first. Each one opens on its own page. */
+function TypeBadge({ ticket }: { ticket: TechnicianTicket }) {
+  return (
+    <Badge tone={ticket.type === 'TOW' || ticket.type === 'REPAIR' ? 'danger' : 'warn'} plain>
+      {TICKET_LABEL[ticket.type]}
+    </Badge>
+  );
+}
+
+function errorOf(e: unknown): string {
+  return e instanceof ApiError ? e.message : 'Something went wrong.';
+}
+
+/**
+ * US-22: a Field Technician's own open tickets from the REST API, most urgent first. Each one opens
+ * on its own page.
+ */
 export function MyTickets() {
-  const user = useUser();
   const now = useNow(30_000);
-  const boats = useStore((s) => s.boats);
-  const docks = useStore((s) => s.docks);
-  const tickets = useStore((s) => s.tickets)
-    .filter((t) => t.technicianId === user.id && !t.closedAt)
-    .sort((a, b) => a.dueAt - b.dueAt);
-  const closedToday = useStore((s) => s.tickets).filter(
-    (t) => t.technicianId === user.id && t.closedAt,
-  ).length;
+  const tickets = useStore((s) => s.myTickets);
+  const error = useStore((s) => s.myTicketsError);
+
+  useEffect(() => {
+    void loadMyTickets();
+  }, []);
 
   return (
     <>
       <PageHead
-        eyebrow={`${tickets.length} open · ${closedToday} closed`}
+        eyebrow={`${tickets.length} open`}
         title="My Tickets"
         lead="Ordered by SLA deadline. Leave a ticket open with a note when a repair needs the workshop."
       />
+      {error && <Alert tone="danger">{error}</Alert>}
       {tickets.length === 0 ? (
         <div className="card">
           <Empty icon={<Wrench aria-hidden="true" />} title="All Clear">
@@ -48,50 +61,45 @@ export function MyTickets() {
         </div>
       ) : (
         <ol className="card card-tight ticket-rows">
-          {tickets.map((t) => {
-            const boat = boats.find((b) => b.id === t.boatId);
-            const dock = docks.find((d) => d.id === boat?.dockId);
-            return (
-              <li key={t.id}>
-                <Link
-                  to={`/my-tickets/${t.id}`}
-                  className={`ticket-row${t.dueAt < now ? ' late' : ''}`}
-                >
-                  <span className="ticket-row-main">
-                    <span className="row" style={{ gap: 8 }}>
-                      <Badge
-                        tone={t.type === 'TOW' || t.type === 'REPAIR' ? 'danger' : 'warn'}
-                        plain
-                      >
-                        {TICKET_LABEL[t.type]}
-                      </Badge>
-                      <span className="code" translate="no">
-                        {boat?.code}
-                      </span>
-                      <span className="small muted">{t.id}</span>
+          {tickets.map((t) => (
+            <li key={t.id}>
+              <Link
+                to={`/my-tickets/${t.id}`}
+                className={`ticket-row${t.dueAt < now ? ' late' : ''}`}
+              >
+                <span className="ticket-row-main">
+                  <span className="row" style={{ gap: 8 }}>
+                    <TypeBadge ticket={t} />
+                    <span className="code" translate="no">
+                      {t.boatCode}
                     </span>
-                    <span className="small muted">{dock?.name ?? 'On the canal'}</span>
                   </span>
-                  <DueBadge ticket={t} now={now} />
-                  <ChevronRight aria-hidden="true" className="chev" />
-                </Link>
-              </li>
-            );
-          })}
+                  <span className="small muted">
+                    {t.notes.length} {t.notes.length === 1 ? 'note' : 'notes'}
+                  </span>
+                </span>
+                <DueBadge ticket={t} now={now} />
+                <ChevronRight aria-hidden="true" className="chev" />
+              </Link>
+            </li>
+          ))}
         </ol>
       )}
     </>
   );
 }
 
-/** US-22 + US-25: one ticket, with the boat, notes, arrival on site for towing, and closing. */
+/** US-22: one of the technician's tickets, with its notes and closing. */
 export function TicketDetail() {
   const { ticketId } = useParams();
-  const user = useUser();
   const now = useNow(30_000);
-  const ticket = useStore((s) => s.tickets).find(
-    (t) => t.id === ticketId && t.technicianId === user.id,
-  );
+  const tickets = useStore((s) => s.myTickets);
+  const ticket = tickets.find((t) => t.id === ticketId);
+
+  useEffect(() => {
+    void loadMyTickets();
+  }, []);
+
   if (!ticket) {
     return (
       <div className="card">
@@ -114,86 +122,64 @@ export function TicketDetail() {
   );
 }
 
-function TicketCard({ ticket, now }: { ticket: Ticket; now: number }) {
-  const boats = useStore((s) => s.boats);
-  const docks = useStore((s) => s.docks);
+function TicketCard({ ticket, now }: { ticket: TechnicianTicket; now: number }) {
   const navigate = useNavigate();
   const [note, setNote] = useState('');
-  const boat = boats.find((b) => b.id === ticket.boatId);
-  const dock = docks.find((d) => d.id === boat?.dockId);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const late = ticket.dueAt < now;
-  const onSiteDue = ticket.openedAt + TOW_ON_SITE_MS;
-  const arrived = ticket.notes.some((n) => n.startsWith('Arrived on site'));
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    try {
+      await action();
+      setError(null);
+    } catch (e) {
+      setError(errorOf(e));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    addTicketNote(ticket.id, note);
-    setNote('');
+    void run(async () => {
+      await addMyTicketNote(ticket.id, note.trim());
+      setNote('');
+    });
   }
 
   return (
     <article className={`card ticket-card${late ? ' late' : ''}`}>
       <div className="row between">
         <div className="row">
-          <Badge tone={ticket.type === 'TOW' || ticket.type === 'REPAIR' ? 'danger' : 'warn'} plain>
-            {TICKET_LABEL[ticket.type]}
-          </Badge>
-          <span className="code">{ticket.id}</span>
+          <TypeBadge ticket={ticket} />
+          <span className="code" translate="no">
+            {ticket.boatCode}
+          </span>
         </div>
         <DueBadge ticket={ticket} now={now} />
       </div>
 
-      {boat && (
-        <div className="ticket-boat">
-          <span className="row" style={{ gap: 8 }}>
-            <span className="code" translate="no">
-              {boat.code}
-            </span>
-            <TypeChip type={boat.type} />
-            <StateBadge state={boat.state} />
-          </span>
-          <span className="row small muted" style={{ gap: 6 }}>
-            <MapPin aria-hidden="true" width={16} height={16} />
-            {dock ? `${dock.name}${boat.berth ? `, berth ${boat.berth}` : ''}` : 'On the canal'}
-          </span>
-          <Battery level={boat.battery} />
-        </div>
-      )}
-
-      {ticket.type === 'TOW' && (
-        <div className="row">
-          {arrived ? (
-            <Badge tone="ok">On site</Badge>
-          ) : (
-            <>
-              <Badge tone={now > onSiteDue ? 'danger' : 'warn'}>
-                Be on site by {formatTime(onSiteDue)}
-              </Badge>
-              <button
-                type="button"
-                className="btn btn-sm btn-secondary"
-                onClick={() =>
-                  addTicketNote(ticket.id, `Arrived on site at ${formatTime(Date.now())}.`)
-                }
-              >
-                I Am on Site
-              </button>
-            </>
-          )}
-        </div>
+      {ticket.onSiteDueAt !== null && (
+        <Badge tone={now > ticket.onSiteDueAt ? 'danger' : 'warn'}>
+          Be on site by {formatTime(ticket.onSiteDueAt)}
+        </Badge>
       )}
 
       {ticket.notes.length > 0 && (
         <ul className="notes">
-          {ticket.notes.map((n, i) => (
-            <li key={i}>{n}</li>
+          {ticket.notes.map((n) => (
+            <li key={n.createdAt + n.text}>
+              <span className="small muted">{formatTime(n.createdAt)}</span> {n.text}
+            </li>
           ))}
         </ul>
       )}
 
       <form className="note-form" onSubmit={submit}>
         <label className="visually-hidden" htmlFor={`note-${ticket.id}`}>
-          Note for {ticket.id}
+          Note for {ticket.boatCode}
         </label>
         <input
           id={`note-${ticket.id}`}
@@ -204,18 +190,23 @@ function TicketCard({ ticket, now }: { ticket: Ticket; now: number }) {
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
-        <button type="submit" className="btn btn-secondary" disabled={!note.trim()}>
+        <button type="submit" className="btn btn-secondary" disabled={busy || !note.trim()}>
           Add Note
         </button>
       </form>
 
+      {error && <Alert tone="danger">{error}</Alert>}
+
       <button
         type="button"
         className="btn btn-primary btn-block"
-        onClick={() => {
-          closeTicket(ticket.id);
-          navigate('/my-tickets');
-        }}
+        disabled={busy}
+        onClick={() =>
+          void run(async () => {
+            await closeMyTicket(ticket.id);
+            navigate('/my-tickets');
+          })
+        }
       >
         <CheckCircle2 aria-hidden="true" /> Close Ticket
       </button>

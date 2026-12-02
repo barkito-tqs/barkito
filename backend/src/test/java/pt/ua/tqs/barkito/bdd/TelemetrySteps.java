@@ -11,11 +11,11 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
-import pt.ua.tqs.barkito.accounts.domain.Role;
-import pt.ua.tqs.barkito.fleet.domain.Boat;
-import pt.ua.tqs.barkito.fleet.domain.BoatRepository;
-import pt.ua.tqs.barkito.fleet.domain.BoatState;
-import pt.ua.tqs.barkito.fleet.domain.BoatType;
+import pt.ua.tqs.barkito.accounts.models.Role;
+import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatState;
+import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.telemetry.adapter.simulator.SimulatedTelemetrySource;
 
 public class TelemetrySteps {
@@ -28,6 +28,8 @@ public class TelemetrySteps {
 
   @Autowired private SimulatedTelemetrySource telemetry;
 
+  @Autowired private ScenarioFleet fleet;
+
   @Given("the boat {string} is in the state {string}")
   public void theBoatIsInTheState(String code, String state) {
     boats.save(
@@ -35,7 +37,7 @@ public class TelemetrySteps {
             UUID.randomUUID(),
             code,
             BoatType.STANDARD,
-            UUID.randomUUID(),
+            fleet.homeDock(),
             BoatState.valueOf(state),
             null));
   }

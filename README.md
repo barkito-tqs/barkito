@@ -14,7 +14,7 @@ Needs Docker with the Compose plugin; no Java or Node installation.
 
 ```bash
 docker compose up --build -d   # build the images and start the system
-docker compose ps              # both services should be running, the backend "healthy"
+docker compose ps              # all three services should be running, the backend "healthy"
 docker compose down            # stop and remove the containers
 ```
 
@@ -23,9 +23,39 @@ docker compose down            # stop and remove the containers
 | Web UI | <http://localhost:3000> (calls to `/api` are proxied to the backend) |
 | Backend API | <http://localhost:8080> (Swagger UI at `/swagger-ui.html`, health at `/actuator/health`) |
 
-The repositories are still in memory, so data resets when the backend container restarts. A database service joins the Compose file when persistence arrives.
+`docker compose up` also starts PostgreSQL (the `db` service, port 5432). The backend creates its tables with Flyway migrations on start, and the data lives in the `barkito-db` volume, so it survives `docker compose restart` and `docker compose down`. `docker compose down -v` deletes the volume and with it all data.
 
-The backend runs the `dev` profile by default, which also seeds the six docks the web UI uses. To run it on its own with the same data: `cd backend && ./mvnw spring-boot:run`, then `cd frontend && npm run dev` (Vite proxies `/api` to port 8080).
+### Payments (Stripe test mode)
+
+Without Stripe keys the backend uses a fake payment gateway, and the wallet saves a Visa test card with one click. To use Stripe's test mode, set both keys of a Stripe test account before starting Compose (never commit them):
+
+```bash
+export STRIPE_SECRET_KEY=sk_test_...              # read by the backend
+export VITE_STRIPE_PUBLISHABLE_KEY=pk_test_...    # built into the web UI
+docker compose up --build -d
+```
+
+In the wallet, use the test card `4242 4242 4242 4242` with any future expiry date and any CVC. For `npm run dev`, put `VITE_STRIPE_PUBLISHABLE_KEY` in `frontend/.env.local`.
+
+The backend runs the `dev` profile by default, which also seeds the six docks the web UI uses, their boats and two Field Technicians (once: running it again adds nothing). To run the backend from the IDE or the terminal, start the database first: `docker compose up -d db`, then `cd backend && ./mvnw spring-boot:run` (it connects to `localhost:5432` with the user, password and database `barkito`), and `cd frontend && npm run dev` (Vite proxies `/api` to port 8080). The backend tests need Docker too: they start PostgreSQL with Testcontainers.
+
+## Deployment environment (D4)
+
+Every merge into `main` that passes CI is deployed to the university VM (`deti-tqs-03.ua.pt`) by the [Deploy workflow](.github/workflows/deploy.yml). The VM is reachable only from the university network (on campus or through the UA VPN, `go.ua.pt`), so the workflow runs on a self-hosted GitHub Actions runner installed on the VM.
+
+- The backend runs the `demo` profile. It seeds the same docks, boats and Field Technicians as `dev`, uses Stripe test mode, and accepts only tokens signed with the environment's own secret. The committed dev tokens are refused.
+- Until sign-in with the identity provider (US-01), the deploy mints one token per role and builds them into the web UI. Anyone who can open the deployed web UI can act as every persona, which is acceptable only because the VM is not reachable from the internet. The tokens last 60 days; run the workflow by hand (*Run workflow* on `main`) to renew them.
+- A failed deploy (build, health checks or smoke test) rolls back to the images that were running before, so the VM keeps serving the last good version.
+- Only the web UI is published, on port 80 by default. The API is reached through it at `/api`.
+- Settings and secrets live in the GitHub environment `deployment` and are listed in [`deploy.env.example`](deploy.env.example).
+
+On the VM, the runner is installed in `/opt/barkito/actions-runner` (a systemd service; its workspace, `_work`, holds the checkout) and the settings of a manual deploy are in `/opt/barkito/deploy.env` (mode 600). To deploy by hand on the VM, from a checkout of `main`:
+
+```bash
+.github/scripts/deploy.sh /opt/barkito/deploy.env
+```
+
+A manual deploy replaces the deployment the workflow made and uses the same database, so its values must match the secrets of the `deployment` environment.
 
 ## Project team
 
@@ -45,4 +75,4 @@ All members are developers.
 - API documentation: Swagger UI at `/swagger-ui.html` on the running backend (locally <http://localhost:8080/swagger-ui.html>); OpenAPI document at `/v3/api-docs`
 - Static analysis dashboard: TBD
 - Observability dashboard: TBD
-- Deployed application: TBD
+- Deployed application: <http://deti-tqs-03.ua.pt> (university network or UA VPN only; available after the first deploy)

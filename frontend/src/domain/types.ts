@@ -43,6 +43,8 @@ export interface Boat {
   /** Code printed below the boat's QR code (US-12). */
   unlockCode: string;
   reservedBy: string | null;
+  /** True for a boat from the API that has sent no telemetry yet, so its battery is unknown. */
+  awaitingTelemetry?: boolean;
 }
 
 export interface Reservation {
@@ -72,17 +74,52 @@ export interface Ticket {
   id: string;
   type: TicketType;
   boatId: string;
-  technicianId: string;
+  /** Null when no technician could be assigned (BR17). */
+  technicianId: string | null;
+  /** Given by the API with the ticket; the mock looks the boat and technician up instead. */
+  boatCode?: string | null;
+  technicianName?: string | null;
   openedAt: number;
   dueAt: number;
+  /** TOW only: when the technician must be on site (BR18). */
+  onSiteDueAt?: number | null;
   closedAt: number | null;
   notes: string[];
+}
+
+/** A note a Field Technician wrote on a ticket (US-22). */
+export interface TicketNote {
+  text: string;
+  createdAt: number;
+}
+
+/** A ticket of the signed-in Field Technician, from the REST API (US-22). */
+export interface TechnicianTicket {
+  id: string;
+  type: TicketType;
+  boatId: string;
+  boatCode: string | null;
+  openedAt: number;
+  dueAt: number;
+  /** TOW only (BR18). */
+  onSiteDueAt: number | null;
+  closedAt: number | null;
+  notes: TicketNote[];
 }
 
 export interface Technician {
   id: string;
   name: string;
-  dockIds: string[];
+  /** The one dock the technician is in charge of; a dock has at most one (BR17). */
+  dockId: string;
+}
+
+/** A saved card as the payment provider describes it (US-16). */
+export interface CardSummary {
+  brand: string;
+  last4: string;
+  expiryMonth: number;
+  expiryYear: number;
 }
 
 export interface User {

@@ -13,9 +13,10 @@ Stack: Java 21, Spring Boot (stable), Maven, GitHub Actions, SonarQube, JaCoCo, 
 | Branch | Purpose | Rules |
 |--------|---------|-------|
 | `main` | Stable, deployable releases | Protected. Updated only by a PR from `develop` at the end of an iteration, and only if stable. |
-| `develop` | Integration branch of the current iteration | Protected. Updated only by PRs from feature/fix branches. |
+| `develop` | Integration branch of the current iteration | Protected. Updated only by PRs from feature/fix/docs branches. |
 | `feature/BRK-<n>-<slug>` | One branch per user story | Created from `develop`. Short-lived. |
 | `fix/BRK-<n>-<slug>` | Bug fixes | Created from `develop`. Short-lived. |
+| `docs/BRK-<n>-<slug>` | Changes to documentation only | Created from `develop`. Short-lived. CI refuses files other than Markdown, `docs/` and `.github/`. |
 
 Example: `feature/BRK-12-dock-availability`.
 
@@ -32,12 +33,21 @@ A pull request is merged only when **all** of the following hold:
 
 Merge types:
 
-- feature/fix → `develop`: **squash merge**; the branch is deleted afterwards. The squash commit message is the PR title, so it carries the Jira key.
+- feature/fix/docs → `develop`: **squash merge**; the branch is deleted afterwards. The squash commit message is the PR title, so it carries the Jira key.
 - `develop` → `main`: **merge commit** (no squash), so that `develop` does not diverge from `main` after each release.
 
 Nobody pushes directly to `main` or `develop`, administrators included (D1).
 
 Because `main` is updated once per iteration, continuous delivery (D4) deploys once per iteration (weekly).
+
+### Continuous delivery (D4)
+
+- **Trigger:** the [Deploy workflow](../../.github/workflows/deploy.yml) runs when CI succeeds on a push to `main`, that is on every merge from `develop`. It deploys the commit CI tested. It can also be run by hand on `main`.
+- **Environment:** the university VM `deti-tqs-03.ua.pt`, reachable only from the university network. The job runs on a self-hosted runner on the VM (labels `self-hosted`, `barkito-vm`; installed in `/opt/barkito/actions-runner` as a systemd service), which builds the images with `docker-compose.yml` plus `docker-compose.deploy.yml` and restarts the system with [`.github/scripts/deploy.sh`](../../.github/scripts/deploy.sh). The deploy succeeds only if every container is healthy and the API answers through the web UI with the seeded docks.
+- **Rollback:** before building, `deploy.sh` tags the images that are running as `:previous`. If the build, the health checks or the smoke test fail, it puts those images back and restarts the system, so the VM keeps serving the last good version and the workflow fails. The database is not rolled back: migrations the failed version applied stay applied, so migrations must stay backward compatible (additive).
+- **Representative data:** the backend runs the `demo` profile, which seeds the docks, boats and Field Technicians of the `dev` profile into PostgreSQL (once per database), uses Stripe test mode, and accepts only tokens signed with `BARKITO_DEMO_JWT_SECRET`.
+- **Secrets:** stored in the GitHub environment `deployment` (`POSTGRES_PASSWORD`, `BARKITO_DEMO_JWT_SECRET`, `STRIPE_SECRET_KEY`, `VITE_STRIPE_PUBLISHABLE_KEY`; variable `BARKITO_WEB_PORT`), never in the repository. The workflow writes them to a temporary env file outside the workspace and removes it afterwards.
+- **Known limitation until US-01:** the web UI of the deployment environment has one token per role built in, so anyone who opens it can act as every persona. This is accepted because the VM is not reachable from the internet.
 
 ### Definition of Done (per story)
 
@@ -75,7 +85,7 @@ curl -H "Authorization: Bearer $TOKEN_OPERATOR" http://localhost:8080/api/v1/boa
 - In Swagger UI (`/swagger-ui.html`), click *Authorize* and paste the token value, without `Bearer`.
 - Use a one-role token to check that a request is refused with 403 for the other roles. Use `TOKEN_ALL` only to explore, because it passes every role check.
 - The tokens are signed with the dev secret in `application-dev.properties`, so they are not secrets and are committed on purpose. They expire one year after generation.
-- Deployed environments must never use the `dev` profile: the deploy must set `SPRING_PROFILES_ACTIVE` explicitly (in `backend/Dockerfile` / `docker-compose.yml`), because nothing else enforces it. With any other profile these tokens are worthless.
+- Deployed environments must never use the `dev` profile: the deployment environment sets `SPRING_PROFILES_ACTIVE=demo` in `docker-compose.deploy.yml`. With any other profile these tokens are worthless.
 
 ---
 

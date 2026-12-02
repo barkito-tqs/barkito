@@ -8,18 +8,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import pt.ua.tqs.barkito.accounts.domain.Role;
-import pt.ua.tqs.barkito.fleet.domain.Dock;
-import pt.ua.tqs.barkito.fleet.domain.DockRepository;
-import pt.ua.tqs.barkito.fleet.domain.TestDocks;
+import pt.ua.tqs.barkito.accounts.models.Role;
+import pt.ua.tqs.barkito.fleet.models.Dock;
+import pt.ua.tqs.barkito.fleet.models.TestDocks;
+import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 
 public class RegisterBoatSteps {
 
@@ -29,23 +27,24 @@ public class RegisterBoatSteps {
 
   @Autowired private DockRepository docks;
 
-  private final Map<String, UUID> dockIds = new HashMap<>();
+  @Autowired private ScenarioFleet fleet;
+
   private ResultActions response;
 
   @Given("the dock {string} exists")
   public void theDockExists(String name) {
-    Dock dock = docks.save(TestDocks.dock(name));
-    dockIds.put(name, dock.id());
+    Dock dock = docks.save(TestDocks.uniqueDock(name));
+    fleet.dock(name, dock.id());
   }
 
   @Given("the boat {string} is registered at the dock {string}")
   public void theBoatIsRegistered(String code, String dock) throws Exception {
-    register(code, "STANDARD", dockIds.get(dock)).andExpect(status().isCreated());
+    register(code, "STANDARD", fleet.dock(dock)).andExpect(status().isCreated());
   }
 
   @When("the operator registers the boat {string} of type {string} at the dock {string}")
   public void theOperatorRegistersTheBoat(String code, String type, String dock) throws Exception {
-    response = register(code, type, dockIds.get(dock));
+    response = register(code, type, fleet.dock(dock));
   }
 
   @When("the operator registers the boat {string} of type {string} at a dock that does not exist")

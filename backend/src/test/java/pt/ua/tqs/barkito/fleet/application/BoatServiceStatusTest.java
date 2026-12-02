@@ -14,12 +14,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import pt.ua.tqs.barkito.fleet.domain.Boat;
-import pt.ua.tqs.barkito.fleet.domain.BoatRepository;
-import pt.ua.tqs.barkito.fleet.domain.BoatState;
-import pt.ua.tqs.barkito.fleet.domain.BoatStatus;
-import pt.ua.tqs.barkito.fleet.domain.BoatType;
-import pt.ua.tqs.barkito.fleet.domain.DockRepository;
+import org.springframework.context.ApplicationEventPublisher;
+import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatState;
+import pt.ua.tqs.barkito.fleet.models.BoatStatus;
+import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
+import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 
 @ExtendWith(MockitoExtension.class)
 class BoatServiceStatusTest {
@@ -29,6 +30,8 @@ class BoatServiceStatusTest {
   @Mock private BoatRepository boats;
 
   @Mock private DockRepository docks;
+
+  @Mock private ApplicationEventPublisher events;
 
   @InjectMocks private BoatService service;
 
@@ -46,19 +49,19 @@ class BoatServiceStatusTest {
     Boat boat = boat();
     BoatStatus status = reading();
     when(boats.findByCode("B-01")).thenReturn(Optional.of(boat));
-    when(boats.save(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
+    when(boats.saveAndFlush(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
 
     Optional<Boat> updated = service.recordStatus("B-01", status);
 
     assertThat(updated).isPresent();
     assertThat(updated.get().status()).contains(status);
-    verify(boats).save(updated.get());
+    verify(boats).saveAndFlush(updated.get());
   }
 
   @Test
   void findsTheBoatWhateverTheCaseOrPaddingOfTheCode() {
     when(boats.findByCode("B-01")).thenReturn(Optional.of(boat()));
-    when(boats.save(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
+    when(boats.saveAndFlush(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
 
     service.recordStatus("  b-01 ", reading());
 
@@ -71,6 +74,6 @@ class BoatServiceStatusTest {
 
     assertThat(service.recordStatus("B-99", reading())).isEmpty();
 
-    verify(boats, never()).save(any());
+    verify(boats, never()).saveAndFlush(any());
   }
 }

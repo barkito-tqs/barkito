@@ -162,12 +162,12 @@ export const TECHNICIANS: Technician[] = [
   {
     id: 't-tiago',
     name: 'Tiago Ferreira',
-    dockIds: [DOCK_IDS.market, DOCK_IDS.waterfront, DOCK_IDS.arts],
+    dockId: DOCK_IDS.market,
   },
   {
     id: 't-rui',
     name: 'Rui Matos',
-    dockIds: [DOCK_IDS.station, DOCK_IDS.salt, DOCK_IDS.university],
+    dockId: DOCK_IDS.station,
   },
 ];
 

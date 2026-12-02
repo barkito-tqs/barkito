@@ -1,0 +1,53 @@
+package pt.ua.tqs.barkito.trips.models;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+
+import java.time.Duration;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import pt.ua.tqs.barkito.fleet.models.BoatType;
+
+class TripPriceTest {
+
+  @ParameterizedTest(name = "{0} ms → {1} minutes")
+  @CsvSource({"0, 1", "60000, 1", "60001, 2", "740000, 13"})
+  void everyStartedMinuteCountsFromTheFirst(long millis, int minutes) {
+    assertThat(TripPrice.startedMinutes(Duration.ofMillis(millis))).isEqualTo(minutes);
+  }
+
+  @ParameterizedTest(name = "{0} for {1} s → {2} cents")
+  @CsvSource({
+    "STANDARD, 740, 750",
+    "STANDARD, 720, 700",
+    "STANDARD, 721, 750",
+    "STANDARD, 0, 150",
+    "XL, 740, 1500",
+    "XL, 720, 1400"
+  })
+  void thePriceIsTheUnlockFeePlusTheStartedMinutes(BoatType type, long seconds, int cents) {
+    TripPrice price = TripPrice.of(type, Duration.ofSeconds(seconds), TripPrice.NO_HOLD_FEE);
+
+    assertThat(price.totalCents()).isEqualTo(cents);
+  }
+
+  @Test
+  void theHoldFeeOfTheReservationIsAddedToTheTrip() {
+    TripPrice price = TripPrice.of(BoatType.STANDARD, Duration.ofSeconds(740), 125);
+
+    assertThat(price).isEqualTo(new TripPrice(100, 13, 650, 125));
+    assertThat(price.totalCents()).isEqualTo(875);
+  }
+
+  @Test
+  void aNegativeDurationOrHoldFeeIsRefused() {
+    Duration negative = Duration.ofSeconds(-1);
+    Duration minute = Duration.ofMinutes(1);
+
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> TripPrice.of(BoatType.STANDARD, negative, TripPrice.NO_HOLD_FEE));
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> TripPrice.of(BoatType.STANDARD, minute, -1));
+  }
+}

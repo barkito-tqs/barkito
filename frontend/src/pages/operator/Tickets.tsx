@@ -1,15 +1,23 @@
 import { Ticket as TicketIcon } from 'lucide-react';
+import { useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { reassignTicket, useStore } from '../../api/store';
+import { loadTickets, useStore } from '../../api/store';
 import { Pagination, usePage } from '../../components/Pagination';
-import { Badge, Empty, PageHead, Stat } from '../../components/ui';
+import { Alert, Badge, Empty, PageHead, Stat } from '../../components/ui';
+import type { Ticket } from '../../domain/types';
 import { TICKET_LABEL, formatDuration, formatTime } from '../../lib/format';
 import { useNow } from '../../lib/useNow';
 
-/** US-21, US-23, US-24: open tickets with technician and SLA deadline; overdue ones stand out. */
+/** Tickets from the API have a UUID; its first characters are enough to tell them apart here. */
+const SHORT_ID_LENGTH = 8;
+/** Less than this left on the SLA deadline is shown as a warning. */
+const DUE_SOON_MS = 30 * 60_000;
+
+/** US-21, US-24: tickets from the REST API with technician and SLA deadline; overdue ones stand out. */
 export function Tickets() {
   const now = useNow(30_000);
   const tickets = useStore((s) => s.tickets);
+  const error = useStore((s) => s.ticketsError);
   const technicians = useStore((s) => s.technicians);
   const boats = useStore((s) => s.boats);
   const docks = useStore((s) => s.docks);
@@ -23,13 +31,21 @@ export function Tickets() {
   const open = tickets.filter((t) => !t.closedAt);
   const overdue = open.filter((t) => t.dueAt < now);
 
+  useEffect(() => {
+    void loadTickets();
+  }, []);
+
+  const technicianOf = (t: Ticket) =>
+    t.technicianName ?? technicians.find((x) => x.id === t.technicianId)?.name ?? 'Unassigned';
+
   return (
     <>
       <PageHead
         eyebrow="Maintenance"
         title="Tickets"
-        lead="Tickets open and are assigned automatically when a boat needs a technician. Reassign one when its technician is unavailable."
+        lead="Tickets open and are assigned automatically when a boat needs a technician."
       />
+      {error && <Alert tone="danger">{error}</Alert>}
       <dl className="stats">
         <Stat label="Open" value={open.length} />
         <Stat
@@ -80,61 +96,50 @@ export function Tickets() {
             <tbody>
               {rows.map((t) => {
                 const boat = boats.find((b) => b.id === t.boatId);
-                const dock = docks.find((d) => d.id === boat?.dockId);
+                // Shown only for a boat the page knows; the fleet comes from the API with BRK-678.
+                const dock =
+                  boat && (docks.find((d) => d.id === boat.dockId)?.name ?? 'On the canal');
                 const late = !t.closedAt && t.dueAt < now;
                 return (
                   <tr key={t.id} className={late ? 'row-late' : undefined}>
                     <td data-label="Ticket">
                       <span className="cell-stack">
-                        <span className="code">{t.id}</span>
+                        <span className="code" title={t.id}>
+                          {t.id.slice(0, SHORT_ID_LENGTH)}
+                        </span>
                         <span className="small muted">{TICKET_LABEL[t.type]}</span>
                       </span>
                     </td>
                     <td data-label="Boat">
                       <span className="cell-stack">
                         <span className="code" translate="no">
-                          {boat?.code}
+                          {t.boatCode ?? boat?.code}
                         </span>
-                        <span className="small muted">{dock?.name ?? 'On the canal'}</span>
+                        {dock && <span className="small muted">{dock}</span>}
                       </span>
                     </td>
                     <td data-label="Deadline">
-                      {t.closedAt ? (
-                        <Badge tone={t.closedAt <= t.dueAt ? 'ok' : 'danger'}>
-                          Closed {formatTime(t.closedAt)} ·{' '}
-                          {t.closedAt <= t.dueAt ? 'within SLA' : 'late'}
-                        </Badge>
-                      ) : late ? (
-                        <Badge tone="danger">Overdue by {formatDuration(now - t.dueAt)}</Badge>
-                      ) : (
-                        <Badge tone={t.dueAt - now < 30 * 60_000 ? 'warn' : 'info'}>
-                          {formatTime(t.dueAt)} · in {formatDuration(t.dueAt - now)}
-                        </Badge>
-                      )}
+                      <span className="cell-stack">
+                        {t.closedAt ? (
+                          <Badge tone={t.closedAt <= t.dueAt ? 'ok' : 'danger'}>
+                            Closed {formatTime(t.closedAt)} ·{' '}
+                            {t.closedAt <= t.dueAt ? 'within SLA' : 'late'}
+                          </Badge>
+                        ) : late ? (
+                          <Badge tone="danger">Overdue by {formatDuration(now - t.dueAt)}</Badge>
+                        ) : (
+                          <Badge tone={t.dueAt - now < DUE_SOON_MS ? 'warn' : 'info'}>
+                            {formatTime(t.dueAt)} · in {formatDuration(t.dueAt - now)}
+                          </Badge>
+                        )}
+                        {!t.closedAt && t.onSiteDueAt != null && (
+                          <span className="small muted">
+                            On site by {formatTime(t.onSiteDueAt)}
+                          </span>
+                        )}
+                      </span>
                     </td>
-                    <td data-label="Technician">
-                      {t.closedAt ? (
-                        technicians.find((x) => x.id === t.technicianId)?.name
-                      ) : (
-                        <>
-                          <label className="visually-hidden" htmlFor={`assign-${t.id}`}>
-                            Technician for {t.id}
-                          </label>
-                          <select
-                            id={`assign-${t.id}`}
-                            className="select select-compact"
-                            value={t.technicianId}
-                            onChange={(e) => reassignTicket(t.id, e.target.value)}
-                          >
-                            {technicians.map((x) => (
-                              <option key={x.id} value={x.id}>
-                                {x.name}
-                              </option>
-                            ))}
-                          </select>
-                        </>
-                      )}
-                    </td>
+                    <td data-label="Technician">{technicianOf(t)}</td>
                     <td className="small muted note-cell" data-label="Last note">
                       {t.notes.at(-1) ?? '—'}
                     </td>

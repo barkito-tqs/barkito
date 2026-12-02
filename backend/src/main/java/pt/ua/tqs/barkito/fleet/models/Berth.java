@@ -1,0 +1,79 @@
+package pt.ua.tqs.barkito.fleet.models;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * A numbered berth of a dock, where one boat moors and charges. Every berth has a charger. Berths
+ * are in service by default (US-04); the municipality takes them in and out of service (US-27).
+ */
+@Entity
+@Table(name = "berth")
+public class Berth {
+
+  @Id private UUID id;
+
+  @Column(name = "dock_id", nullable = false)
+  private UUID dockId;
+
+  @Column(nullable = false)
+  private int number;
+
+  @Column(name = "in_service", nullable = false)
+  private boolean inService;
+
+  protected Berth() {}
+
+  public Berth(UUID id, UUID dockId, int number, boolean inService) {
+    Objects.requireNonNull(id);
+    Objects.requireNonNull(dockId);
+    if (number < 1) {
+      throw new IllegalArgumentException("Berth numbers start at 1, got " + number);
+    }
+    this.id = id;
+    this.dockId = dockId;
+    this.number = number;
+    this.inService = inService;
+  }
+
+  /** A new berth of the dock, in service. */
+  public static Berth create(UUID dockId, int number) {
+    return new Berth(UUID.randomUUID(), dockId, number, true);
+  }
+
+  public UUID id() {
+    return id;
+  }
+
+  public UUID dockId() {
+    return dockId;
+  }
+
+  public int number() {
+    return number;
+  }
+
+  public boolean inService() {
+    return inService;
+  }
+
+  @Override
+  public boolean equals(Object other) {
+    return other instanceof Berth berth && id.equals(berth.id);
+  }
+
+  @Override
+  public int hashCode() {
+    return id.hashCode();
+  }
+
+  @Override
+  public String toString() {
+    return "Berth[id=%s, dockId=%s, number=%d, inService=%s]"
+        .formatted(id, dockId, number, inService);
+  }
+}

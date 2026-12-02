@@ -5,21 +5,27 @@ import java.util.UUID;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
-import pt.ua.tqs.barkito.fleet.domain.Berth;
-import pt.ua.tqs.barkito.fleet.domain.BerthRepository;
-import pt.ua.tqs.barkito.fleet.domain.Dock;
-import pt.ua.tqs.barkito.fleet.domain.DockRepository;
-import pt.ua.tqs.barkito.fleet.domain.Position;
+import org.springframework.transaction.annotation.Transactional;
+import pt.ua.tqs.barkito.fleet.models.Berth;
+import pt.ua.tqs.barkito.fleet.models.Dock;
+import pt.ua.tqs.barkito.fleet.models.Position;
+import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
+import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 
 /**
  * Development data: the six docks of Ria Nova that the web UI also uses, with the same fixed ids
  * (frontend/src/api/mockData.ts). Berths out of service are stored as they are, since changing them
- * is the municipality's job (US-27). Runs only with the {@code dev} profile.
+ * is the municipality's job (US-27).
  */
 @Component
-@Profile("dev")
+@Profile({"dev", "demo"})
+@Order(DevDockSeeder.ORDER)
 public class DevDockSeeder implements ApplicationRunner {
+
+  /** Runs before the seeders that need the docks, such as {@link DevBoatSeeder}. */
+  static final int ORDER = 0;
 
   /** A dock to seed: its berths are numbered from 1, the first {@code inService} in service. */
   record SeedDock(
@@ -91,6 +97,7 @@ public class DevDockSeeder implements ApplicationRunner {
   }
 
   @Override
+  @Transactional
   public void run(ApplicationArguments args) {
     for (SeedDock seed : DOCKS) {
       UUID id = UUID.fromString(seed.id());

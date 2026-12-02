@@ -5,7 +5,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.1.2</version>
+		<version>4.2.0</version>
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>pt.ua.tqs</groupId>
@@ -17,13 +17,18 @@
 		<sonar.organization>barkito-tqs</sonar.organization>
 		<sonar.projectKey>barkito-tqs_barkito</sonar.projectKey>
 		<sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
-		<cucumber.version>8.0.4</cucumber.version>
-		<archunit.version>1.4.1</archunit.version>
+		<!-- US-16: the Stripe adapter only forwards calls to Stripe's API; it is checked by hand in test mode, not by unit tests -->
+		<sonar.coverage.exclusions>**/payments/adapter/stripe/**</sonar.coverage.exclusions>
+		<cucumber.version>8.1.0</cucumber.version>
+		<!-- Spring Boot 4 no longer manages REST Assured -->
+		<rest-assured.version>6.3.0</rest-assured.version>
+		<archunit.version>1.5.1</archunit.version>
 		<json-schema-validator.version>3.0.9</json-schema-validator.version>
 		<springdoc.version>3.2.1</springdoc.version>
-		<spotless.version>2.46.1</spotless.version>
+		<stripe-java.version>34.2.0</stripe-java.version>
+		<spotless.version>3.12.0</spotless.version>
 		<google-java-format.version>1.28.0</google-java-format.version>
-		<dependency-check.version>12.1.3</dependency-check.version>
+		<dependency-check.version>13.0.0</dependency-check.version>
 		<!-- OWASP Dependency-Check (Q3): fail on critical vulnerabilities only -->
 		<dependency-check.failBuildOnCVSS>9</dependency-check.failBuildOnCVSS>
 	</properties>
@@ -56,11 +61,34 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
 		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-data-jpa</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-flyway</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.flywaydb</groupId>
+			<artifactId>flyway-database-postgresql</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.postgresql</groupId>
+			<artifactId>postgresql</artifactId>
+			<scope>runtime</scope>
+		</dependency>
 		<!-- API documentation: OpenAPI at /v3/api-docs and Swagger UI at /swagger-ui.html -->
 		<dependency>
 			<groupId>org.springdoc</groupId>
 			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
 			<version>${springdoc.version}</version>
+		</dependency>
+		<!-- US-16: payment gateway (Stripe), behind payments.port.PaymentGateway -->
+		<dependency>
+			<groupId>com.stripe</groupId>
+			<artifactId>stripe-java</artifactId>
+			<version>${stripe-java.version}</version>
 		</dependency>
 
 		<dependency>
@@ -76,6 +104,34 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-security-oauth2-resource-server-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-data-jpa-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<!-- One PostgreSQL container shared by every Spring-context test (*IT) -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-testcontainers</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>testcontainers-postgresql</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>testcontainers-junit-jupiter</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<!-- API integration tests: real HTTP requests against the running app (BRK-415) -->
+		<dependency>
+			<groupId>io.rest-assured</groupId>
+			<artifactId>rest-assured</artifactId>
+			<version>${rest-assured.version}</version>
 			<scope>test</scope>
 		</dependency>
 		<!-- Acceptance criteria as Gherkin scenarios (T1) -->
@@ -118,6 +174,19 @@
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
+			</plugin>
+			<!-- Spring-context tests are *IT classes: surefire runs unit tests, failsafe runs the ITs -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-failsafe-plugin</artifactId>
+				<executions>
+					<execution>
+						<goals>
+							<goal>integration-test</goal>
+							<goal>verify</goal>
+						</goals>
+					</execution>
+				</executions>
 			</plugin>
 			<plugin>
 				<groupId>org.jacoco</groupId>

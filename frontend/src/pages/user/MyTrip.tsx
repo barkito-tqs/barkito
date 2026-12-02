@@ -1,43 +1,129 @@
-import { BatteryWarning, CheckCircle2, Clock, Navigation, QrCode, Ship, Timer } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { BatteryWarning, CheckCircle2, Clock, QrCode, Ship, Timer } from 'lucide-react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ApiError,
-  activeReservationOf,
-  activeTripOf,
   cancelReservation,
-  endTrip,
-  useStore,
-  type ProblemCategory,
-} from '../../api/store';
-import { useUser } from '../../auth/session';
+  currentReservation,
+  latestReservation,
+  type ActiveReservation,
+} from '../../api/reservations';
+import { ApiError, useStore } from '../../api/store';
+import {
+  currentTrip,
+  endCurrentTrip,
+  freeBerthsPerDock,
+  tripEndRefusalOf,
+  type ApiTrip,
+  type DockFreeBerths,
+  type NearestDock,
+} from '../../api/trips';
 import { CanalMap } from '../../components/CanalMap';
-import { Alert, Battery, Dialog, Empty, PageHead, TypeChip } from '../../components/ui';
+import { Alert, Battery, Empty, PageHead, TypeChip } from '../../components/ui';
 import { PRICES, formatCents, holdFee, tripCharges } from '../../domain/pricing';
-import { RULES, batteryAlert, freeBerths, nearestDockWithFreeBerth } from '../../domain/rules';
-import type { Trip } from '../../domain/types';
-import { formatClock, formatTime } from '../../lib/format';
+import { batteryAlert } from '../../domain/rules';
+import { formatClock, formatDuration, formatTime } from '../../lib/format';
 import { useNow } from '../../lib/useNow';
-import { TripReceipt } from './TripReceipt';
 
-const PROBLEMS: { value: ProblemCategory; label: string }[] = [
-  { value: 'ENGINE', label: 'Engine' },
-  { value: 'HULL', label: 'Hull' },
-  { value: 'BATTERY', label: 'Battery' },
-  { value: 'OTHER', label: 'Other' },
-];
+/** How often a reservation past its expiry is asked again while the server still holds it. */
+const EXPIRY_RETRY_MS = 5000;
+
+/** Ids of the ended reservations whose notice this device already showed (US-11). */
+const SEEN_NOTICES_KEY = 'barkito.seenReservationNotices';
+
+/** Only the latest notices are remembered, so the list never grows without bound. */
+const MAX_SEEN_NOTICES = 20;
+
+function seenNotices(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(SEEN_NOTICES_KEY) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function markNoticeSeen(id: string) {
+  try {
+    const others = seenNotices().filter((seen) => seen !== id);
+    const latest = [...others, id].slice(-MAX_SEEN_NOTICES);
+    window.localStorage.setItem(SEEN_NOTICES_KEY, JSON.stringify(latest));
+  } catch {
+    // A per-device convenience: without storage the notice may show again, which is harmless.
+  }
+}
+
+/** What to tell the user about a reservation that ended while they were away, if anything. */
+function endedNotice(reservation: ActiveReservation): string | null {
+  if (reservation.endReason === 'EXPIRED') {
+    const fee = formatCents(reservation.holdFeeCents ?? 0);
+    return `Your reservation of ${reservation.boatCode} expired · ${fee} will be charged`;
+  }
+  if (reservation.endReason === 'BOAT_FAULT') {
+    return `Your reservation of ${reservation.boatCode} was cancelled because the boat reported a fault · no charge`;
+  }
+  return null;
+}
+
+/**
+ * The user's reservation from the REST API (US-10), loaded when the page opens and again when its
+ * hold runs out. Without one, the latest reservation that expired or was cancelled by a fault is
+ * shown once on this device (US-11).
+ */
+function useReservation() {
+  const [reservation, setReservation] = useState<ActiveReservation | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loads, setLoads] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    async function load() {
+      const active = await currentReservation();
+      if (!live) return;
+      setReservation(active);
+      if (active) return;
+      const latest = await latestReservation();
+      const text = latest ? endedNotice(latest) : null;
+      if (live && latest && text && !seenNotices().includes(latest.id)) {
+        markNoticeSeen(latest.id);
+        setNotice(text);
+      }
+    }
+    load().catch((e: unknown) => {
+      if (live) setError(e instanceof ApiError ? e.message : 'Something went wrong.');
+    });
+    return () => {
+      live = false;
+    };
+  }, [loads]);
+
+  const reload = useCallback(() => setLoads((n) => n + 1), []);
+  const dismissNotice = useCallback(() => setNotice(null), []);
+
+  return { reservation, notice, error, reload, dismissNotice };
+}
 
 /** Reservation countdown (US-10, US-11) and the trip in progress (US-08, US-13, US-20, US-38). */
 export function MyTrip() {
-  const user = useUser();
-  useStore((s) => s.reservations);
-  useStore((s) => s.trips);
-  const [ended, setEnded] = useState<Trip | null>(null);
-  const reservation = activeReservationOf(user.id);
-  const trip = activeTripOf(user.id);
+  const [ended, setEnded] = useState<ApiTrip | null>(null);
+  const [cancelled, setCancelled] = useState<ActiveReservation | null>(null);
+  const onCancelled = useCallback((ended: ActiveReservation) => {
+    if (endedNotice(ended)) markNoticeSeen(ended.id);
+    setCancelled(ended);
+  }, []);
+  const { reservation, notice, error, reload, dismissNotice } = useReservation();
+  const trip = useCurrentTrip();
 
-  if (trip) return <TripInProgress trip={trip} onEnded={setEnded} />;
-  if (reservation) return <ReservationCountdown />;
+  if (trip && !ended) return <TripInProgress trip={trip} onEnded={setEnded} />;
+  if (reservation && !cancelled) {
+    return (
+      <ReservationCountdown
+        reservation={reservation}
+        onCancelled={onCancelled}
+        onExpired={reload}
+      />
+    );
+  }
   if (ended) {
     return (
       <>
@@ -45,7 +131,25 @@ export function MyTrip() {
         <Alert tone="ok">
           The boat is locked and the deposit is released, minus the amount below.
         </Alert>
-        <TripReceipt trip={ended} />
+        <article className="card receipt">
+          <header className="row between">
+            <h3>
+              <span className="code" translate="no">
+                {ended.boatCode}
+              </span>{' '}
+              <TypeChip type={ended.boatType} />
+            </h3>
+            <p className="small muted">
+              {formatDuration(Date.parse(ended.endedAt ?? '') - Date.parse(ended.startedAt))}
+            </p>
+          </header>
+          <dl className="facts">
+            <div className="total">
+              <dt>Total</dt>
+              <dd>{formatCents(ended.priceCents ?? 0)}</dd>
+            </div>
+          </dl>
+        </article>
         <div className="row">
           <Link to="/boats" className="btn btn-primary">
             Find Another Boat
@@ -60,6 +164,21 @@ export function MyTrip() {
   return (
     <>
       <PageHead eyebrow="My trip" title="No Boat Yet" />
+      {error && <Alert tone="danger">{error}</Alert>}
+      {cancelled && (
+        <Alert tone={endedNotice(cancelled) ? 'info' : 'ok'}>
+          {endedNotice(cancelled) ??
+            `Reservation cancelled · ${formatCents(cancelled.holdFeeCents ?? 0)} will be charged`}
+        </Alert>
+      )}
+      {notice && (
+        <Alert tone="info">
+          <span>{notice}</span>{' '}
+          <button type="button" className="btn btn-ghost" onClick={dismissNotice}>
+            Dismiss
+          </button>
+        </Alert>
+      )}
       <div className="card">
         <Empty icon={<Ship aria-hidden="true" />} title="You Have No Reservation or Trip">
           <p>Find a boat at a dock near you, or unlock one that is already in front of you.</p>
@@ -77,30 +196,64 @@ export function MyTrip() {
   );
 }
 
-function ReservationCountdown() {
-  const user = useUser();
-  const now = useNow();
-  const boats = useStore((s) => s.boats);
-  const docks = useStore((s) => s.docks);
-  const [confirming, setConfirming] = useState(false);
-  const [cancelledFee, setCancelledFee] = useState<number | null>(null);
-  const reservation = activeReservationOf(user.id);
-  if (!reservation) return null;
-  const boat = boats.find((b) => b.id === reservation.boatId);
-  const dock = docks.find((d) => d.id === boat?.dockId);
-  if (!boat) return null;
+interface ReservationCountdownProps {
+  reservation: ActiveReservation;
+  onCancelled: (ended: ActiveReservation) => void;
+  onExpired: () => void;
+}
 
-  const holdMs = RULES.holdMinutes * 60_000;
-  const elapsed = now - reservation.startedAt;
-  const left = Math.max(0, holdMs - elapsed);
-  const feeSoFar = holdFee(boat.type, elapsed / 1000);
+/**
+ * The reservation from the REST API, counting down to its expiry (BR8). The user can cancel it
+ * after seeing the fee so far (US-11); when the hold runs out, the page loads it again.
+ */
+function ReservationCountdown({ reservation, onCancelled, onExpired }: ReservationCountdownProps) {
+  const now = useNow();
+  const [confirming, setConfirming] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const docks = useStore((s) => s.docks);
+  const dock = docks.find((d) => d.id === reservation.dockId);
+
+  const startedAt = Date.parse(reservation.startedAt);
+  const expiresAt = Date.parse(reservation.expiresAt);
+  const holdMs = expiresAt - startedAt;
+  const elapsed = Math.max(0, now - startedAt);
+  const left = Math.max(0, expiresAt - now);
+  const feeSoFar = holdFee(reservation.boatType, elapsed / 1000);
   const progress = Math.min(1, elapsed / holdMs);
+  const expired = left === 0;
+
+  useEffect(() => {
+    if (!expired) return undefined;
+    onExpired();
+    // The device clock may run ahead of the server: keep asking until the server expires it.
+    const retry = window.setInterval(onExpired, EXPIRY_RETRY_MS);
+    return () => window.clearInterval(retry);
+  }, [expired, onExpired]);
+
+  async function cancel() {
+    setCancelling(true);
+    setCancelError(null);
+    try {
+      onCancelled(await cancelReservation(reservation.id));
+    } catch (e) {
+      setCancelError(e instanceof ApiError ? e.message : 'Something went wrong.');
+      setCancelling(false);
+      setConfirming(false);
+      // 409: it ended meanwhile (expiry or a fault) or is still being made; show its real state.
+      if (e instanceof ApiError && e.status === 409) onExpired();
+    }
+  }
+
+  const title = dock
+    ? `${reservation.boatCode} Is Waiting at ${dock.name}`
+    : `${reservation.boatCode} Is Waiting for You`;
 
   return (
     <>
       <PageHead
         eyebrow="Reservation"
-        title={`${boat.code} Is Waiting at ${dock?.name}`}
+        title={title}
         lead="Walk to the dock and scan the QR code on the boat. If you do not unlock it in time, the reservation expires and you pay the full hold fee."
       />
       <div className="grid-2 grid-split">
@@ -123,32 +276,57 @@ function ReservationCountdown() {
             <div>
               <dt>Boat</dt>
               <dd>
-                <span translate="no">{boat.code}</span> <TypeChip type={boat.type} />
+                <span translate="no">{reservation.boatCode}</span>{' '}
+                <TypeChip type={reservation.boatType} />
               </dd>
             </div>
-            <div>
-              <dt>Dock</dt>
-              <dd>
-                {dock?.name} · {dock?.district}
-              </dd>
-            </div>
+            {dock && (
+              <div>
+                <dt>Dock</dt>
+                <dd>
+                  {dock.name} · {dock.district}
+                </dd>
+              </div>
+            )}
             <div>
               <dt>Hold fee so far</dt>
               <dd>{formatCents(feeSoFar)}</dd>
             </div>
           </dl>
-          <div className="stack-sm">
-            <Link to="/unlock" className="btn btn-primary btn-lg btn-block">
-              <QrCode aria-hidden="true" /> Scan the QR Code
-            </Link>
+          <Link to="/unlock" className="btn btn-primary btn-lg btn-block">
+            <QrCode aria-hidden="true" /> Scan the QR Code
+          </Link>
+          {cancelError && <Alert tone="danger">{cancelError}</Alert>}
+          {confirming ? (
+            <div className="stack">
+              <p>{`Cancel now? Hold fee so far: about ${formatCents(feeSoFar)}`}</p>
+              <div className="row">
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  disabled={cancelling}
+                  onClick={() => void cancel()}
+                >
+                  Yes, Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setConfirming(false)}
+                >
+                  Keep It
+                </button>
+              </div>
+            </div>
+          ) : (
             <button
               type="button"
-              className="btn btn-danger btn-block"
+              className="btn btn-ghost btn-block"
               onClick={() => setConfirming(true)}
             >
               Cancel Reservation
             </button>
-          </div>
+          )}
         </section>
         <CanalMap
           label="Dock of your reserved boat"
@@ -160,78 +338,82 @@ function ReservationCountdown() {
           selectedId={dock?.id}
         />
       </div>
-
-      <Dialog open={confirming} onClose={() => setConfirming(false)} labelledBy="cancel-title">
-        <h2 id="cancel-title">Cancel Your Reservation?</h2>
-        <p className="muted">
-          You pay the minutes {boat.code} was held: {formatCents(feeSoFar)} so far (
-          {formatCents(PRICES.holdPerMinute[boat.type])} per started minute). The boat goes back to
-          other users.
-        </p>
-        <div className="dialog-actions">
-          <button type="button" className="btn btn-secondary" onClick={() => setConfirming(false)}>
-            Keep Reservation
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => {
-              setCancelledFee(cancelReservation(user.id));
-              setConfirming(false);
-            }}
-          >
-            Cancel and Pay {formatCents(feeSoFar)}
-          </button>
-        </div>
-      </Dialog>
-      {cancelledFee !== null && (
-        <Alert tone="ok">Reservation cancelled. {formatCents(cancelledFee)} was charged.</Alert>
-      )}
     </>
   );
 }
 
-function TripInProgress({ trip, onEnded }: { trip: Trip; onEnded: (t: Trip) => void }) {
-  const user = useUser();
+/** The user's trip in progress from the REST API (US-13), or null when there is none. */
+function useCurrentTrip() {
+  const [trip, setTrip] = useState<ApiTrip | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    currentTrip()
+      .then((found) => {
+        if (live) setTrip(found);
+      })
+      .catch(() => {
+        if (live) setTrip(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  return trip;
+}
+
+/** The free berths of each dock from the REST API (BR14); empty until they load. */
+function useFreeBerths() {
+  const [docks, setDocks] = useState<DockFreeBerths[]>([]);
+
+  useEffect(() => {
+    let live = true;
+    freeBerthsPerDock()
+      .then((list) => {
+        if (live) setDocks(list);
+      })
+      .catch(() => {
+        if (live) setDocks([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  return docks;
+}
+
+/**
+ * The trip in progress (US-13). Telemetry decides where it ends (BR14), so the user only asks to
+ * end it once the boat is moored in a free berth.
+ */
+function TripInProgress({ trip, onEnded }: { trip: ApiTrip; onEnded: (t: ApiTrip) => void }) {
   const now = useNow();
-  const boats = useStore((s) => s.boats);
-  const docks = useStore((s) => s.docks);
   const maxMinutes = useStore((s) => s.settings.maxTripMinutes);
-  const boat = boats.find((b) => b.id === trip.boatId);
-  const fromDock = docks.find((d) => d.id === trip.fromDockId) ?? docks[0];
-
-  const [dockId, setDockId] = useState('');
-  const [pluggedIn, setPluggedIn] = useState(true);
-  const [reporting, setReporting] = useState(false);
-  const [problem, setProblem] = useState<ProblemCategory>('ENGINE');
-  const [note, setNote] = useState('');
+  const freeDocks = useFreeBerths();
+  const [ending, setEnding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nearest, setNearest] = useState<NearestDock | null>(null);
 
-  if (!boat) return null;
-  const seconds = (now - trip.startedAt) / 1000;
+  const startedAt = Date.parse(trip.startedAt);
+  const seconds = (now - startedAt) / 1000;
   const minutes = seconds / 60;
-  const charges = tripCharges(boat.type, seconds, trip.holdSeconds, maxMinutes);
-  const alert = batteryAlert(boat.battery);
-  // The live position comes from telemetry; until then the trip's start dock stands in for it.
-  const nearest = nearestDockWithFreeBerth(fromDock, docks, boats);
+  const charges = tripCharges(trip.boatType, seconds, 0, maxMinutes);
+  const alert = trip.batteryPercent === null ? 'NONE' : batteryAlert(trip.batteryPercent);
   const warnAt = maxMinutes - 10;
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!dockId) {
-      setError('Pick the dock where the boat is moored.');
-      return;
-    }
+    setEnding(true);
+    setError(null);
+    setNearest(null);
     try {
-      const done = endTrip(
-        user.id,
-        dockId,
-        pluggedIn,
-        reporting ? { category: problem, note } : undefined,
-      );
-      onEnded(done);
+      onEnded(await endCurrentTrip());
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
+      setNearest(tripEndRefusalOf(e)?.nearestDock ?? null);
+      setEnding(false);
     }
   }
 
@@ -239,32 +421,26 @@ function TripInProgress({ trip, onEnded }: { trip: Trip; onEnded: (t: Trip) => v
     <>
       <PageHead
         eyebrow="Trip in progress"
-        title={`On the Water with ${boat.code}`}
-        lead={`Started at ${formatTime(trip.startedAt)} from ${fromDock?.name}, with ${trip.passengers} ${trip.passengers === 1 ? 'person' : 'people'} on board.`}
+        title={`On the Water with ${trip.boatCode}`}
+        lead={`Started at ${formatTime(startedAt)}.`}
       />
 
       {alert !== 'NONE' && (
         <Alert tone="warn">
-          <strong>Battery at {boat.battery} %.</strong> Head to the nearest dock with a free berth
-          {nearest ? (
-            <>
-              : <strong>{nearest.name}</strong> ({freeBerths(nearest, boats)} free).
-            </>
-          ) : (
-            '.'
-          )}
+          <strong>Battery at {trip.batteryPercent} %.</strong> Head to a dock with a free berth on
+          the map.
         </Alert>
       )}
       {minutes >= maxMinutes ? (
         <Alert tone="danger">
           You reached the {maxMinutes}-minute maximum. Every extra minute costs{' '}
-          {formatCents(PRICES.overtimePerMinute[boat.type])}.
+          {formatCents(PRICES.overtimePerMinute[trip.boatType])}.
         </Alert>
       ) : (
         minutes >= warnAt && (
           <Alert tone="warn">
             {Math.ceil(maxMinutes - minutes)} minutes left before overtime (
-            {formatCents(PRICES.overtimePerMinute[boat.type])}/min).
+            {formatCents(PRICES.overtimePerMinute[trip.boatType])}/min).
           </Alert>
         )
       )}
@@ -281,12 +457,14 @@ function TripInProgress({ trip, onEnded }: { trip: Trip; onEnded: (t: Trip) => v
             <dt>So far</dt>
             <dd className="num">{formatCents(charges.total)}</dd>
           </div>
-          <div>
-            <dt>Battery</dt>
-            <dd>
-              <Battery level={boat.battery} />
-            </dd>
-          </div>
+          {trip.batteryPercent !== null && (
+            <div>
+              <dt>Battery</dt>
+              <dd>
+                <Battery level={trip.batteryPercent} />
+              </dd>
+            </div>
+          )}
           <div>
             <dt>Overtime from</dt>
             <dd className="num">{maxMinutes} min</dd>
@@ -298,21 +476,20 @@ function TripInProgress({ trip, onEnded }: { trip: Trip; onEnded: (t: Trip) => v
         <div className="stack">
           <CanalMap
             label="Docks and free berths"
-            markers={docks.map((d) => {
-              const free = freeBerths(d, boats);
-              return { dock: d, count: free, tone: free > 0 ? 'ok' : 'alert' };
-            })}
-            selectedId={dockId || null}
-            highlight={alert !== 'NONE' ? nearest?.id : null}
-            onSelect={(id) => {
-              setDockId(id);
-              setError(null);
-            }}
+            markers={freeDocks.map((d) => ({
+              dock: { id: d.dockId, name: d.name, x: d.x, y: d.y },
+              count: d.freeBerths,
+              tone: d.freeBerths > 0 ? 'ok' : 'alert',
+            }))}
+            highlight={nearest?.dockId ?? null}
           />
-          <p className="small muted">
-            Numbers on the pins are free berths.{' '}
-            {alert !== 'NONE' && 'The green pin is the nearest dock with a free berth.'}
-          </p>
+          <ul className="small muted" aria-label="Free berths">
+            {freeDocks.map((d) => (
+              <li key={d.dockId}>
+                {d.name} — {d.freeBerths === 0 ? 'full' : `${d.freeBerths} free`}
+              </li>
+            ))}
+          </ul>
         </div>
 
         <form className="card stack" onSubmit={submit} aria-labelledby="end-title" noValidate>
@@ -320,83 +497,6 @@ function TripInProgress({ trip, onEnded }: { trip: Trip; onEnded: (t: Trip) => v
           <p className="small muted">
             Moor the boat in a free berth first. The trip ends once telemetry sees it moored.
           </p>
-          <div className="field">
-            <label htmlFor="end-dock">Dock</label>
-            <select
-              id="end-dock"
-              name="dock"
-              className="select"
-              value={dockId}
-              onChange={(e) => {
-                setDockId(e.target.value);
-                setError(null);
-              }}
-              aria-invalid={error ? true : undefined}
-              aria-describedby={error ? 'end-error' : undefined}
-            >
-              <option value="">Choose the dock…</option>
-              {docks.map((d) => {
-                const free = freeBerths(d, boats);
-                return (
-                  <option key={d.id} value={d.id} disabled={free === 0}>
-                    {d.name} — {free === 0 ? 'full' : `${free} free`}
-                  </option>
-                );
-              })}
-            </select>
-            {error && (
-              <p id="end-error" className="error" role="alert">
-                {error}
-              </p>
-            )}
-          </div>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={pluggedIn}
-              onChange={(e) => setPluggedIn(e.target.checked)}
-            />
-            I plugged the boat into the berth&rsquo;s charger
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={reporting}
-              onChange={(e) => setReporting(e.target.checked)}
-            />
-            Report a problem with the boat
-          </label>
-          {reporting && (
-            <fieldset className="problem">
-              <legend className="label">What is wrong?</legend>
-              <div className="segmented" role="radiogroup" aria-label="Problem category">
-                {PROBLEMS.map((p) => (
-                  <button
-                    key={p.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={problem === p.value}
-                    onClick={() => setProblem(p.value)}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-              <div className="field">
-                <label htmlFor="problem-note">Note for the technician (optional)</label>
-                <textarea
-                  id="problem-note"
-                  name="problemNote"
-                  className="textarea"
-                  autoComplete="off"
-                  placeholder="e.g. The throttle sticks when turning left…"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                />
-              </div>
-              <p className="help">Reporting a problem does not change the price of your trip.</p>
-            </fieldset>
-          )}
           <dl className="facts">
             <div>
               <dt>Unlock fee</dt>
@@ -404,7 +504,7 @@ function TripInProgress({ trip, onEnded }: { trip: Trip; onEnded: (t: Trip) => v
             </div>
             <div>
               <dt>
-                {charges.normalMinutes} min × {formatCents(PRICES.perMinute[boat.type])}
+                {charges.normalMinutes} min × {formatCents(PRICES.perMinute[trip.boatType])}
               </dt>
               <dd>{formatCents(charges.normalCost)}</dd>
             </div>
@@ -414,18 +514,24 @@ function TripInProgress({ trip, onEnded }: { trip: Trip; onEnded: (t: Trip) => v
                 <dd>{formatCents(charges.overtimeCost)}</dd>
               </div>
             )}
-            {charges.holdFee > 0 && (
-              <div>
-                <dt>Hold fee</dt>
-                <dd>{formatCents(charges.holdFee)}</dd>
-              </div>
-            )}
             <div className="total">
               <dt>If you end now</dt>
               <dd>{formatCents(charges.total)}</dd>
             </div>
           </dl>
-          <button type="submit" className="btn btn-primary btn-lg btn-block">
+          {error && (
+            <p className="error" role="alert">
+              {error}
+              {nearest && (
+                <>
+                  {' '}
+                  Nearest dock with a free berth: {nearest.name} ({nearest.freeBerths} free,{' '}
+                  {nearest.distanceMetres} m away).
+                </>
+              )}
+            </p>
+          )}
+          <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={ending}>
             <CheckCircle2 aria-hidden="true" /> End Trip
           </button>
           <p className="small muted row">
@@ -434,12 +540,6 @@ function TripInProgress({ trip, onEnded }: { trip: Trip; onEnded: (t: Trip) => v
           </p>
         </form>
       </div>
-      {alert === 'NONE' && nearest && (
-        <p className="small muted row">
-          <Navigation aria-hidden="true" width={16} height={16} /> Nearest dock with a free berth:{' '}
-          {nearest.name}.
-        </p>
-      )}
       {alert === 'OPERATOR' && (
         <p className="small muted row">
           <BatteryWarning aria-hidden="true" width={16} height={16} /> The operator was alerted and

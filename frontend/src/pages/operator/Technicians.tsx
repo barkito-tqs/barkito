@@ -1,32 +1,44 @@
 import { useState } from 'react';
-import { setTechnicianDocks, useStore } from '../../api/store';
+import { ApiError, setTechnicianDock, useStore } from '../../api/store';
 import { Alert, Dialog, PageHead } from '../../components/ui';
 import type { Dock, Technician } from '../../domain/types';
 import { initials } from '../../lib/format';
 
 interface PendingChange {
   technician: Technician;
-  dockIds: string[];
+  dockId: string;
 }
 
 /**
- * US-39: the docks each Field Technician covers, used to assign tickets automatically.
- * Ticks are a draft until they are saved and then confirmed, so a stray tap never moves coverage.
+ * US-39: the dock each Field Technician is in charge of, used to assign tickets automatically. A
+ * dock has at most one technician. A new dock is a draft until it is saved and then confirmed, so a
+ * stray tap never moves anyone.
  */
 export function Technicians() {
   const technicians = useStore((s) => s.technicians);
   const docks = useStore((s) => s.docks);
+  const error = useStore((s) => s.techniciansError);
   const [pending, setPending] = useState<PendingChange | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  const uncovered = docks.filter((d) => !technicians.some((t) => t.dockIds.includes(d.id)));
+  const [failed, setFailed] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const withoutTechnician = docks.filter((d) => !technicians.some((t) => t.dockId === d.id));
+  const dockName = (id: string) => docks.find((d) => d.id === id)?.name ?? 'an unknown dock';
 
-  function confirm() {
+  async function confirm() {
     if (!pending) return;
-    setTechnicianDocks(pending.technician.id, pending.dockIds);
-    setDone(
-      `${pending.technician.name} now covers ${pending.dockIds.length} ${pending.dockIds.length === 1 ? 'dock' : 'docks'}.`,
-    );
-    setPending(null);
+    setBusy(true);
+    try {
+      await setTechnicianDock(pending.technician.id, pending.dockId);
+      setDone(`${pending.technician.name} is now in charge of ${dockName(pending.dockId)}.`);
+      setFailed(null);
+    } catch (e) {
+      setFailed(e instanceof ApiError ? e.message : 'Something went wrong.');
+      setDone(null);
+    } finally {
+      setBusy(false);
+      setPending(null);
+    }
   }
 
   return (
@@ -34,34 +46,61 @@ export function Technicians() {
       <PageHead
         eyebrow="Maintenance"
         title="Field Technicians"
-        lead="A ticket goes to the technician who covers the boat's dock. A dock with no technician sends its tickets to the nearest covered dock. Changes apply to tickets opened afterwards."
+        lead="Each technician is in charge of one dock, and a dock has at most one technician. A dock without one gets help from the technician of the nearest dock that has one. Changes apply to tickets opened afterwards."
       />
+      {error && <Alert tone="danger">{error}</Alert>}
+      {failed && <Alert tone="danger">{failed}</Alert>}
       {done && <Alert tone="ok">{done}</Alert>}
-      {uncovered.length > 0 && (
-        <Alert tone="warn">
-          No technician covers {uncovered.map((d) => d.name).join(', ')}. Their tickets go to the
-          nearest covered dock.
+      {withoutTechnician.length > 0 && (
+        <Alert tone="info">
+          No technician is in charge of {withoutTechnician.map((d) => d.name).join(', ')}. Their
+          tickets go to the technician of the nearest dock that has one.
         </Alert>
       )}
       <div className="grid-2">
         {technicians.map((t) => (
           <TechnicianCard
-            key={`${t.id}-${t.dockIds.join()}`}
+            key={`${t.id}-${t.dockId}`}
             technician={t}
+            technicians={technicians}
             docks={docks}
-            onSave={(dockIds) => setPending({ technician: t, dockIds })}
+            onSave={(dockId) => setPending({ technician: t, dockId })}
           />
         ))}
       </div>
 
-      <Dialog open={pending !== null} onClose={() => setPending(null)} labelledBy="coverage-title">
+      <Dialog open={pending !== null} onClose={() => setPending(null)} labelledBy="move-title">
         {pending && (
-          <ConfirmCoverage
-            pending={pending}
-            docks={docks}
-            onCancel={() => setPending(null)}
-            onConfirm={confirm}
-          />
+          <>
+            <h2 id="move-title">Move {pending.technician.name}?</h2>
+            <dl className="facts">
+              <div>
+                <dt>From</dt>
+                <dd>{dockName(pending.technician.dockId)}</dd>
+              </div>
+              <div>
+                <dt>To</dt>
+                <dd>{dockName(pending.dockId)}</dd>
+              </div>
+            </dl>
+            <p className="muted small">
+              New tickets follow the move. Open tickets keep their technician unless you reassign
+              them.
+            </p>
+            <div className="dialog-actions">
+              <button type="button" className="btn btn-secondary" onClick={() => setPending(null)}>
+                Keep Current Dock
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={busy}
+                onClick={() => void confirm()}
+              >
+                Confirm Move
+              </button>
+            </div>
+          </>
         )}
       </Dialog>
     </>
@@ -70,19 +109,21 @@ export function Technicians() {
 
 function TechnicianCard({
   technician,
+  technicians,
   docks,
   onSave,
 }: {
   technician: Technician;
+  technicians: Technician[];
   docks: Dock[];
-  onSave: (dockIds: string[]) => void;
+  onSave: (dockId: string) => void;
 }) {
   const tickets = useStore((s) => s.tickets);
-  const [draft, setDraft] = useState<string[]>(technician.dockIds);
+  const [draft, setDraft] = useState(technician.dockId);
   const open = tickets.filter((x) => x.technicianId === technician.id && !x.closedAt).length;
-  const changed =
-    draft.length !== technician.dockIds.length ||
-    draft.some((d) => !technician.dockIds.includes(d));
+  const changed = draft !== technician.dockId;
+  const inChargeOf = (dockId: string) =>
+    technicians.find((t) => t.dockId === dockId && t.id !== technician.id);
 
   return (
     <section className="card stack" aria-labelledby={`tech-${technician.id}`}>
@@ -93,32 +134,34 @@ function TechnicianCard({
         <div>
           <h2 id={`tech-${technician.id}`}>{technician.name}</h2>
           <p className="small muted">
-            {open} open {open === 1 ? 'ticket' : 'tickets'} · {technician.dockIds.length}{' '}
-            {technician.dockIds.length === 1 ? 'dock' : 'docks'}
+            {open} open {open === 1 ? 'ticket' : 'tickets'}
           </p>
         </div>
       </div>
-      <fieldset className="dock-checks">
-        <legend className="visually-hidden">Docks covered by {technician.name}</legend>
-        {docks.map((d) => (
-          <label key={d.id} className="check">
-            <input
-              type="checkbox"
-              checked={draft.includes(d.id)}
-              onChange={(e) =>
-                setDraft(e.target.checked ? [...draft, d.id] : draft.filter((x) => x !== d.id))
-              }
-            />
-            {d.name}
-          </label>
-        ))}
-      </fieldset>
+      <div className="field">
+        <label htmlFor={`dock-${technician.id}`}>In charge of</label>
+        <select
+          id={`dock-${technician.id}`}
+          className="select"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+        >
+          {docks.map((d) => {
+            const other = inChargeOf(d.id);
+            return (
+              <option key={d.id} value={d.id} disabled={other !== undefined}>
+                {other ? `${d.name} · ${other.name}` : d.name}
+              </option>
+            );
+          })}
+        </select>
+      </div>
       <div className="row dock-card-actions">
         <button
           type="button"
           className="btn btn-secondary btn-sm"
           disabled={!changed}
-          onClick={() => setDraft(technician.dockIds)}
+          onClick={() => setDraft(technician.dockId)}
         >
           Undo
         </button>
@@ -132,54 +175,5 @@ function TechnicianCard({
         </button>
       </div>
     </section>
-  );
-}
-
-function ConfirmCoverage({
-  pending,
-  docks,
-  onCancel,
-  onConfirm,
-}: {
-  pending: PendingChange;
-  docks: Dock[];
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  const { technician, dockIds } = pending;
-  const name = (id: string) => docks.find((d) => d.id === id)?.name ?? id;
-  const added = dockIds.filter((d) => !technician.dockIds.includes(d));
-  const removed = technician.dockIds.filter((d) => !dockIds.includes(d));
-
-  return (
-    <>
-      <h2 id="coverage-title">Change Docks for {technician.name}?</h2>
-      <dl className="facts">
-        {added.length > 0 && (
-          <div>
-            <dt>Starts covering</dt>
-            <dd>{added.map(name).join(', ')}</dd>
-          </div>
-        )}
-        {removed.length > 0 && (
-          <div>
-            <dt>Stops covering</dt>
-            <dd>{removed.map(name).join(', ')}</dd>
-          </div>
-        )}
-      </dl>
-      <p className="muted small">
-        New tickets follow the new coverage. Open tickets keep their technician unless you reassign
-        them.
-      </p>
-      <div className="dialog-actions">
-        <button type="button" className="btn btn-secondary" onClick={onCancel}>
-          Keep Current Docks
-        </button>
-        <button type="button" className="btn btn-primary" onClick={onConfirm}>
-          Confirm Changes
-        </button>
-      </div>
-    </>
   );
 }

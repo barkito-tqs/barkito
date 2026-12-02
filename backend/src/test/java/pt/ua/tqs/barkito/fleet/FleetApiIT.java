@@ -1,0 +1,121 @@
+package pt.ua.tqs.barkito.fleet;
+
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasItem;
+
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import pt.ua.tqs.barkito.ApiIntegrationTest;
+import pt.ua.tqs.barkito.accounts.models.Role;
+
+/** US-04, US-05, US-06 over HTTP: the operator registers docks and boats and activates them. */
+class FleetApiIT extends ApiIntegrationTest {
+
+  @Test
+  void aRegisteredBoatStartsInactiveAndIsListed() {
+    UUID dock = registerDock();
+    String code = newBoatCode();
+
+    UUID boat = registerBoat(code, dock);
+
+    as(Role.OPERATOR)
+        .get("/api/v1/boats/{id}", boat)
+        .then()
+        .statusCode(200)
+        .body("code", equalTo(code))
+        .body("type", equalTo("STANDARD"))
+        .body("state", equalTo("INACTIVE"))
+        .body("homeDockId", equalTo(dock.toString()));
+    as(Role.OPERATOR).get("/api/v1/boats").then().statusCode(200).body("code", hasItem(code));
+  }
+
+  @Test
+  void aBoatMooredAndPluggedInIsActivatedAndBecomesAvailable() {
+    UUID dock = registerDock();
+    String code = newBoatCode();
+    UUID boat = registerBoat(code, dock);
+    reportMooredAndPluggedIn(code, berthOf(dock));
+
+    as(Role.OPERATOR)
+        .post("/api/v1/boats/{id}/activation", boat)
+        .then()
+        .statusCode(200)
+        .body("state", equalTo("AVAILABLE"));
+  }
+
+  @Test
+  void aBoatThatIsNotMooredCannotBeActivated() {
+    UUID boat = registerBoat(newBoatCode(), registerDock());
+
+    as(Role.OPERATOR).post("/api/v1/boats/{id}/activation", boat).then().statusCode(409);
+  }
+
+  @Test
+  void aSecondBoatWithTheSameCodeIsRefused() {
+    UUID dock = registerDock();
+    String code = newBoatCode();
+    registerBoat(code, dock);
+
+    as(Role.OPERATOR)
+        .body(Map.of("code", code, "type", "XL", "homeDockId", dock))
+        .post("/api/v1/boats")
+        .then()
+        .statusCode(409);
+  }
+
+  @Test
+  void aBoatWithoutACodeIsRefused() {
+    as(Role.OPERATOR)
+        .body(Map.of("code", " ", "type", "STANDARD", "homeDockId", registerDock()))
+        .post("/api/v1/boats")
+        .then()
+        .statusCode(400);
+  }
+
+  @Test
+  void aBoatOfAnUnknownDockIsRefused() {
+    as(Role.OPERATOR)
+        .body(Map.of("code", newBoatCode(), "type", "STANDARD", "homeDockId", UUID.randomUUID()))
+        .post("/api/v1/boats")
+        .then()
+        .statusCode(404);
+  }
+
+  @Test
+  void aDockWithMoreThanTenBerthsIsRefused() {
+    as(Role.OPERATOR)
+        .body(
+            Map.of(
+                "name",
+                "API dock " + UUID.randomUUID(),
+                "latitude",
+                40.64,
+                "longitude",
+                -8.65,
+                "berthCount",
+                11))
+        .post("/api/v1/docks")
+        .then()
+        .statusCode(422);
+  }
+
+  @Test
+  void anUnknownBoatIsNotFound() {
+    as(Role.OPERATOR).get("/api/v1/boats/{id}", UUID.randomUUID()).then().statusCode(404);
+  }
+
+  @Test
+  void theFleetNeedsAToken() {
+    anonymous().get("/api/v1/boats").then().statusCode(401);
+  }
+
+  @Test
+  void anEndUserCannotRegisterABoat() {
+    as(Role.END_USER)
+        .body(Map.of("code", newBoatCode(), "type", "STANDARD", "homeDockId", UUID.randomUUID()))
+        .post("/api/v1/boats")
+        .then()
+        .statusCode(403);
+  }
+}

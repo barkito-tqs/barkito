@@ -1,6 +1,6 @@
 # Barkito: entity-relationship diagram
 
-Logical data model for the PostgreSQL database, derived from the conceptual model of the Product Specification (3.1), the business rules (3.2) and the boat lifecycle (3.3). Table and column names are the ones the JPA entities and the Flyway/SQL scripts should use.
+Logical data model for the PostgreSQL database, derived from the conceptual model of the Product Specification (3.1), the business rules (3.2) and the boat lifecycle (3.3). Table and column names are the ones the JPA entities and the Flyway scripts use. The diagram is the target model: part of it exists in the database now and the rest arrives with the stories named below.
 
 Conventions:
 
@@ -14,30 +14,76 @@ Conventions:
 
 The source is [`er-diagram.dbml`](er-diagram.dbml). To update the image, paste it into [dbdiagram.io](https://dbdiagram.io/d) and export it as PNG.
 
+> The image was exported before the persistence work (BRK-413) and still shows the first version of the model. The DBML and this page are current; re-export the PNG from the DBML to match.
+
+## What exists now
+
+The Flyway migrations in `backend/src/main/resources/db/migration` create 11 of the tables, one script per module:
+
+| Script | Tables |
+|---|---|
+| `V1__fleet.sql` | `boat_type` (seeded with STANDARD and XL), `dock`, `berth`, `boat` |
+| `V2__maintenance.sql` | `field_technician` (with its assigned `dock_id`), `ticket`, `ticket_note` |
+| `V3__trips.sql` | `reservation` |
+| `V4__accounts.sql` | `customer` (the columns US-16 needs) |
+| `V5__reservation_end.sql` | `reservation.end_reason`, `hold_fee_cents` and `version` (US-11) |
+| `V6__payments.sql` | `payment` (US-17: deposit, capture, release and charge of a trip) |
+| `V7__trip.sql` | `trip` (US-13: from unlock to its end in a berth, with its price) |
+| `V8__trip_reservation.sql` | `trip.reservation_id` (US-18: the reservation a trip started from, whose hold fee is added to its price) |
+| `V9__hold_fee.sql` | `payment.reservation_id`, kind `HOLD_FEE` and status `PENDING` (US-19: the hold fee of a reservation that ended without a trip); `payment.trip_id` becomes nullable, and exactly one of the two is set |
+
+The other tables in the DBML (`telemetry_reading`, `problem_report`, `sla_policy`, `usage_rules`, `boat_type_rules`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
+
 ## Tables by module
+
+The "Tables" column is the target; the ones marked (planned) do not exist yet.
 
 | Module | Tables | Stories |
 |---|---|---|
-| Accounts | `customer` | US-01, US-02 |
+| Accounts | `customer` | US-01, US-02, US-16 |
 | Fleet | `boat_type`, `dock`, `berth`, `boat` | US-03 to US-06, US-27 |
-| Telemetry | `telemetry_reading` | US-07, US-08 |
-| Trips | `reservation`, `trip`, `problem_report` | US-09 to US-15, US-38 |
+| Telemetry | `telemetry_reading` (planned) | US-07, US-08 |
+| Trips | `reservation`, `trip`; `problem_report` (planned) | US-09 to US-15, US-38 |
 | Payments | `payment` (debt in `customer.debt_cents`) | US-16 to US-20 |
-| Maintenance | `field_technician`, `technician_dock`, `sla_policy`, `ticket`, `ticket_note` | US-21 to US-25, US-28, US-39 |
-| Rules | `usage_rules`, `boat_type_rules` (minimum age and prices per boat type) | US-26 |
-| Extensions | `promotion`, `points_entry`, `trip_discount` (the points balance is the sum of `points_entry`) | US-33 to US-36 |
+| Maintenance | `field_technician` (with its assigned `dock_id`), `ticket`, `ticket_note`; `sla_policy` (planned) | US-21 to US-25, US-28, US-39 |
+| Rules | `usage_rules`, `boat_type_rules` (planned; minimum age and prices per boat type) | US-26 |
+| Extensions | `promotion`, `points_entry`, `trip_discount` (planned; the points balance is the sum of `points_entry`) | US-33 to US-36 |
 
 ## Constraints the database must guard
 
-- `boat.code` and `boat.unlock_code` are unique (US-03, US-12).
-- `boat.berth_id` is unique: one boat per berth (BR14).
+- `boat.code` is unique (US-03); `boat.unlock_code` will be unique too (US-12, planned).
+- One boat per berth (BR14): intended as a unique `boat.berth_id`, but not enforced yet (see the deviations); ending a trip (US-13) checks it with the berth row locked.
 - `berth (dock_id, number)` is unique.
-- `dock.name` is unique ignoring case, and a dock has from 1 to 10 berths (US-04).
+- `dock.name` is unique ignoring case (a unique index on `lower(name)`), and a dock has from 1 to 10 berths (US-04).
 - A trip ends only in a free berth with `in_service = true` (BR14); the berths in service of a dock are counted, not stored.
 - `trip.reservation_id` is unique: a reservation becomes at most one trip.
+- `field_technician.dock_id` is required and unique: each technician is in charge of one dock, and a dock has at most one technician (BR17).
 - `trip_discount.trip_id` is the primary key: at most one discount per trip (BR24).
-- At most one active boat per customer (BR3): a partial unique index on `reservation (customer_id) WHERE status = 'ACTIVE'` and on `trip (customer_id) WHERE status = 'IN_PROGRESS'`, checked together with the boat in one transaction.
+- At most one active boat per customer (BR3): a partial unique index on `reservation (customer_id) WHERE status = 'ACTIVE'` (exists) and on `trip (customer_id) WHERE status = 'IN_PROGRESS'` (planned), checked together with the boat in one transaction.
 - `boat.version` is the optimistic lock that lets exactly one of many simultaneous reservations of the same boat succeed (SLO4).
+- `reservation.version` lets only one of a cancel, the expiry and a fault end a reservation (US-11).
+
+## Deviations until the owning stories
+
+The migrations follow the code, which reached some tables before the stories that complete them. These differences from the DBML target are deliberate; the DBML marks each one `DEVIATION`.
+
+| Where | Now | Target | Why |
+|---|---|---|---|
+| `reservation.customer_id` | `varchar`, the subject of the token, no FK | `uuid` referencing `customer.id` | The reservation stores who holds the boat by token subject; the reference to `customer.id` comes with the profile (US-01). |
+| `customer.name`, `email`, `birth_date`, `created_at` | absent | in the DBML | Added with the profile (US-01); until then the birth date comes from a temporary adapter. |
+| `customer.payment_method_expiry` | the first day of the month | the month | A `date` column holds the expiry month (`YearMonthAsFirstDay`). |
+| `reservation.boat_type` | present, references `boat_type.code` | not in the first ER | The reservation records the type of the boat it held. |
+| `payment.trip_id` | no FK | references `trip.id` | The deposit tests hold deposits for trip ids with no `trip` row; the FK can come once unlocking (US-12) creates every trip. |
+| `trip` | `customer_id` as the token subject, `boat_type`, `end_berth_id`, `price_cents`, `version`, `reservation_id` (V8); no docks, `passengers`, `end_reason` or price breakdown | the DBML `trip` | US-13 needed only the end in a berth and the BR11 price; unlocking (US-12), overtime (US-20) and the trip-ending stories (US-14, US-15) add the rest. |
+| `ticket.technician_id` | nullable | `not null` | A ticket stays open and unassigned while no technician has room (BR17). |
+| `ticket.type` | no FK | FK to `sla_policy.ticket_type` | `sla_policy` is planned (US-26); the SLA values are code constants until then. |
+| `boat` status columns (`battery_level`, `latitude`, `longitude`, `plugged_in`) | nullable | `not null` battery and charger | A boat has no reading until the first telemetry arrives. |
+| `boat.locked`, `boat.faults` | added; `faults` is `text[]` | not in the first ER | They are part of the last reading the boat keeps. Fault strings are free text; an array keeps a comma inside a fault. |
+| Coordinates (`dock`, `boat`) | `double precision` | `decimal(9,6)` | The code reads and writes doubles. |
+| `boat.berth_id` | plain index `boat_berth`, no FK, no unique constraint | unique FK to `berth.id` | It copies the last telemetry reading, which is stored even when its berth is unknown or reported by another boat. BR14 is checked when a trip ends (US-13), with the berth row locked, so no constraint was added. |
+| `boat.unlock_code`, `boat.last_reading_at`, `boat.retirement_reason` | absent | in the DBML | Added with US-12, US-07 and US-06. |
+| `ticket.arrived_at`, `ticket.problem_report_id` | absent | in the DBML | Added with US-25 and US-38. |
+| `ticket_note.text` | `varchar(1000)` | `varchar` | A length limit on a note. |
 
 ## Names agreed with the class diagram
 
@@ -52,9 +98,10 @@ The class diagram and the code use these names, so entities, DTOs and columns ma
 | Retirement | `Boat.retirementReason`: IRREPARABLE, LOST, SUNK, STOLEN | US-06: "retire a boat with a reason". |
 | Reservation states | ACTIVE, CONVERTED, CANCELLED, EXPIRED | EXPIRED and CANCELLED follow BR8 and BR9; CONVERTED marks the reservation that became a trip. |
 | Trip | `status` IN_PROGRESS, ENDED and `endReason` AT_DOCK, ABANDONED, EMPTY_BATTERY, FAULT | The reason drives the charges: BR15 recovery fee, BR16 no towing fee. |
-| Payment kinds | DEPOSIT, CAPTURE, RELEASE, HOLD_FEE, RECOVERY_FEE | One row per movement of BR8, BR13 and BR15. |
+| Payment kinds | DEPOSIT, CAPTURE, RELEASE, CHARGE, HOLD_FEE, RECOVERY_FEE | One row per movement of BR8, BR13 and BR15. CHARGE is the off-session charge of what exceeds the deposit (BR2); only a failed CHARGE becomes debt. |
 | Ticket states | OPEN, CLOSED; notes in `TicketNote` | US-22 keeps a ticket open with notes; TOW arrival is `arrivedAt` (US-25). |
 | Field Technician | `name`, `idpSubject` | Email and login come from the identity provider; no phone, because no use case needs it and the platform keeps as little personal data as possible. |
 | Per-type prices and age | `BoatTypeRules` in the Rules module | Section 4.3: the operator's prices and the municipality's minimum age are rule parameters. `BoatType` keeps the capacity. |
+| Saved card | `Customer.gatewayCustomerId`, `Customer.paymentMethodId` and `Customer.paymentMethodExpiry` only | US-16: card details go from the browser to Stripe. A payment method can be charged off-session (US-17, US-19) only when it is attached to a Stripe customer, so the customer id is kept too. Brand and last 4 digits are read from Stripe when shown; the expiry is copied when the card is saved, so that BR2 needs no call to Stripe. |
 | Discounts and points | `TripDiscount` and `PointsEntry` in the Extensions module | Extensions stay out of the MVP tables. |
 

@@ -2,7 +2,7 @@ import type { MouseEvent } from 'react';
 import type { Dock } from '../domain/types';
 
 export interface DockMarker {
-  dock: Dock;
+  dock: Pick<Dock, 'id' | 'name' | 'x' | 'y'>;
   /** Number shown on the pin, e.g. bookable boats. */
   count: number;
   tone: 'ok' | 'empty' | 'alert';

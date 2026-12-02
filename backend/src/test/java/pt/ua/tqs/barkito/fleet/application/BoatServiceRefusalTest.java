@@ -12,10 +12,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import pt.ua.tqs.barkito.fleet.domain.Boat;
-import pt.ua.tqs.barkito.fleet.domain.BoatRepository;
-import pt.ua.tqs.barkito.fleet.domain.BoatType;
-import pt.ua.tqs.barkito.fleet.domain.DockRepository;
+import org.springframework.context.ApplicationEventPublisher;
+import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
+import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 
 @ExtendWith(MockitoExtension.class)
 class BoatServiceRefusalTest {
@@ -26,6 +27,8 @@ class BoatServiceRefusalTest {
 
   @Mock private DockRepository docks;
 
+  @Mock private ApplicationEventPublisher events;
+
   @InjectMocks private BoatService service;
 
   @Test
@@ -35,7 +38,7 @@ class BoatServiceRefusalTest {
     assertThatThrownBy(() -> service.register("B-16", BoatType.STANDARD, DOCK))
         .isInstanceOf(DuplicateBoatCodeException.class)
         .hasMessageContaining("B-16");
-    verify(boats, never()).save(any(Boat.class));
+    verify(boats, never()).saveAndFlush(any(Boat.class));
   }
 
   @Test
@@ -44,6 +47,6 @@ class BoatServiceRefusalTest {
 
     assertThatThrownBy(() -> service.register("B-16", BoatType.STANDARD, DOCK))
         .isInstanceOf(DockNotFoundException.class);
-    verify(boats, never()).save(any(Boat.class));
+    verify(boats, never()).saveAndFlush(any(Boat.class));
   }
 }

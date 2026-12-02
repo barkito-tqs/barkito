@@ -15,13 +15,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import pt.ua.tqs.barkito.fleet.domain.Boat;
-import pt.ua.tqs.barkito.fleet.domain.BoatRepository;
-import pt.ua.tqs.barkito.fleet.domain.BoatState;
-import pt.ua.tqs.barkito.fleet.domain.BoatStatus;
-import pt.ua.tqs.barkito.fleet.domain.BoatTransitionRefusedException;
-import pt.ua.tqs.barkito.fleet.domain.BoatType;
-import pt.ua.tqs.barkito.fleet.domain.DockRepository;
+import org.springframework.context.ApplicationEventPublisher;
+import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatState;
+import pt.ua.tqs.barkito.fleet.models.BoatStatus;
+import pt.ua.tqs.barkito.fleet.models.BoatTransitionRefusedException;
+import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
+import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 
 @ExtendWith(MockitoExtension.class)
 class BoatServiceActivationTest {
@@ -31,6 +32,8 @@ class BoatServiceActivationTest {
   @Mock private BoatRepository boats;
 
   @Mock private DockRepository docks;
+
+  @Mock private ApplicationEventPublisher events;
 
   @InjectMocks private BoatService service;
 
@@ -45,24 +48,24 @@ class BoatServiceActivationTest {
   void activatesTheBoatAndSavesIt() {
     Boat boat = boatIn(BoatState.INACTIVE, true);
     when(boats.findById(boat.id())).thenReturn(Optional.of(boat));
-    when(boats.save(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
+    when(boats.saveAndFlush(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
 
     Boat activated = service.activate(boat.id());
 
     assertThat(activated.state()).isEqualTo(BoatState.AVAILABLE);
-    verify(boats).save(activated);
+    verify(boats).saveAndFlush(activated);
   }
 
   @Test
   void deactivatesTheBoatAndSavesIt() {
     Boat boat = boatIn(BoatState.AVAILABLE, true);
     when(boats.findById(boat.id())).thenReturn(Optional.of(boat));
-    when(boats.save(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
+    when(boats.saveAndFlush(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
 
     Boat deactivated = service.deactivate(boat.id());
 
     assertThat(deactivated.state()).isEqualTo(BoatState.INACTIVE);
-    verify(boats).save(deactivated);
+    verify(boats).saveAndFlush(deactivated);
   }
 
   @Test
@@ -72,7 +75,7 @@ class BoatServiceActivationTest {
 
     assertThatThrownBy(() -> service.activate(boat.id()))
         .isInstanceOf(BoatTransitionRefusedException.class);
-    verify(boats, never()).save(any());
+    verify(boats, never()).saveAndFlush(any());
   }
 
   @Test
@@ -82,7 +85,7 @@ class BoatServiceActivationTest {
 
     assertThatThrownBy(() -> service.deactivate(boat.id()))
         .isInstanceOf(BoatTransitionRefusedException.class);
-    verify(boats, never()).save(any());
+    verify(boats, never()).saveAndFlush(any());
   }
 
   @Test

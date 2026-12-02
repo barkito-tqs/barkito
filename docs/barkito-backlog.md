@@ -263,7 +263,7 @@ Iteration 2 total: 7 stories, 17 points.
 
 - On unlock, a deposit is authorised with manual capture: Standard 30 €, XL 60 € (BR13).
 - At the end of the trip, the amount due is captured up to the deposit and the rest is released (BR13).
-- Any amount above the deposit becomes debt, which blocks new reservations and unlocks (BR2, BR13).
+- Any amount above the deposit is charged off-session to the saved payment method at once; only an amount that cannot be charged becomes debt, which blocks new reservations and unlocks (BR2, BR13).
 - If the deposit authorisation is declined, the unlock is refused, no unlock command is sent and the boat stays AVAILABLE or RESERVED (BR13).
 
 **Points:** 3 · **Iteration:** I3
@@ -301,7 +301,7 @@ Iteration 2 total: 7 stories, 17 points.
 **As an** operator, **I want** a ticket to be opened and assigned automatically whenever a boat needs a technician, **so that** every problem has an owner and a deadline.
 
 - A ticket of type CHARGE, REPAIR, TOW or RETURN is opened when a boat enters CHARGE_REQUIRED, REPAIR_REQUIRED, TOW_REQUIRED or RETURN_REQUIRED.
-- The ticket is assigned to the Field Technician who covers the boat's dock, or to the technician of the nearest covered dock; a technician at the maximum of open tickets is skipped (BR17, US-39).
+- The ticket is assigned to the Field Technician in charge of the boat's dock, or to the technician of the nearest dock that has one; a technician at the maximum of open tickets is skipped (BR17, US-39).
 - The ticket gets an SLA deadline from the SLA policy for its type (BR18).
 
 **Points:** 3 · **Iteration:** I3
@@ -343,12 +343,12 @@ Iteration 2 total: 7 stories, 17 points.
 **Points:** 3 · **Iteration:** I4
 
 ### US-39 Assign Field Technicians to docks (BRK-62)
-**As an** operator, **I want** to assign each Field Technician to the docks they cover, **so that** tickets can be assigned automatically (US-21).
+**As an** operator, **I want** to put each Field Technician in charge of one dock, **so that** tickets can be assigned automatically (US-21).
 
-- A technician covers one or more docks; a dock may have no technician of its own (BR17).
-- A ticket goes to the technician who covers the boat's dock; when the dock has no technician, or the boat is outside a dock, it goes to the technician of the nearest covered dock (BR17).
-- If that technician already has the maximum number of open tickets set by the operator, the ticket goes to the technician with the fewest open tickets, the nearest one on a tie.
-- Changing which docks a technician covers applies to tickets opened afterwards; open tickets keep their technician unless reassigned (US-23).
+- Each technician is in charge of exactly one dock, and a dock has at most one technician; assigning a technician to a dock that already has one is refused. There are more docks than technicians, so some docks have none (BR17).
+- A ticket goes to the technician in charge of the boat's dock; when the dock has no technician, or the boat is outside a dock, it goes to the technician of the nearest dock that has one, who helps there without taking it over. Distances are measured from the technician's assigned dock, not from where the technician is (BR17).
+- If that technician already has the maximum number of open tickets set by the operator (default 5), the ticket goes to the technician with the fewest open tickets, the nearest one on a tie, even above the maximum when every technician is at it (BR17).
+- Moving a technician to another dock applies to tickets opened afterwards; open tickets keep their technician unless reassigned (US-23).
 
 **Points:** 2 · **Iteration:** I3
 

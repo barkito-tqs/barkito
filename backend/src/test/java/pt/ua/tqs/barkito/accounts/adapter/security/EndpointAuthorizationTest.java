@@ -10,7 +10,9 @@ import static pt.ua.tqs.barkito.accounts.adapter.security.TestRoles.as;
 
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.RequestDispatcher;
+import java.time.Instant;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,21 +30,52 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import pt.ua.tqs.barkito.accounts.domain.Role;
-import pt.ua.tqs.barkito.fleet.adapter.web.AvailableBoatController;
-import pt.ua.tqs.barkito.fleet.adapter.web.BoatController;
-import pt.ua.tqs.barkito.fleet.adapter.web.DockController;
+import pt.ua.tqs.barkito.accounts.models.Role;
 import pt.ua.tqs.barkito.fleet.application.AvailableBoatService;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.application.DockService;
-import pt.ua.tqs.barkito.fleet.domain.Boat;
-import pt.ua.tqs.barkito.fleet.domain.BoatType;
+import pt.ua.tqs.barkito.fleet.controller.AvailableBoatController;
+import pt.ua.tqs.barkito.fleet.controller.BoatController;
+import pt.ua.tqs.barkito.fleet.controller.DockController;
+import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.maintenance.application.FieldTechnicianService;
+import pt.ua.tqs.barkito.maintenance.application.TicketDetails;
+import pt.ua.tqs.barkito.maintenance.application.TicketService;
+import pt.ua.tqs.barkito.maintenance.controller.FieldTechnicianController;
+import pt.ua.tqs.barkito.maintenance.controller.TechnicianTicketController;
+import pt.ua.tqs.barkito.maintenance.controller.TicketController;
+import pt.ua.tqs.barkito.maintenance.models.Ticket;
+import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
+import pt.ua.tqs.barkito.maintenance.models.TicketType;
+import pt.ua.tqs.barkito.payments.application.PaymentMethodService;
+import pt.ua.tqs.barkito.payments.controller.PaymentMethodController;
+import pt.ua.tqs.barkito.payments.models.CardSetup;
+import pt.ua.tqs.barkito.payments.models.CardSummary;
+import pt.ua.tqs.barkito.payments.models.SetupMode;
+import pt.ua.tqs.barkito.trips.application.ReservationService;
+import pt.ua.tqs.barkito.trips.application.TripDetails;
+import pt.ua.tqs.barkito.trips.application.TripService;
+import pt.ua.tqs.barkito.trips.controller.ReservationController;
+import pt.ua.tqs.barkito.trips.controller.TripController;
+import pt.ua.tqs.barkito.trips.models.Reservation;
+import pt.ua.tqs.barkito.trips.models.Trip;
 
 /**
  * The authorization matrix (US-02): every endpoint lets in only its role. Add a row to {@link
  * #ENDPOINTS} for every new endpoint.
  */
-@WebMvcTest({BoatController.class, AvailableBoatController.class, DockController.class})
+@WebMvcTest({
+  BoatController.class,
+  AvailableBoatController.class,
+  DockController.class,
+  TicketController.class,
+  PaymentMethodController.class,
+  TechnicianTicketController.class,
+  FieldTechnicianController.class,
+  ReservationController.class,
+  TripController.class
+})
 @Import(SecuredWebMvcTestConfig.class)
 class EndpointAuthorizationTest {
 
@@ -55,10 +88,27 @@ class EndpointAuthorizationTest {
     new Endpoint(HttpMethod.POST, "/api/v1/boats/" + ID + "/activation", Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/boats/" + ID + "/deactivation", Role.OPERATOR),
     new Endpoint(HttpMethod.GET, "/api/v1/docks/" + ID + "/boats", Role.END_USER),
+    new Endpoint(HttpMethod.GET, "/api/v1/docks/free-berths", Role.END_USER),
     new Endpoint(HttpMethod.GET, "/api/v1/docks", Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/docks", Role.OPERATOR),
     new Endpoint(HttpMethod.GET, "/api/v1/docks/" + ID, Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/docks/" + ID + "/berths", Role.OPERATOR),
+    new Endpoint(HttpMethod.GET, "/api/v1/tickets", Role.OPERATOR),
+    new Endpoint(HttpMethod.POST, "/api/v1/payment-method/setup-intent", Role.END_USER),
+    new Endpoint(HttpMethod.PUT, "/api/v1/payment-method", Role.END_USER),
+    new Endpoint(HttpMethod.GET, "/api/v1/payment-method", Role.END_USER),
+    new Endpoint(HttpMethod.DELETE, "/api/v1/payment-method", Role.END_USER),
+    new Endpoint(HttpMethod.POST, "/api/v1/reservations", Role.END_USER),
+    new Endpoint(HttpMethod.GET, "/api/v1/reservations/current", Role.END_USER),
+    new Endpoint(HttpMethod.GET, "/api/v1/reservations/latest", Role.END_USER),
+    new Endpoint(HttpMethod.POST, "/api/v1/reservations/" + ID + "/cancel", Role.END_USER),
+    new Endpoint(HttpMethod.GET, "/api/v1/trips/current", Role.END_USER),
+    new Endpoint(HttpMethod.POST, "/api/v1/trips/current/end", Role.END_USER),
+    new Endpoint(HttpMethod.GET, "/api/v1/technicians", Role.OPERATOR),
+    new Endpoint(HttpMethod.PUT, "/api/v1/technicians/" + ID + "/dock", Role.OPERATOR),
+    new Endpoint(HttpMethod.GET, "/api/v1/technician/tickets", Role.TECHNICIAN),
+    new Endpoint(HttpMethod.POST, "/api/v1/technician/tickets/" + ID + "/notes", Role.TECHNICIAN),
+    new Endpoint(HttpMethod.POST, "/api/v1/technician/tickets/" + ID + "/closure", Role.TECHNICIAN),
   };
 
   @Autowired private MockMvc mockMvc;
@@ -69,11 +119,20 @@ class EndpointAuthorizationTest {
 
   @MockitoBean private DockService dockService;
 
+  @MockitoBean private TicketService ticketService;
+
+  @MockitoBean private FieldTechnicianService fieldTechnicianService;
+
+  @MockitoBean private PaymentMethodService paymentMethodService;
+  @MockitoBean private ReservationService reservationService;
+
+  @MockitoBean private TripService tripService;
+
   private record Endpoint(HttpMethod method, String path, Role allowed) {
 
     MockHttpServletRequestBuilder toRequest() {
       MockHttpServletRequestBuilder builder = request(method, path);
-      return method == HttpMethod.POST
+      return method == HttpMethod.POST || method == HttpMethod.PUT
           ? builder.contentType(MediaType.APPLICATION_JSON).content("{}")
           : builder;
     }
@@ -94,6 +153,28 @@ class EndpointAuthorizationTest {
     Boat boat = Boat.register("B-16", BoatType.XL, ID);
     when(boatService.activate(any())).thenReturn(boat);
     when(boatService.deactivate(any())).thenReturn(boat);
+    when(paymentMethodService.startCardSetup(any()))
+        .thenReturn(new CardSetup("seti_1", "seti_1_secret", SetupMode.FAKE));
+    when(paymentMethodService.save(any(), any()))
+        .thenReturn(new CardSummary("visa", "4242", 12, 2034));
+    Ticket ticket =
+        new Ticket(
+            ID,
+            ID,
+            TicketType.CHARGE,
+            TicketStatus.CLOSED,
+            ID,
+            Instant.EPOCH,
+            Instant.EPOCH,
+            null,
+            Instant.EPOCH);
+    when(ticketService.close(any(), any()))
+        .thenReturn(new TicketDetails(ticket, "B-16", "Tiago Ferreira", List.of()));
+    Reservation cancelled = Reservation.start("user", ID, BoatType.XL, Instant.EPOCH);
+    cancelled.cancel(Instant.EPOCH);
+    when(reservationService.cancel(any(), any())).thenReturn(cancelled);
+    Trip trip = Trip.start("user", ID, BoatType.XL, Instant.EPOCH);
+    when(tripService.endCurrentTrip(any())).thenReturn(new TripDetails(trip, boat));
   }
 
   @ParameterizedTest
