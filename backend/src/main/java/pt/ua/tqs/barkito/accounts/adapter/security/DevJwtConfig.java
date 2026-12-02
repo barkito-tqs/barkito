@@ -13,11 +13,11 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 
 /**
- * Decodes the HS256 tokens of local development, signed with a shared dev secret, until the
+ * Decodes HS256 tokens signed with the shared secret {@code barkito.dev.jwt-secret}, until the
  * identity provider (US-01) replaces this decoder.
  */
 @Configuration
-@Profile("dev")
+@Profile({"dev", "demo"})
 class DevJwtConfig {
 
   private static final Logger LOG = LoggerFactory.getLogger(DevJwtConfig.class);
@@ -35,8 +35,8 @@ class DevJwtConfig {
           "barkito.dev.jwt-secret must be at least " + MIN_SECRET_BYTES + " bytes");
     }
     LOG.warn(
-        "Dev JWT decoder active: tokens signed with the committed dev secret are accepted. "
-            + "Never use the dev profile in a deployed environment.");
+        "Shared-secret JWT decoder active: every holder of a token signed with "
+            + "barkito.dev.jwt-secret is trusted. Temporary until the identity provider (US-01).");
     return NimbusJwtDecoder.withSecretKey(new SecretKeySpec(key, HMAC_SHA256))
         .macAlgorithm(MacAlgorithm.HS256)
         .build();

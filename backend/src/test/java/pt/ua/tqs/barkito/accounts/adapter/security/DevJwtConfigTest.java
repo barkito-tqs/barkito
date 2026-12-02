@@ -95,6 +95,36 @@ class DevJwtConfigTest {
   }
 
   @Test
+  void theDemoProfileDecodesATokenSignedWithItsSecret() {
+    runner
+        .withPropertyValues("spring.profiles.active=demo")
+        .run(
+            context -> {
+              Map<String, Object> realmAccess =
+                  context
+                      .getBean(JwtDecoder.class)
+                      .decode(validToken(SECRET))
+                      .getClaim("realm_access");
+
+              assertThat(realmAccess).containsEntry("roles", List.of("OPERATOR"));
+            });
+  }
+
+  @Test
+  void theDemoProfileWithoutASecretStopsTheApplication() {
+    new ApplicationContextRunner()
+        .withUserConfiguration(DevJwtConfig.class)
+        .withPropertyValues("spring.profiles.active=demo")
+        .run(
+            context ->
+                assertThat(context)
+                    .hasFailed()
+                    .getFailure()
+                    .rootCause()
+                    .hasMessageContaining("barkito.dev.jwt-secret"));
+  }
+
+  @Test
   void aSecretShorterThan32BytesStopsTheApplication() {
     devRunner
         .withPropertyValues("barkito.dev.jwt-secret=short")

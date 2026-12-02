@@ -20,10 +20,10 @@ import pt.ua.tqs.barkito.fleet.models.BoatType;
  * Development data: bookable boats at the docks seeded by {@link DevDockSeeder}, so an end user can
  * reserve one (US-10). Each boat goes the real way through the fleet: it is registered, a telemetry
  * reading moors it in a free berth, plugged in with {@link #BATTERY_PERCENT} % battery, and it is
- * activated, which leaves it AVAILABLE (BR5, BR19). Runs only with the {@code dev} profile.
+ * activated, which leaves it AVAILABLE (BR5, BR19).
  */
 @Component
-@Profile("dev")
+@Profile({"dev", "demo"})
 @Order(DevDockSeeder.ORDER + 1)
 public class DevBoatSeeder implements ApplicationRunner {
 

@@ -39,6 +39,23 @@ In the wallet, use the test card `4242 4242 4242 4242` with any future expiry da
 
 The backend runs the `dev` profile by default, which also seeds the six docks the web UI uses, their boats and two Field Technicians (once: running it again adds nothing). To run the backend from the IDE or the terminal, start the database first: `docker compose up -d db`, then `cd backend && ./mvnw spring-boot:run` (it connects to `localhost:5432` with the user, password and database `barkito`), and `cd frontend && npm run dev` (Vite proxies `/api` to port 8080). The backend tests need Docker too: they start PostgreSQL with Testcontainers.
 
+## Deployment environment (D4)
+
+Every merge into `main` that passes CI is deployed to the university VM (`deti-tqs-03.ua.pt`) by the [Deploy workflow](.github/workflows/deploy.yml). The VM is reachable only from the university network (on campus or through the UA VPN, `go.ua.pt`), so the workflow runs on a self-hosted GitHub Actions runner installed on the VM.
+
+- The backend runs the `demo` profile. It seeds the same docks, boats and Field Technicians as `dev`, uses Stripe test mode, and accepts only tokens signed with the environment's own secret. The committed dev tokens are refused.
+- Until sign-in with the identity provider (US-01), the deploy mints one token per role and builds them into the web UI. Anyone who can open the deployed web UI can act as every persona, which is acceptable only because the VM is not reachable from the internet. The tokens last 60 days; run the workflow by hand (*Run workflow* on `main`) to renew them.
+- Only the web UI is published, on port 80 by default. The API is reached through it at `/api`.
+- Settings and secrets live in the GitHub environment `deployment` and are listed in [`deploy.env.example`](deploy.env.example).
+
+On the VM, the runner is installed in `/opt/barkito/actions-runner` (a systemd service; its workspace, `_work`, holds the checkout) and the settings of a manual deploy are in `/opt/barkito/deploy.env` (mode 600). To deploy by hand on the VM, from a checkout of `main`:
+
+```bash
+.github/scripts/deploy.sh /opt/barkito/deploy.env
+```
+
+A manual deploy replaces the deployment the workflow made and uses the same database, so its values must match the secrets of the `deployment` environment.
+
 ## Project team
 
 | Name | Student no. | Role |
@@ -57,4 +74,4 @@ All members are developers.
 - API documentation: Swagger UI at `/swagger-ui.html` on the running backend (locally <http://localhost:8080/swagger-ui.html>); OpenAPI document at `/v3/api-docs`
 - Static analysis dashboard: TBD
 - Observability dashboard: TBD
-- Deployed application: TBD
+- Deployed application: <http://deti-tqs-03.ua.pt> (university network or UA VPN only; available after the first deploy)

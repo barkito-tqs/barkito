@@ -1,0 +1,63 @@
+name: Deploy
+
+# Continuous delivery (D4): every merge into main that passes CI is deployed to the deployment
+# environment, the university VM, with representative data (the demo profile). The VM is reachable
+# only from the university network, so the job runs on a self-hosted runner installed on the VM;
+# the runner only opens outbound connections to GitHub.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  # Redeploys main by hand, e.g. after changing a secret or when the demo tokens are about to expire.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to the university VM
+    # Only CI runs of a push to main (a merge), never of a pull request, reach the self-hosted runner.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+      || (github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.event == 'push')
+    runs-on: [self-hosted, barkito-vm]
+    environment:
+      name: deployment
+      url: ${{ vars.DEPLOYMENT_URL }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The commit CI tested, not whatever main points to now.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Write the deployment env file
+        env:
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          BARKITO_DEMO_JWT_SECRET: ${{ secrets.BARKITO_DEMO_JWT_SECRET }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          VITE_STRIPE_PUBLISHABLE_KEY: ${{ secrets.VITE_STRIPE_PUBLISHABLE_KEY }}
+          BARKITO_WEB_PORT: ${{ vars.BARKITO_WEB_PORT }}
+        # Outside the workspace, so it never ends up in the build context of an image.
+        run: |
+          umask 077
+          {
+            echo "POSTGRES_PASSWORD=$POSTGRES_PASSWORD"
+            echo "BARKITO_DEMO_JWT_SECRET=$BARKITO_DEMO_JWT_SECRET"
+            echo "STRIPE_SECRET_KEY=$STRIPE_SECRET_KEY"
+            echo "VITE_STRIPE_PUBLISHABLE_KEY=$VITE_STRIPE_PUBLISHABLE_KEY"
+            echo "BARKITO_WEB_PORT=${BARKITO_WEB_PORT:-80}"
+          } > "$RUNNER_TEMP/barkito-deploy.env"
+
+      - name: Build and deploy
+        run: .github/scripts/deploy.sh "$RUNNER_TEMP/barkito-deploy.env"
+
+      - name: Remove the deployment env file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/barkito-deploy.env"
