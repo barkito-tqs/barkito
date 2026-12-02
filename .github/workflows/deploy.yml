@@ -1,14 +1,11 @@
 name: Deploy
 
-# Continuous delivery (D4): every merge into main that passes CI is deployed to the deployment
-# environment, the university VM, with representative data (the demo profile). The VM is reachable
-# only from the university network, so the job runs on a self-hosted runner installed on the VM;
-# the runner only opens outbound connections to GitHub.
+# Continuous delivery (D4): deploys main to the deployment environment, the university VM, with
+# representative data (the demo profile). CI calls it after building and testing a push to main;
+# it can also be run by hand. The VM is reachable only from the university network, so the job runs
+# on a self-hosted runner installed on the VM; the runner only opens outbound connections to GitHub.
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
+  workflow_call:
   # Redeploys main by hand, e.g. after changing a secret or when the demo tokens are about to expire.
   workflow_dispatch:
 
@@ -16,38 +13,42 @@ permissions:
   contents: read
   actions: read
 
-concurrency:
-  group: deploy
-  cancel-in-progress: false
-
 jobs:
   deploy:
     name: Deploy to the university VM
-    # Only CI runs of a push to main (a merge), never of a pull request, reach the self-hosted runner.
-    if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
-      || (github.event.workflow_run.conclusion == 'success'
-      && github.event.workflow_run.event == 'push')
+    # Only main reaches the self-hosted runner, never a pull request or another branch.
+    if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, barkito-vm]
     environment:
       name: deployment
       url: ${{ vars.DEPLOYMENT_URL }}
+    # One deploy at a time; a newer one waits instead of cancelling a deploy halfway through.
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
-        with:
-          # The commit CI tested, not whatever main points to now.
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      # A run by hand has no CI run behind it, so it checks that CI passed on a push of this commit.
+      # Called by CI, the build and tests just passed. A run by hand checks that they passed on a
+      # push of this commit; it looks at those jobs, not the whole run, which also holds the deploy.
       - name: Check that CI passed for this commit
         if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
-          RUNS_URL: ${{ github.api_url }}/repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=${{ github.sha }}&event=push&status=success&per_page=1
+          RUNS_URL: ${{ github.api_url }}/repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=${{ github.sha }}&event=push&per_page=1
         run: |
-          passed=$(curl --fail --silent --show-error -H "Authorization: Bearer $GH_TOKEN" "$RUNS_URL" \
-            | python3 -c 'import json, sys; print(json.load(sys.stdin)["total_count"])')
-          if [ "$passed" = "0" ]; then
+          jobs_url=$(curl --fail --silent --show-error -H "Authorization: Bearer $GH_TOKEN" "$RUNS_URL" \
+            | python3 -c 'import json, sys; runs = json.load(sys.stdin)["workflow_runs"]; print(runs[0]["jobs_url"] if runs else "")')
+          passed=no
+          if [ -n "$jobs_url" ]; then
+            passed=$(curl --fail --silent --show-error -H "Authorization: Bearer $GH_TOKEN" "$jobs_url" \
+              | python3 -c '
+          import json, sys
+          conclusions = {job["name"]: job["conclusion"] for job in json.load(sys.stdin)["jobs"]}
+          required = ("Build and test", "Web UI build and test")
+          print("yes" if all(conclusions.get(name) == "success" for name in required) else "no")')
+          fi
+          if [ "$passed" != "yes" ]; then
             echo "::error::CI has not passed on main for ${GITHUB_SHA}; not deploying."
             exit 1
           fi

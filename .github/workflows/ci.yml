@@ -13,7 +13,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # On main a newer push queues instead of cancelling, so a deploy is never cut halfway through.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build:
@@ -99,3 +100,14 @@ jobs:
 
       - name: Type-check and build
         run: npm run build
+
+  deploy:
+    name: Deploy
+    # D4: every push to main (a merge) that builds and passes the tests is deployed.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [build, web]
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/deploy.yml
+    secrets: inherit
