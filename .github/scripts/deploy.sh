@@ -52,6 +52,30 @@ compose=(docker compose
   -f "$repo_root/docker-compose.yml"
   -f "$repo_root/docker-compose.deploy.yml")
 
+# The images this repository builds (no tag, unlike postgres) that are on the VM now are kept as
+# :previous; a failed deploy puts them back, so the VM keeps serving the last good version.
+# The database is not rolled back: migrations the new version applied stay applied.
+previous_images=()
+for image in $("${compose[@]}" config --images | grep --invert-match ':'); do
+  if docker image inspect "$image" > /dev/null 2>&1; then
+    docker tag "$image" "$image:previous"
+    previous_images+=("$image")
+  fi
+done
+
+rollback() {
+  local status=$?
+  [ "$status" -eq 0 ] || [ "${#previous_images[@]}" -eq 0 ] && return
+  echo "Deploy failed; rolling back to the previous images" >&2
+  for image in "${previous_images[@]}"; do
+    docker tag "$image:previous" "$image"
+  done
+  "${compose[@]}" up --detach --no-build --wait --remove-orphans \
+    || echo "Rollback failed: the deployment environment is down" >&2
+  exit "$status"
+}
+trap rollback EXIT
+
 echo "Deploying $(git -C "$repo_root" rev-parse --short HEAD)"
 "${compose[@]}" up --detach --build --wait --remove-orphans
 
@@ -64,5 +88,6 @@ readonly SEEDED_DOCK_ID=d0c0a000-0000-4000-8000-000000000001
 grep --quiet "$SEEDED_DOCK_ID" <<< "$docks" \
   || { echo "Smoke test: GET /api/v1/docks has no dock $SEEDED_DOCK_ID (demo seed data)" >&2; exit 1; }
 
+trap - EXIT
 docker image prune --force > /dev/null
 echo "Deployed: web UI on port $web_port"

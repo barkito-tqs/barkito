@@ -45,6 +45,7 @@ Every merge into `main` that passes CI is deployed to the university VM (`deti-t
 
 - The backend runs the `demo` profile. It seeds the same docks, boats and Field Technicians as `dev`, uses Stripe test mode, and accepts only tokens signed with the environment's own secret. The committed dev tokens are refused.
 - Until sign-in with the identity provider (US-01), the deploy mints one token per role and builds them into the web UI. Anyone who can open the deployed web UI can act as every persona, which is acceptable only because the VM is not reachable from the internet. The tokens last 60 days; run the workflow by hand (*Run workflow* on `main`) to renew them.
+- A failed deploy (build, health checks or smoke test) rolls back to the images that were running before, so the VM keeps serving the last good version.
 - Only the web UI is published, on port 80 by default. The API is reached through it at `/api`.
 - Settings and secrets live in the GitHub environment `deployment` and are listed in [`deploy.env.example`](deploy.env.example).
 
