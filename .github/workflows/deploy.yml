@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: deploy
@@ -36,6 +37,20 @@ jobs:
         with:
           # The commit CI tested, not whatever main points to now.
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      # A run by hand has no CI run behind it, so it checks that CI passed on a push of this commit.
+      - name: Check that CI passed for this commit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS_URL: ${{ github.api_url }}/repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=${{ github.sha }}&event=push&status=success&per_page=1
+        run: |
+          passed=$(curl --fail --silent --show-error -H "Authorization: Bearer $GH_TOKEN" "$RUNS_URL" \
+            | python3 -c 'import json, sys; print(json.load(sys.stdin)["total_count"])')
+          if [ "$passed" = "0" ]; then
+            echo "::error::CI has not passed on main for ${GITHUB_SHA}; not deploying."
+            exit 1
+          fi
 
       - name: Write the deployment env file
         env:

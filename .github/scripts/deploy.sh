@@ -32,8 +32,12 @@ mint_token() {
   header=$(printf '{"alg":"HS256","typ":"JWT"}' | base64url)
   payload=$(printf '{"iss":"barkito-demo","sub":"dev-%s","iat":%d,"exp":%d,"realm_access":{"roles":["%s"]}}' \
     "${role,,}" "$now" "$((now + TOKEN_LIFETIME_SECONDS))" "$role" | base64url)
-  signature=$(printf '%s.%s' "$header" "$payload" \
-    | openssl dgst -sha256 -hmac "$BARKITO_DEMO_JWT_SECRET" -binary | base64url)
+  # The secret is read from the environment, not argv, so other users of the VM cannot see it in ps.
+  signature=$(printf '%s.%s' "$header" "$payload" | python3 -c '
+import hashlib, hmac, os, sys
+key = os.environ["BARKITO_DEMO_JWT_SECRET"].encode()
+sys.stdout.buffer.write(hmac.new(key, sys.stdin.buffer.read(), hashlib.sha256).digest())' \
+    | base64url)
   printf '%s.%s.%s' "$header" "$payload" "$signature"
 }
 
@@ -55,7 +59,10 @@ curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 3 
   "http://localhost:$web_port/" > /dev/null
 docks=$(curl --fail --silent --show-error -H "Authorization: Bearer $(mint_token OPERATOR)" \
   "http://localhost:$web_port/api/v1/docks")
-grep --quiet "Old Market" <<< "$docks" || { echo "Smoke test: seeded docks missing" >&2; exit 1; }
+# The first dock of DevDockSeeder, whose fixed id the web UI also uses.
+readonly SEEDED_DOCK_ID=d0c0a000-0000-4000-8000-000000000001
+grep --quiet "$SEEDED_DOCK_ID" <<< "$docks" \
+  || { echo "Smoke test: GET /api/v1/docks has no dock $SEEDED_DOCK_ID (demo seed data)" >&2; exit 1; }
 
 docker image prune --force > /dev/null
 echo "Deployed: web UI on port $web_port"
