@@ -146,6 +146,22 @@ class TicketRepositoryIT {
   }
 
   @Test
+  void findsTheOpenTicketsPastTheirDeadlineThatAreNotMarkedOverdueYet() {
+    Boat boat = aBoat();
+    Ticket breached = aTicket(boat, TicketType.CHARGE, TicketStatus.OPEN, tiago.id(), -1);
+    Ticket dueNow = aTicket(boat, TicketType.REPAIR, TicketStatus.OPEN, tiago.id(), 0);
+    Ticket closed = aTicket(boat, TicketType.TOW, TicketStatus.CLOSED, tiago.id(), -1);
+    Ticket marked = aTicket(boat, TicketType.RETURN, TicketStatus.OPEN, tiago.id(), -1);
+    marked.markOverdueAt(NOW);
+    tickets.saveAndFlush(marked);
+
+    List<Ticket> found =
+        tickets.findByStatusAndOverdueAtIsNullAndDueAtBefore(TicketStatus.OPEN, NOW);
+
+    assertThat(found).contains(breached).doesNotContain(dueNow, closed, marked);
+  }
+
+  @Test
   void tellsWhetherABoatHasAnOpenTicketOfAType() {
     Boat boat = aBoat();
     aTicket(boat, TicketType.REPAIR, TicketStatus.OPEN, null, 10);
