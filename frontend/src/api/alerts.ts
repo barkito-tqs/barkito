@@ -26,8 +26,11 @@ function brokerUrl(): string {
 export function listenToOperatorAlerts(onAlert: (alert: OperatorAlert) => void): () => void {
   const client = new Client({
     brokerURL: brokerUrl(),
-    connectHeaders: authorizationHeader(),
     reconnectDelay: RECONNECT_MS,
+    // Read on every attempt, so a reconnect sends the current token, not the first one.
+    beforeConnect: () => {
+      client.connectHeaders = authorizationHeader();
+    },
     onConnect: () => {
       client.subscribe(OPERATOR_ALERTS, (frame) =>
         onAlert(JSON.parse(frame.body) as OperatorAlert),
