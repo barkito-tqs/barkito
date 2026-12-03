@@ -19,6 +19,7 @@ const CHARGE: TicketResponse = {
   dueAt: '2026-11-26T10:00:00Z',
   onSiteDueAt: null,
   closedAt: null,
+  overdue: false,
   notes: [],
 };
 

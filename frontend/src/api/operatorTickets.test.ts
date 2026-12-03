@@ -12,6 +12,7 @@ const TOW: TicketResponse = {
   dueAt: '2026-11-26T10:00:00Z',
   onSiteDueAt: '2026-11-26T08:30:00Z',
   closedAt: null,
+  overdue: false,
   notes: [
     {
       technicianId: 'tiago',
@@ -63,6 +64,7 @@ describe("the operator's tickets from the REST API (BRK-679)", () => {
         dueAt: Date.parse(TOW.dueAt),
         onSiteDueAt: Date.parse('2026-11-26T08:30:00Z'),
         closedAt: null,
+        overdue: false,
         notes: ['Boat drifting near the bridge'],
       },
     ]);

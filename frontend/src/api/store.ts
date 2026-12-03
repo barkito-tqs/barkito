@@ -557,6 +557,7 @@ export interface TicketResponse {
   dueAt: string;
   onSiteDueAt: string | null;
   closedAt: string | null;
+  overdue: boolean;
   notes: { technicianId: string; text: string; createdAt: string }[];
 }
 
@@ -592,6 +593,7 @@ export function toTicket(response: TicketResponse): Ticket {
     dueAt: Date.parse(response.dueAt),
     onSiteDueAt: toTime(response.onSiteDueAt),
     closedAt: toTime(response.closedAt),
+    overdue: response.overdue,
     notes: response.notes.map((n) => n.text),
   };
 }
