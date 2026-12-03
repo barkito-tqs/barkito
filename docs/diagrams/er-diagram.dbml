@@ -173,6 +173,7 @@ Table ticket {
   on_site_due_at timestamptz [note: 'TOW only']
   arrived_at timestamptz [note: 'PLANNED, added with US-25. TOW only']
   closed_at timestamptz [note: 'time-to-repair KPI']
+  overdue_at timestamptz [note: 'when it missed its SLA deadline (BR18, US-24); null while within it']
   problem_report_id uuid [unique, note: 'PLANNED, added with US-38 (ref: - problem_report.id). Null unless opened by a user report']
 
   indexes {

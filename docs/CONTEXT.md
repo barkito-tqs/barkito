@@ -166,6 +166,14 @@ _Avoid_: Task, job, work order, issue
 The time by which a ticket must be closed, set per ticket type.
 _Avoid_: Due date, timeout
 
+**Overdue**:
+A ticket that missed its SLA deadline. It stays overdue after it is closed, and the operator is alerted once.
+_Avoid_: Late, expired, breached ticket
+
+**Operator alert**:
+A message pushed live to the operators signed in to the web UI, such as an overdue ticket.
+_Avoid_: Notification, alarm
+
 **Assigned dock**:
 The one dock a Field Technician is in charge of. A dock has at most one technician; a dock with none gets help from the technician of the nearest dock that has one.
 _Avoid_: Covered docks, home dock (that is a boat's dock)
