@@ -16,7 +16,20 @@ function reply(status: number, body: unknown) {
   );
 }
 
-function aTrip(batteryPercent = 60) {
+interface FreeBerth {
+  id: string;
+  number: number;
+}
+
+/** The trip in progress, with the boat at a dock with free berths 2 and 3 unless said otherwise. */
+function aTrip(
+  batteryPercent = 60,
+  dockId: string | null = 'd-1',
+  freeBerths: FreeBerth[] = [
+    { id: 'berth-2', number: 2 },
+    { id: 'berth-3', number: 3 },
+  ],
+) {
   return {
     id: 't-1',
     boatId: 'b-1',
@@ -28,6 +41,8 @@ function aTrip(batteryPercent = 60) {
     startedAt: new Date(Date.now() - 12 * 60_000).toISOString(),
     endedAt: null,
     priceCents: null,
+    dockId,
+    freeBerths,
   };
 }
 
@@ -96,15 +111,65 @@ describe('the trip in progress in My Trip (US-13)', () => {
     expect(await screen.findByText('Battery at 15 %.')).toBeInTheDocument();
   });
 
-  it('lets telemetry decide where the trip ends: no dock, charger or problem to fill in', async () => {
+  it('offers the free berths of the dock the boat is at, and nothing else to fill in (BR14)', async () => {
     theApi({});
 
     openMyTrip();
 
-    await screen.findByRole('heading', { name: /BK-T01/ });
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    const berth = await screen.findByRole('combobox', { name: /berth/i });
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Berth 2', 'Berth 3']);
+    expect(berth).toHaveValue('berth-2');
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     expect(screen.queryByText(/report a problem/i)).not.toBeInTheDocument();
+  });
+
+  it('cannot end the trip while the boat is on the canal (BR14)', async () => {
+    theApi({ trip: aTrip(60, null, []) });
+
+    openMyTrip();
+
+    expect(
+      await screen.findByText('Bring the boat to a dock to end your trip.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: /berth/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /end trip/i })).toBeDisabled();
+  });
+
+  it('offers the berths once the boat reaches a dock, without a reload (BR14)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const onTheCanal = aTrip(60, null, []);
+    const atADock = aTrip(60, 'd-1', [{ id: 'berth-4', number: 4 }]);
+    let readings = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url === '/api/v1/trips/current')
+          return reply(200, readings++ === 0 ? onTheCanal : atADock);
+        if (url === '/api/v1/docks/free-berths') return reply(200, []);
+        return reply(404, { status: 404 });
+      }),
+    );
+
+    openMyTrip();
+    expect(
+      await screen.findByText('Bring the boat to a dock to end your trip.'),
+    ).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(await screen.findByRole('combobox', { name: /berth/i })).toHaveValue('berth-4');
+    expect(screen.getByRole('button', { name: /end trip/i })).toBeEnabled();
+    vi.useRealTimers();
+  });
+
+  it('cannot end the trip at a dock with no free berth (BR14)', async () => {
+    theApi({ trip: aTrip(60, 'd-1', []) });
+
+    openMyTrip();
+
+    expect(
+      await screen.findByText('This dock has no free berth. Head to another dock on the map.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /end trip/i })).toBeDisabled();
   });
 
   it('ends the trip and shows what it cost', async () => {
@@ -121,12 +186,15 @@ describe('the trip in progress in My Trip (US-13)', () => {
     });
 
     openMyTrip();
-    fireEvent.click(await screen.findByRole('button', { name: /end trip/i }));
+    fireEvent.change(await screen.findByRole('combobox', { name: /berth/i }), {
+      target: { value: 'berth-3' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /end trip/i }));
 
     expect(await screen.findByText(formatCents(750))).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/v1/trips/current/end',
-      expect.objectContaining({ method: 'POST' }),
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ berthId: 'berth-3' }) }),
     );
   });
 

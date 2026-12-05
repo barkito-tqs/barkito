@@ -5,9 +5,11 @@ import {
   ApiError,
   activateBoat,
   deactivateBoat,
+  freeBerthsOf,
   loadBoat,
   retireBoat,
   useStore,
+  type FreeBerth,
 } from '../../api/store';
 import { Alert, Battery, Dialog, Empty, StateBadge, TypeChip } from '../../components/ui';
 import type { Boat, BoatState } from '../../domain/types';
@@ -24,7 +26,7 @@ const COPY: Record<
   activate: {
     title: (b) => `Activate ${b.code}?`,
     body: () =>
-      'The boat starts charging and appears to users once its battery reaches 30 %. It must be moored in a berth and plugged in.',
+      'The boat starts charging and appears to users once its battery reaches 30 %. It must be at a dock and plugged in; choose the berth it is moored in.',
     confirm: (b) => `Activate ${b.code}`,
   },
   deactivate: {
@@ -51,10 +53,30 @@ export function BoatDetail() {
   const [pending, setPending] = useState<Action | null>(null);
   const [result, setResult] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [freeBerths, setFreeBerths] = useState<FreeBerth[] | null>(null);
+  const [berthId, setBerthId] = useState('');
 
   useEffect(() => {
     if (boatId) void loadBoat(boatId);
   }, [boatId]);
+
+  const reportedDock = boat?.dockId ?? null;
+  useEffect(() => {
+    if (pending !== 'activate' || !reportedDock) return;
+    let live = true;
+    freeBerthsOf(reportedDock)
+      .then((berths) => {
+        if (!live) return;
+        setFreeBerths(berths);
+        setBerthId(berths[0]?.id ?? '');
+      })
+      .catch(() => {
+        if (live) setFreeBerths([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [pending, reportedDock]);
 
   if (!boat) {
     return (
@@ -76,7 +98,11 @@ export function BoatDetail() {
   // Retire stays disabled until its endpoint exists (US-06); see the Retire row below.
   async function confirm() {
     if (!pending || !boat) return;
-    const run = { activate: activateBoat, deactivate: deactivateBoat, retire: retireBoat }[pending];
+    const run = {
+      activate: (id: string) => activateBoat(id, berthId),
+      deactivate: deactivateBoat,
+      retire: retireBoat,
+    }[pending];
     setBusy(true);
     try {
       await run(boat.id);
@@ -164,7 +190,10 @@ export function BoatDetail() {
             text="Put an inactive boat back in service."
             enabled={canActivate}
             disabledText="Only an inactive boat can be activated."
-            onClick={() => setPending('activate')}
+            onClick={() => {
+              setFreeBerths(null);
+              setPending('activate');
+            }}
           />
           <ActionRow
             icon={<PowerOff aria-hidden="true" />}
@@ -197,6 +226,14 @@ export function BoatDetail() {
           <>
             <h2 id="action-title">{COPY[pending].title(boat)}</h2>
             <p className="muted">{COPY[pending].body(boat)}</p>
+            {pending === 'activate' && (
+              <BerthChoice
+                atADock={reportedDock !== null}
+                freeBerths={freeBerths}
+                berthId={berthId}
+                onChange={setBerthId}
+              />
+            )}
             <div className="dialog-actions">
               <button type="button" className="btn btn-secondary" onClick={() => setPending(null)}>
                 Cancel
@@ -204,7 +241,7 @@ export function BoatDetail() {
               <button
                 type="button"
                 className={`btn ${pending === 'retire' ? 'btn-danger-solid' : 'btn-primary'}`}
-                disabled={busy}
+                disabled={busy || (pending === 'activate' && !berthId)}
                 onClick={() => void confirm()}
               >
                 {COPY[pending].confirm(boat)}
@@ -214,6 +251,41 @@ export function BoatDetail() {
         )}
       </Dialog>
     </>
+  );
+}
+
+/** BR19: the free berths of the dock the boat reports being at, to choose where it is moored. */
+function BerthChoice({
+  atADock,
+  freeBerths,
+  berthId,
+  onChange,
+}: {
+  atADock: boolean;
+  freeBerths: FreeBerth[] | null;
+  berthId: string;
+  onChange: (berthId: string) => void;
+}) {
+  if (!atADock) return <p className="small">The boat does not report being at a dock.</p>;
+  if (freeBerths === null) return <p className="small muted">Loading the free berths…</p>;
+  if (freeBerths.length === 0) return <p className="small">This dock has no free berth.</p>;
+  return (
+    <div className="field">
+      <label htmlFor="activation-berth">Berth</label>
+      <select
+        id="activation-berth"
+        name="berth"
+        className="select"
+        value={berthId}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {freeBerths.map((berth) => (
+          <option key={berth.id} value={berth.id}>
+            Berth {berth.number}
+          </option>
+        ))}
+      </select>
+    </div>
   );
 }
 

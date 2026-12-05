@@ -114,14 +114,6 @@ class DockServiceTest {
     assertThat(berths.findByDockIdOrderByNumberAsc(details.dock().id())).hasSize(4);
   }
 
-  @Test
-  void findsTheDockOfABerth() {
-    DockDetails details = register("Old Market", 2);
-
-    assertThat(service.findDockOfBerth(details.berths().get(1).id())).contains(details.dock().id());
-    assertThat(service.findDockOfBerth(UUID.randomUUID())).isEmpty();
-  }
-
   @ParameterizedTest
   @ValueSource(ints = {1, 10})
   void acceptsFrom1To10Berths(int berthCount) {

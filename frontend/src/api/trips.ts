@@ -7,9 +7,16 @@ import { toMapPoint } from '../domain/geo';
 import type { BoatState, BoatType } from '../domain/types';
 import { ApiError, http } from './http';
 
+/** A berth the trip can end in. */
+export interface FreeBerth {
+  id: string;
+  number: number;
+}
+
 /**
  * The user's trip, with the boat's state and battery now (null before its first reading). Once it
- * ends, `endedAt` and the price in cents are set (BR11).
+ * ends, `endedAt` and the price in cents are set (BR11). While it is in progress, the dock the boat
+ * reports being at (null on the canal) and its free berths, where the user chooses to end it (BR14).
  */
 export interface ApiTrip {
   id: string;
@@ -22,6 +29,8 @@ export interface ApiTrip {
   startedAt: string;
   endedAt: string | null;
   priceCents: number | null;
+  dockId: string | null;
+  freeBerths: FreeBerth[];
 }
 
 interface FreeBerthsResponse {
@@ -53,13 +62,13 @@ export async function currentTrip(): Promise<ApiTrip | null> {
   }
 }
 
-/** Ends the trip in the berth telemetry reports the boat moored in (BR14), and gives it back ended. */
-export function endCurrentTrip(): Promise<ApiTrip> {
-  return http.post<ApiTrip>('/trips/current/end');
+/** Ends the trip in the berth the user chose (BR14), and gives it back ended. */
+export function endCurrentTrip(berthId: string): Promise<ApiTrip> {
+  return http.post<ApiTrip>('/trips/current/end', { berthId });
 }
 
-/** BR14: why telemetry does not let the trip end where the boat is. */
-export type TripEndReason = 'NOT_MOORED' | 'BERTH_NOT_IN_SERVICE' | 'BERTH_TAKEN';
+/** BR14: why the trip cannot end in the chosen berth. */
+export type TripEndReason = 'NOT_MOORED' | 'WRONG_DOCK' | 'BERTH_NOT_IN_SERVICE' | 'BERTH_TAKEN';
 
 /** The nearest dock with a free berth, measured from the boat. */
 export interface NearestDock {

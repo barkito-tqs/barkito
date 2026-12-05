@@ -238,4 +238,21 @@ class DockControllerTest {
     addBerths(UUID.randomUUID(), "{}").andExpect(status().isBadRequest());
     verifyNoInteractions(dockService);
   }
+
+  /** BR19: the operator picks the berth to activate a boat in among the free ones of its dock. */
+  @Test
+  void listsTheFreeBerthsOfADock() throws Exception {
+    UUID dock = UUID.randomUUID();
+    Berth first = new Berth(UUID.randomUUID(), dock, 1, true);
+    Berth third = new Berth(UUID.randomUUID(), dock, 3, true);
+    when(dockService.freeBerthsAt(dock)).thenReturn(List.of(first, third));
+
+    mockMvc
+        .perform(get("/api/v1/docks/" + dock + "/free-berths").with(as(Role.OPERATOR)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$", hasSize(2)))
+        .andExpect(jsonPath("$[0].id").value(first.id().toString()))
+        .andExpect(jsonPath("$[0].number").value(1))
+        .andExpect(jsonPath("$[1].number").value(3));
+  }
 }

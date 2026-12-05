@@ -26,14 +26,12 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.tqs.barkito.PostgresTestcontainer;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
-import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.models.Dock;
 import pt.ua.tqs.barkito.fleet.models.TestDocks;
-import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
@@ -64,8 +62,6 @@ class TicketServiceIT {
 
   @Autowired private DockRepository docks;
 
-  @Autowired private BerthRepository berths;
-
   @Autowired private BoatRepository boats;
 
   @Autowired private FieldTechnicianRepository technicians;
@@ -79,14 +75,12 @@ class TicketServiceIT {
   @Autowired private MaintenanceRules rules;
 
   private Dock dock;
-  private Berth berth;
   private FieldTechnician technician;
   private final List<UUID> boatIds = new ArrayList<>();
 
   @BeforeEach
   void setUp() {
     dock = docks.saveAndFlush(TestDocks.uniqueDock("Maintenance"));
-    berth = berths.saveAndFlush(Berth.create(dock.id(), 1));
     UUID id = UUID.randomUUID();
     technician = technicians.saveAndFlush(new FieldTechnician(id, "idp-" + id, "Tiago", dock.id()));
   }
@@ -116,11 +110,11 @@ class TicketServiceIT {
 
   @Test
   void aBoatChangeAndItsTicketCommitTogether() {
-    BoatStatus fine = new BoatStatus(80, berth.id(), null, true, true, List.of());
+    BoatStatus fine = new BoatStatus(80, dock.id(), null, true, true, List.of());
     Boat boat = aBoat(BoatState.AVAILABLE, fine);
 
     boatService.recordStatus(
-        boat.code(), new BoatStatus(80, berth.id(), null, true, true, List.of("MOTOR_OVERHEAT")));
+        boat.code(), new BoatStatus(80, dock.id(), null, true, true, List.of("MOTOR_OVERHEAT")));
 
     assertThat(boats.findById(boat.id()).orElseThrow().state())
         .isEqualTo(BoatState.REPAIR_REQUIRED);
@@ -148,9 +142,9 @@ class TicketServiceIT {
     for (int i = 0; i < maximum; i++) {
       alreadyWaiting.add(aBoat(BoatState.REPAIR_REQUIRED, null));
     }
-    BoatStatus fine = new BoatStatus(80, berth.id(), null, true, true, List.of());
+    BoatStatus fine = new BoatStatus(80, dock.id(), null, true, true, List.of());
     Boat boat = aBoat(BoatState.AVAILABLE, fine);
-    BoatStatus faulty = new BoatStatus(80, berth.id(), null, true, true, List.of("MOTOR_OVERHEAT"));
+    BoatStatus faulty = new BoatStatus(80, dock.id(), null, true, true, List.of("MOTOR_OVERHEAT"));
     ExecutorService thread = Executors.newSingleThreadExecutor();
     try {
       Future<?> change =
@@ -325,7 +319,7 @@ class TicketServiceIT {
   private UUID aChargeTicket() {
     Boat boat =
         aBoat(
-            BoatState.CHARGE_REQUIRED, new BoatStatus(10, berth.id(), null, true, true, List.of()));
+            BoatState.CHARGE_REQUIRED, new BoatStatus(10, dock.id(), null, true, true, List.of()));
     Instant now = Instant.now();
     return tickets
         .saveAndFlush(

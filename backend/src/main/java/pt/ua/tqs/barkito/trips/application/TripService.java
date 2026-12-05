@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.trips.application;
 import static pt.ua.tqs.barkito.trips.application.TripEndRefusal.BERTH_NOT_IN_SERVICE;
 import static pt.ua.tqs.barkito.trips.application.TripEndRefusal.BERTH_TAKEN;
 import static pt.ua.tqs.barkito.trips.application.TripEndRefusal.NOT_MOORED;
+import static pt.ua.tqs.barkito.trips.application.TripEndRefusal.WRONG_DOCK;
 
 import java.time.Clock;
 import java.util.Optional;
@@ -70,22 +71,23 @@ public class TripService {
   }
 
   /**
-   * Ends the customer's trip in progress in the berth the boat reports being moored in. BR14: the
-   * berth must be in service and free; otherwise nothing changes and the refusal names the nearest
-   * dock with a free berth, measured from the boat, or from the dock of its berth.
+   * Ends the customer's trip in progress in the berth they chose. BR14: the boat must report being
+   * at a dock, and the berth must be of that dock, in service and free; otherwise nothing changes
+   * and the refusal names the nearest dock with a free berth, measured from the boat, or from the
+   * dock it is at.
    *
    * @throws NoTripInProgressException when the customer has no trip in progress
-   * @throws TripEndRefusedException when the boat is not moored in a free berth in service
+   * @throws TripEndRefusedException when the berth cannot take the boat
    */
   @Transactional
-  public TripDetails endCurrentTrip(String customerId) {
+  public TripDetails endCurrentTrip(String customerId, UUID berthId) {
     Trip trip =
         trips
             .findLockedByCustomerIdAndStatus(customerId, TripStatus.IN_PROGRESS)
             .orElseThrow(NoTripInProgressException::new);
     Boat boat = boatOf(trip);
-    UUID berthId = freeBerthOf(boat);
-    Boat afterTrip = boats.endTrip(boat.id(), false);
+    requireFreeBerthAtTheBoatsDock(boat, berthId);
+    Boat afterTrip = boats.endTrip(boat.id(), berthId, false);
     trip.end(berthId, clock.instant(), holdFeeOf(trip));
     Trip ended = trips.saveAndFlush(trip);
     boatControl.lock(afterTrip.code());
@@ -101,22 +103,24 @@ public class TripService {
         .orElse(TripPrice.NO_HOLD_FEE);
   }
 
-  /** BR14: the berth in service the boat is moored in, free of other boats. */
-  private UUID freeBerthOf(Boat boat) {
+  /** BR14: the chosen berth is of the dock the boat is at, in service and free of other boats. */
+  private void requireFreeBerthAtTheBoatsDock(Boat boat, UUID berthId) {
     BoatStatus status =
         boat.status().orElseThrow(() -> new TripEndRefusedException(NOT_MOORED, Optional.empty()));
-    Optional<Berth> berth = Optional.ofNullable(status.berthId()).flatMap(docks::lockBerth);
-    if (berth.isEmpty()) {
+    if (status.dockId() == null) {
       throw refused(NOT_MOORED, status.position());
     }
-    Position from = status.position() != null ? status.position() : dockPosition(berth.get());
+    Position from = status.position() != null ? status.position() : dockPosition(status.dockId());
+    Optional<Berth> berth = docks.lockBerth(berthId);
+    if (berth.isEmpty() || !berth.get().dockId().equals(status.dockId())) {
+      throw refused(WRONG_DOCK, from);
+    }
     if (!berth.get().inService()) {
       throw refused(BERTH_NOT_IN_SERVICE, from);
     }
-    if (boats.isBerthTakenByAnotherBoat(berth.get().id(), boat.id())) {
+    if (boats.isBerthTakenByAnotherBoat(berthId, boat.id())) {
       throw refused(BERTH_TAKEN, from);
     }
-    return berth.get().id();
   }
 
   private TripEndRefusedException refused(TripEndRefusal reason, Position from) {
@@ -124,8 +128,8 @@ public class TripService {
         reason, Optional.ofNullable(from).flatMap(docks::nearestDockWithFreeBerth));
   }
 
-  private Position dockPosition(Berth berth) {
-    return docks.findById(berth.dockId()).map(details -> details.dock().position()).orElse(null);
+  private Position dockPosition(UUID dockId) {
+    return docks.findById(dockId).map(details -> details.dock().position()).orElse(null);
   }
 
   private Boat boatOf(Trip trip) {

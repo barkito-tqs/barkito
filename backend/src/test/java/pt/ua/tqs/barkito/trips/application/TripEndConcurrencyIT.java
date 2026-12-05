@@ -61,24 +61,26 @@ class TripEndConcurrencyIT {
 
   @Autowired private PaymentRepository payments;
 
-  /** An end user on a trip in a boat that reports being moored in the berth. */
-  private String aUserOnATripMooredIn(UUID berth, UUID dock) {
+  /** An end user on a trip in a boat that reports being at the dock. */
+  private String aUserOnATripAt(UUID dock) {
     String subject = "user-" + UUID.randomUUID();
     customers.linkGatewayCustomer(subject, "cus_test");
     customers.savePaymentMethod(subject, "pm_test", YearMonth.of(2034, 12));
     String code = "E-" + UUID.randomUUID().toString().substring(0, 8);
-    BoatStatus moored = new BoatStatus(80, berth, null, false, true, List.of());
+    BoatStatus atTheDock = new BoatStatus(80, dock, null, false, false, List.of());
     Boat boat =
         boats.save(
             Boat.restore(
-                UUID.randomUUID(), code, BoatType.STANDARD, dock, BoatState.IN_USE, moored));
+                UUID.randomUUID(), code, BoatType.STANDARD, dock, BoatState.IN_USE, atTheDock));
     Trip trip = trips.save(Trip.start(subject, boat.id(), BoatType.STANDARD, UNLOCKED));
     deposits.hold(subject, trip.id(), BoatType.STANDARD);
     return subject;
   }
 
-  /** Ends the trips of the users at the same moment; null for each end that succeeded. */
-  private List<Throwable> endAtOnce(List<String> users) throws Exception {
+  /**
+   * Ends the trips of the users in the berth at the same moment; null for each end that succeeded.
+   */
+  private List<Throwable> endAtOnce(List<String> users, UUID berth) throws Exception {
     ExecutorService pool = Executors.newFixedThreadPool(users.size());
     CountDownLatch start = new CountDownLatch(1);
     try {
@@ -87,7 +89,7 @@ class TripEndConcurrencyIT {
         Callable<TripDetails> end =
             () -> {
               start.await();
-              return service.endCurrentTrip(user);
+              return service.endCurrentTrip(user, berth);
             };
         results.add(pool.submit(end));
       }
@@ -117,10 +119,10 @@ class TripEndConcurrencyIT {
     UUID berth = dock.berths().get(0).id();
     List<String> users = new ArrayList<>();
     for (int i = 0; i < USERS; i++) {
-      users.add(aUserOnATripMooredIn(berth, dock.dock().id()));
+      users.add(aUserOnATripAt(dock.dock().id()));
     }
 
-    List<Throwable> outcomes = endAtOnce(users);
+    List<Throwable> outcomes = endAtOnce(users, berth);
 
     assertThat(outcomes).filteredOn(Objects::isNull).hasSize(1);
     assertThat(outcomes)
@@ -137,10 +139,10 @@ class TripEndConcurrencyIT {
   @Test
   void aTripEndedTwiceAtOnceEndsOnceAndIsSettledOnce() throws Exception {
     DockDetails dock = aDockWithOneBerth();
-    String user = aUserOnATripMooredIn(dock.berths().get(0).id(), dock.dock().id());
+    String user = aUserOnATripAt(dock.dock().id());
     UUID trip = trips.findByCustomerIdAndStatus(user, TripStatus.IN_PROGRESS).orElseThrow().id();
 
-    List<Throwable> outcomes = endAtOnce(List.of(user, user));
+    List<Throwable> outcomes = endAtOnce(List.of(user, user), dock.berths().get(0).id());
 
     assertThat(outcomes).filteredOn(Objects::isNull).hasSize(1);
     assertThat(outcomes)

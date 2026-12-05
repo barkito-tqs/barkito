@@ -19,8 +19,8 @@ import pt.ua.tqs.barkito.fleet.models.BoatType;
 /**
  * Development data: bookable boats at the docks seeded by {@link DevDockSeeder}, so an end user can
  * reserve one (US-10). Each boat goes the real way through the fleet: it is registered, a telemetry
- * reading moors it in a free berth, plugged in with {@link #BATTERY_PERCENT} % battery, and it is
- * activated, which leaves it AVAILABLE (BR5, BR19).
+ * reading puts it at its dock, locked and plugged in with {@link #BATTERY_PERCENT} % battery, and
+ * it is activated in a free berth of that dock, which leaves it AVAILABLE (BR5, BR19).
  */
 @Component
 @Profile({"dev", "demo"})
@@ -61,8 +61,7 @@ public class DevBoatSeeder implements ApplicationRunner {
 
   private void seed(String code, BoatType type, UUID dockId, Berth berth) {
     Boat boat = boats.register(code, type, dockId);
-    boats.recordStatus(
-        code, new BoatStatus(BATTERY_PERCENT, berth.id(), null, true, true, List.of()));
-    boats.activate(boat.id());
+    boats.recordStatus(code, new BoatStatus(BATTERY_PERCENT, dockId, null, true, true, List.of()));
+    boats.activate(boat.id(), berth.id());
   }
 }
