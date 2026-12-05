@@ -1,0 +1,73 @@
+# SLO3 load mode (BRK-1263): the scenario.yml fleet at 40 readings/s (19 boats / 0.475 s), with no
+# scripted faults, so the load is telemetry alone. LoadScenarioTest keeps it the same fleet.
+# Turn it on:   SIMULATOR_SCENARIO_FILE=file:/config/load.yml docker compose up -d simulator
+# Turn it off:  docker compose up -d simulator
+#
+# Scenario of the fleet telemetry simulator (o-reis/tqs-telemetry-simulator) for Barkito.
+# The fleet is the one the dev profile seeds: each hub is a seeded dock (DevDockSeeder), by its id,
+# and each vehicle a seeded boat (DevBoatSeeder, DevTripSeeder), by its code. ScenarioMatchesSeedersTest
+# fails when the two drift apart. Every field is described in the simulator's README.
+#
+# The simulator speaks of vehicles and hubs; Barkito reads a vehicle as a boat and a hub as a dock.
+# Its vehicle type is internal to the simulator: E_BIKE stands for a STANDARD boat, E_SCOOTER for
+# an XL one.
+
+# Part of every topic: fleet/barkito/vehicles/{boat code}/... (barkito.mqtt.fleet-id).
+fleetId: barkito
+
+simulation:
+  emissionIntervalSeconds: 0.475  # one reading per boat every 0.475 s: 19 / 0.475 = 40 readings/s
+  seed: 1263                    # the same seed gives the same run
+  faultProbability: 0           # no faults at all in load mode
+  tripProbability: 0            # boats move only when Barkito unlocks them
+  chargePercentPerMinute: 2     # a boat at 20 % reaches the bookable 30 % (BR5) in 5 minutes
+  drainPercentPerMinute: 1      # battery lost per minute on a trip
+  rideSpeedKmh: 6               # speed limit on city canals (Amsterdam: 6 km/h)
+
+hubs:
+  - id: d0c0a000-0000-4000-8000-000000000001
+    name: Old Market
+    position: { lat: 40.641817, lon: -8.66465 }
+  - id: d0c0a000-0000-4000-8000-000000000002
+    name: Waterfront
+    position: { lat: 40.636023, lon: -8.6426 }
+  - id: d0c0a000-0000-4000-8000-000000000003
+    name: Salt Quay
+    position: { lat: 40.64524, lon: -8.65485 }
+  - id: d0c0a000-0000-4000-8000-000000000004
+    name: Station
+    position: { lat: 40.63892, lon: -8.6531 }
+  - id: d0c0a000-0000-4000-8000-000000000005
+    name: University
+    position: { lat: 40.643923, lon: -8.6412 }
+  - id: d0c0a000-0000-4000-8000-000000000006
+    name: Arts District
+    position: { lat: 40.635233, lon: -8.6608 }
+
+vehicles:
+  # Old Market
+  - { id: BK-001, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000001, battery: 80 }
+  - { id: BK-002, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000001, battery: 80 }
+  - { id: BK-003, type: E_SCOOTER, hub: d0c0a000-0000-4000-8000-000000000001, battery: 80 }
+  # Waterfront
+  - { id: BK-004, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000002, battery: 80 }
+  - { id: BK-005, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000002, battery: 80 }
+  - { id: BK-006, type: E_SCOOTER, hub: d0c0a000-0000-4000-8000-000000000002, battery: 80 }
+  # Salt Quay
+  - { id: BK-007, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000003, battery: 80 }
+  - { id: BK-008, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000003, battery: 80 }
+  - { id: BK-009, type: E_SCOOTER, hub: d0c0a000-0000-4000-8000-000000000003, battery: 80 }
+  # Station
+  - { id: BK-010, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000004, battery: 80 }
+  - { id: BK-011, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000004, battery: 80 }
+  - { id: BK-012, type: E_SCOOTER, hub: d0c0a000-0000-4000-8000-000000000004, battery: 80 }
+  # University
+  - { id: BK-013, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000005, battery: 80 }
+  - { id: BK-014, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000005, battery: 80 }
+  - { id: BK-015, type: E_SCOOTER, hub: d0c0a000-0000-4000-8000-000000000005, battery: 80 }
+  # Arts District
+  - { id: BK-016, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000006, battery: 80 }
+  - { id: BK-017, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000006, battery: 80 }
+  - { id: BK-018, type: E_SCOOTER, hub: d0c0a000-0000-4000-8000-000000000006, battery: 80 }
+  # The dev end user's trip (DevTripSeeder) is on this boat; it waits at Old Market.
+  - { id: BK-T01, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000001, battery: 60 }

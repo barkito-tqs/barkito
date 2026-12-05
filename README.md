@@ -33,6 +33,15 @@ The boats are played by the course's [fleet telemetry simulator](https://github.
 docker compose exec broker mosquitto_sub -v -t 'fleet/barkito/#'
 ```
 
+**Load mode (SLO3).** [`simulator/load.yml`](simulator/load.yml) plays the same boats at 40 readings/s (one every 0.475 s each), with no scripted faults. Switch the simulator to it, and back:
+
+```bash
+SIMULATOR_SCENARIO_FILE=file:/config/load.yml docker compose up -d simulator
+docker compose up -d simulator
+```
+
+The backend records the lag between a reading's `timestamp` and the moment its boat is updated in the timer `barkito.telemetry.lag`, with its p95 (SLO3 asks for < 2 s). The admin reads it at `/actuator/metrics/barkito.telemetry.lag.percentile?tag=phi:0.95` (token of the ADMIN role).
+
 The simulator is pinned to a release (`SIMULATOR_VERSION`, default `1.0.1`). A backend run outside Compose has MQTT off (`BARKITO_MQTT_ENABLED=false`) and uses in-process stand-ins, as the tests do.
 
 ### Payments (Stripe test mode)
