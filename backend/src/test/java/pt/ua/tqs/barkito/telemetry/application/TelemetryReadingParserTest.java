@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -29,6 +30,8 @@ class TelemetryReadingParserTest {
 
   private static final UUID DOCK = UUID.fromString("d0c0a000-0000-4000-8000-000000000001");
 
+  private static final Instant SENT_AT = Instant.parse("2026-11-10T10:00:00Z");
+
   private final TelemetryReadingParser parser = new TelemetryReadingParser(new ObjectMapper());
 
   @Test
@@ -47,6 +50,7 @@ class TelemetryReadingParserTest {
         .contains(
             new TelemetryReading(
                 "BK-T01",
+                SENT_AT,
                 new BoatStatus(78, DOCK, new Position(40.6405, -8.6538), true, true, List.of())));
   }
 
@@ -66,6 +70,7 @@ class TelemetryReadingParserTest {
         .contains(
             new TelemetryReading(
                 "BK-T01",
+                SENT_AT,
                 new BoatStatus(74, null, new Position(40.6412, -8.6501), false, false, List.of())));
   }
 
@@ -84,7 +89,17 @@ class TelemetryReadingParserTest {
     assertThat(reading)
         .contains(
             new TelemetryReading(
-                "BK-T01", new BoatStatus(12, DOCK, null, true, true, List.of("BRAKE_WEAR"))));
+                "BK-T01",
+                SENT_AT,
+                new BoatStatus(12, DOCK, null, true, true, List.of("BRAKE_WEAR"))));
+  }
+
+  /** SLO3 measures the lag from the moment the boat sent the reading, the envelope's timestamp. */
+  @Test
+  void aReadingCarriesTheInstantTheBoatSentIt() {
+    assertThat(parser.parse(atDock("locked", "50")))
+        .map(TelemetryReading::sentAt)
+        .contains(SENT_AT);
   }
 
   /** BR5: a battery just under the minimum must never count as the minimum. */

@@ -34,6 +34,9 @@ class SecurityConfig {
                         "/swagger-ui/**",
                         "/swagger-ui.html")
                     .permitAll()
+                    // SLO3: the admin reads the metrics, where the telemetry lag is published
+                    .requestMatchers("/actuator/metrics", "/actuator/metrics/**")
+                    .hasRole(Role.ADMIN.name())
                     .requestMatchers("/api/v1/boats/**")
                     .hasRole(Role.OPERATOR.name())
                     .requestMatchers(HttpMethod.GET, "/api/v1/docks/*/boats")

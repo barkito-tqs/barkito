@@ -6,6 +6,7 @@ import com.networknt.schema.Schema;
 import com.networknt.schema.SchemaLocation;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SpecificationVersion;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -97,6 +98,9 @@ public class TelemetryReadingParser {
             locked,
             locked && dockId != null,
             fault.isNull() ? List.of() : List.of(fault.asString()));
-    return new TelemetryReading(message.get("vehicleId").asString(), status);
+    return new TelemetryReading(
+        message.get("vehicleId").asString(),
+        Instant.parse(message.get("timestamp").asString()),
+        status);
   }
 }
