@@ -27,6 +27,7 @@ Follow the Google Java Style Guide and avoid magic numbers. Details and the revi
 
 - Branch from `develop` as `feature/BRK-<n>-<slug>`, `fix/BRK-<n>-<slug>`, or `docs/BRK-<n>-<slug>` for changes that touch only documentation. The PR title starts with the Jira key.
 - Never push directly to `main` or `develop`. All changes go through a pull request.
+- Before opening a PR, ask the author which `ai:*` label it gets (`ai:none`, `ai:assisted` or `ai:generated`). Do not choose it yourself.
 - A human must approve every PR. Agents cannot approve or merge.
 
 ## Definition of Done
