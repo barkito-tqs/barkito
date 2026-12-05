@@ -33,6 +33,8 @@ import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.trips.application.TripDetails;
 import pt.ua.tqs.barkito.trips.application.TripService;
 import pt.ua.tqs.barkito.trips.models.Trip;
+import pt.ua.tqs.barkito.trips.port.BoatCommandRejectedException;
+import pt.ua.tqs.barkito.trips.port.BoatCommandTimeoutException;
 
 /** Answers the Cucumber scenarios cannot provoke on demand (US-13). */
 @WebMvcTest(TripController.class)
@@ -63,6 +65,31 @@ class TripControllerTest {
         .andExpect(status().isConflict())
         .andExpect(
             jsonPath("$.detail").value("The boat changed while the trip was ending. Try again."));
+  }
+
+  /** The boat refused the lock, so the trip did not end. */
+  @Test
+  void aBoatThatRefusesTheLockIsAConflict() throws Exception {
+    when(trips.endCurrentTrip(CUSTOMER, BERTH))
+        .thenThrow(new BoatCommandRejectedException("T-01", "lock", "NOT_AT_HUB"));
+
+    mockMvc
+        .perform(endTrip("{\"berthId\":\"%s\"}".formatted(BERTH)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.reason").value("NOT_AT_HUB"));
+  }
+
+  /** The boat did not answer the lock, so the trip did not end and the user can try again. */
+  @Test
+  void aBoatThatDoesNotAnswerTheLockIsAGatewayTimeout() throws Exception {
+    when(trips.endCurrentTrip(CUSTOMER, BERTH))
+        .thenThrow(new BoatCommandTimeoutException("T-01", "lock"));
+
+    mockMvc
+        .perform(endTrip("{\"berthId\":\"%s\"}".formatted(BERTH)))
+        .andExpect(status().isGatewayTimeout())
+        .andExpect(
+            jsonPath("$.detail").value("The boat did not answer. Try ending the trip again."));
   }
 
   /** BR14: the end user chooses the berth the trip ends in. */

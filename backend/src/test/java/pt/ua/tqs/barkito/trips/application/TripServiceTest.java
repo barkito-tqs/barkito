@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -36,6 +37,7 @@ import pt.ua.tqs.barkito.payments.application.DepositService;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.Trip;
 import pt.ua.tqs.barkito.trips.models.TripStatus;
+import pt.ua.tqs.barkito.trips.port.BoatCommandRejectedException;
 import pt.ua.tqs.barkito.trips.port.BoatControl;
 import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
 import pt.ua.tqs.barkito.trips.repository.TripRepository;
@@ -121,6 +123,18 @@ class TripServiceTest {
 
     verify(boatControl).lock("T-01");
     verify(deposits).settle(trip.id(), PRICE_OF_12_MIN_20_S);
+  }
+
+  /** The lock comes before the payment, so a boat that refuses it is never charged for. */
+  @Test
+  void aBoatThatRefusesTheLockSettlesNothing() {
+    doThrow(new BoatCommandRejectedException("T-01", "lock", "NOT_AT_HUB"))
+        .when(boatControl)
+        .lock("T-01");
+
+    assertThatThrownBy(() -> service.endCurrentTrip(CUSTOMER, BERTH))
+        .isInstanceOf(BoatCommandRejectedException.class);
+    verify(deposits, never()).settle(any(), anyInt());
   }
 
   @Test
