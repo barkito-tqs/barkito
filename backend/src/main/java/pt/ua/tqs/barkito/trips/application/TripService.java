@@ -91,8 +91,26 @@ public class TripService {
     trip.end(berthId, clock.instant(), holdFeeOf(trip));
     Trip ended = trips.saveAndFlush(trip);
     boatControl.lock(afterTrip.code());
-    deposits.settle(ended.id(), ended.priceCents());
+    settleOrUnlockAgain(ended, afterTrip.code());
     return new TripDetails(ended, afterTrip);
+  }
+
+  /**
+   * The boat is locked before the deposit is settled, so a boat that refuses the lock is never
+   * charged for. When the payment then fails, the transaction rolls back and the trip goes on, so
+   * the boat is unlocked again; the end user can try ending the trip once more.
+   */
+  private void settleOrUnlockAgain(Trip ended, String boatCode) {
+    try {
+      deposits.settle(ended.id(), ended.priceCents());
+    } catch (RuntimeException paymentFailed) {
+      try {
+        boatControl.unlock(boatCode);
+      } catch (RuntimeException unlockFailed) {
+        paymentFailed.addSuppressed(unlockFailed);
+      }
+      throw paymentFailed;
+    }
   }
 
   /** BR8: the hold fee of the reservation the trip started from, none without one. */

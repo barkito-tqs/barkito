@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -20,6 +21,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
@@ -34,6 +36,7 @@ import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.models.Dock;
 import pt.ua.tqs.barkito.fleet.models.Position;
 import pt.ua.tqs.barkito.payments.application.DepositService;
+import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.Trip;
 import pt.ua.tqs.barkito.trips.models.TripStatus;
@@ -135,6 +138,23 @@ class TripServiceTest {
     assertThatThrownBy(() -> service.endCurrentTrip(CUSTOMER, BERTH))
         .isInstanceOf(BoatCommandRejectedException.class);
     verify(deposits, never()).settle(any(), anyInt());
+  }
+
+  /**
+   * The boat is locked before the payment; when the payment then fails, the trip goes on, so the
+   * boat is unlocked again instead of leaving the end user on a locked boat.
+   */
+  @Test
+  void aPaymentThatFailsAfterTheLockUnlocksTheBoatAgain() {
+    doThrow(new PaymentGatewayException("gateway down", new RuntimeException()))
+        .when(deposits)
+        .settle(trip.id(), PRICE_OF_12_MIN_20_S);
+
+    assertThatThrownBy(() -> service.endCurrentTrip(CUSTOMER, BERTH))
+        .isInstanceOf(PaymentGatewayException.class);
+    InOrder commands = inOrder(boatControl);
+    commands.verify(boatControl).lock("T-01");
+    commands.verify(boatControl).unlock("T-01");
   }
 
   @Test
