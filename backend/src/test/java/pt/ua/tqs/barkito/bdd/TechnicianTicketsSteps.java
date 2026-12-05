@@ -93,12 +93,14 @@ public class TechnicianTicketsSteps {
 
   @Given("telemetry shows the boat {string} at {int} % battery, plugged in: {word}")
   public void telemetryShowsTheBoat(String code, int battery, String pluggedIn) {
-    telemetry.publish(reading(code, battery, "yes".equals(pluggedIn), ""));
+    telemetry.publish(
+        ContractTelemetry.atDock(code, battery, "yes".equals(pluggedIn), fleet.homeDock(), null));
   }
 
   @Given("the boat {string} still reports the fault {string}")
   public void theBoatStillReportsAFault(String code, String fault) {
-    telemetry.publish(reading(code, LOW_BATTERY_PERCENT, true, "\"%s\"".formatted(fault)));
+    telemetry.publish(
+        ContractTelemetry.atDock(code, LOW_BATTERY_PERCENT, true, fleet.homeDock(), fault));
   }
 
   @When("I open my tickets")
@@ -205,12 +207,5 @@ public class TechnicianTicketsSteps {
 
   private MockHttpServletRequestBuilder asMe(MockHttpServletRequestBuilder request) {
     return request.header(HttpHeaders.AUTHORIZATION, devTokens.bearer(Role.TECHNICIAN));
-  }
-
-  private static String reading(String code, int battery, boolean pluggedIn, String faults) {
-    return """
-        {"boat":"%s","battery":%d,"locked":true,"pluggedIn":%b,"faults":[%s]}
-        """
-        .formatted(code, battery, pluggedIn, faults);
   }
 }

@@ -8,13 +8,14 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /**
- * The latest telemetry reading of a boat. The berth and the position may be unknown (null), for
- * example when the boat is not docked or has no GPS fix.
+ * The latest telemetry reading of a boat. The dock and the position may be unknown (null), for
+ * example when the boat is on the canal or has no GPS fix. Telemetry reports the dock, never the
+ * berth: the berth is chosen by a person and kept on the {@link Boat}.
  */
 @Embeddable
 public record BoatStatus(
     int batteryPercent,
-    UUID berthId,
+    UUID dockId,
     Position position,
     boolean locked,
     boolean pluggedIn,

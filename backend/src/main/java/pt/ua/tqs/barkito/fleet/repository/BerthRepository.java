@@ -21,16 +21,27 @@ public interface BerthRepository extends JpaRepository<Berth, UUID> {
   List<Berth> findByDockIdOrderByNumberAsc(UUID dockId);
 
   /**
-   * BR14: the free berths of each dock, that is, berths in service that no boat reports being
-   * moored in. A dock with no free berth is left out.
+   * BR14: the free berths of each dock, that is, berths in service that no boat is moored in. A
+   * dock with no free berth is left out.
    */
   @Query(
       """
       select new pt.ua.tqs.barkito.fleet.repository.FreeBerthCount(berth.dockId, count(berth))
       from Berth berth
       where berth.inService = true
-        and not exists (select 1 from Boat boat where boat.status.berthId = berth.id)
+        and not exists (select 1 from Boat boat where boat.berthId = berth.id)
       group by berth.dockId
       """)
   List<FreeBerthCount> countFreeBerthsPerDock();
+
+  /** BR14, BR19: the berths of the dock that can take a boat, in service and free, by number. */
+  @Query(
+      """
+      select berth from Berth berth
+      where berth.dockId = :dockId
+        and berth.inService = true
+        and not exists (select 1 from Boat boat where boat.berthId = berth.id)
+      order by berth.number
+      """)
+  List<Berth> findFreeByDockId(@Param("dockId") UUID dockId);
 }

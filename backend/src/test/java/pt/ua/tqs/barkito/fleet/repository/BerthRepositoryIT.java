@@ -64,6 +64,19 @@ class BerthRepositoryIT {
   }
 
   @Test
+  void listsTheFreeBerthsOfOneDockByNumber() {
+    Dock dock = aDock();
+    Berth third = berths.saveAndFlush(Berth.create(dock.id(), 3));
+    Berth taken = berths.saveAndFlush(Berth.create(dock.id(), 1));
+    Berth second = berths.saveAndFlush(Berth.create(dock.id(), 2));
+    berths.saveAndFlush(new Berth(UUID.randomUUID(), dock.id(), 4, false));
+    berths.saveAndFlush(Berth.create(aDock().id(), 1));
+    mooredIn(dock, taken);
+
+    assertThat(berths.findFreeByDockId(dock.id())).containsExactly(second, third);
+  }
+
+  @Test
   void leavesOutADockWithNoFreeBerth() {
     Dock dock = aDock();
     mooredIn(dock, berths.saveAndFlush(Berth.create(dock.id(), 1)));
@@ -73,15 +86,17 @@ class BerthRepositoryIT {
   }
 
   private void mooredIn(Dock dock, Berth berth) {
-    BoatStatus reading = new BoatStatus(FULL_BATTERY, berth.id(), null, true, true, List.of());
-    boats.saveAndFlush(
+    BoatStatus reading = new BoatStatus(FULL_BATTERY, dock.id(), null, true, true, List.of());
+    Boat boat =
         Boat.restore(
             UUID.randomUUID(),
             "B-" + UUID.randomUUID().toString().substring(0, 8),
             BoatType.STANDARD,
             dock.id(),
-            BoatState.AVAILABLE,
-            reading));
+            BoatState.IN_USE,
+            reading);
+    boat.endTrip(berth.id(), false);
+    boats.saveAndFlush(boat);
   }
 
   @Test

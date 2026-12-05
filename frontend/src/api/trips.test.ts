@@ -26,6 +26,8 @@ const TRIP: ApiTrip = {
   startedAt: '2026-11-30T10:00:00Z',
   endedAt: null,
   priceCents: null,
+  dockId: 'd-1',
+  freeBerths: [{ id: 'berth-2', number: 2 }],
 };
 
 describe('ending a trip through the REST API (US-13)', () => {
@@ -74,17 +76,17 @@ describe('ending a trip through the REST API (US-13)', () => {
     expect(await currentTrip()).toBeNull();
   });
 
-  it('ends the trip in progress without sending where, which telemetry decides (BR14)', async () => {
+  it('ends the trip in progress in the berth the user chose (BR14)', async () => {
     const ended = { ...TRIP, status: 'ENDED', endedAt: '2026-11-30T10:12:20Z', priceCents: 750 };
     const fetchMock = vi.fn().mockResolvedValue(reply(200, ended));
     vi.stubGlobal('fetch', fetchMock);
 
-    expect(await endCurrentTrip()).toEqual(ended);
+    expect(await endCurrentTrip('berth-2')).toEqual(ended);
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/v1/trips/current/end',
       expect.objectContaining({ method: 'POST' }),
     );
-    expect(fetchMock.mock.calls[0][1].body).toBeUndefined();
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ berthId: 'berth-2' });
   });
 
   it('reads why the end was refused and the nearest dock with a free berth (BR14)', () => {

@@ -92,6 +92,7 @@ class EndpointAuthorizationTest {
     new Endpoint(HttpMethod.GET, "/api/v1/docks", Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/docks", Role.OPERATOR),
     new Endpoint(HttpMethod.GET, "/api/v1/docks/" + ID, Role.OPERATOR),
+    new Endpoint(HttpMethod.GET, "/api/v1/docks/" + ID + "/free-berths", Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/docks/" + ID + "/berths", Role.OPERATOR),
     new Endpoint(HttpMethod.GET, "/api/v1/tickets", Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/payment-method/setup-intent", Role.END_USER),
@@ -151,7 +152,7 @@ class EndpointAuthorizationTest {
   @BeforeEach
   void servicesAnswer() {
     Boat boat = Boat.register("B-16", BoatType.XL, ID);
-    when(boatService.activate(any())).thenReturn(boat);
+    when(boatService.activate(any(), any())).thenReturn(boat);
     when(boatService.deactivate(any())).thenReturn(boat);
     when(paymentMethodService.startCardSetup(any()))
         .thenReturn(new CardSetup("seti_1", "seti_1_secret", SetupMode.FAKE));
@@ -174,7 +175,7 @@ class EndpointAuthorizationTest {
     cancelled.cancel(Instant.EPOCH);
     when(reservationService.cancel(any(), any())).thenReturn(cancelled);
     Trip trip = Trip.start("user", ID, BoatType.XL, Instant.EPOCH);
-    when(tripService.endCurrentTrip(any())).thenReturn(new TripDetails(trip, boat));
+    when(tripService.endCurrentTrip(any(), any())).thenReturn(new TripDetails(trip, boat));
   }
 
   @ParameterizedTest

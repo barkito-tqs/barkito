@@ -40,6 +40,7 @@ import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.models.Dock;
 import pt.ua.tqs.barkito.fleet.models.Position;
+import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
@@ -109,7 +110,7 @@ class TicketServiceTest {
   }
 
   private static BoatStatus mooredAt(Berth berth) {
-    return new BoatStatus(64, berth.id(), null, true, true, List.of("MOTOR_OVERHEAT"));
+    return new BoatStatus(64, berth.dockId(), null, true, true, List.of("MOTOR_OVERHEAT"));
   }
 
   private Ticket openedTicket() {
@@ -286,7 +287,9 @@ class TicketServiceTest {
     when(boatRepository.saveAndFlush(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
     ApplicationEventPublisher events =
         event -> service.onBoatStateChanged((BoatStateChanged) event);
-    BoatService fleet = new BoatService(boatRepository, mock(DockRepository.class), events);
+    BoatService fleet =
+        new BoatService(
+            boatRepository, mock(DockRepository.class), mock(BerthRepository.class), events);
 
     Optional<Boat> updated = fleet.recordStatus("B-07", mooredAt(MARKET_BERTH));
 

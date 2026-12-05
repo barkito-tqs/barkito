@@ -31,24 +31,25 @@ class FleetApiIT extends ApiIntegrationTest {
   }
 
   @Test
-  void aBoatMooredAndPluggedInIsActivatedAndBecomesAvailable() {
+  void aBoatPluggedInAtADockIsActivatedInTheChosenBerthAndBecomesAvailable() {
     UUID dock = registerDock();
     String code = newBoatCode();
     UUID boat = registerBoat(code, dock);
-    reportMooredAndPluggedIn(code, berthOf(dock));
+    reportPluggedInAt(code, dock);
+    UUID berth = berthOf(dock);
 
-    as(Role.OPERATOR)
-        .post("/api/v1/boats/{id}/activation", boat)
-        .then()
+    activate(boat, berth)
         .statusCode(200)
-        .body("state", equalTo("AVAILABLE"));
+        .body("state", equalTo("AVAILABLE"))
+        .body("berthId", equalTo(berth.toString()));
   }
 
   @Test
-  void aBoatThatIsNotMooredCannotBeActivated() {
-    UUID boat = registerBoat(newBoatCode(), registerDock());
+  void aBoatThatHasNotReportedADockCannotBeActivated() {
+    UUID dock = registerDock();
+    UUID boat = registerBoat(newBoatCode(), dock);
 
-    as(Role.OPERATOR).post("/api/v1/boats/{id}/activation", boat).then().statusCode(409);
+    activate(boat, berthOf(dock)).statusCode(409);
   }
 
   @Test

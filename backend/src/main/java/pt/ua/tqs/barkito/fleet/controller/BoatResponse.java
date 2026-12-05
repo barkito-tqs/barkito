@@ -11,6 +11,7 @@ public record BoatResponse(
     BoatType type,
     BoatState state,
     UUID homeDockId,
+    UUID berthId,
     BoatStatusResponse status) {
 
   static BoatResponse from(Boat boat) {
@@ -20,6 +21,7 @@ public record BoatResponse(
         boat.type(),
         boat.state(),
         boat.homeDockId(),
+        boat.berthId().orElse(null),
         boat.status().map(BoatStatusResponse::from).orElse(null));
   }
 }

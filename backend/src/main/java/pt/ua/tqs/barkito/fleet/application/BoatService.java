@@ -11,12 +11,14 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStateChanged;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatTransitionRefusedException;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 
@@ -47,11 +49,17 @@ public class BoatService {
 
   private final BoatRepository boats;
   private final DockRepository docks;
+  private final BerthRepository berths;
   private final ApplicationEventPublisher events;
 
-  public BoatService(BoatRepository boats, DockRepository docks, ApplicationEventPublisher events) {
+  public BoatService(
+      BoatRepository boats,
+      DockRepository docks,
+      BerthRepository berths,
+      ApplicationEventPublisher events) {
     this.boats = boats;
     this.docks = docks;
+    this.berths = berths;
     this.events = events;
   }
 
@@ -94,9 +102,19 @@ public class BoatService {
     return boats.findByCode(normalisedCode).map(boat -> change(boat, b -> b.applyStatus(status)));
   }
 
-  /** US-05: activates a boat (BR19). */
-  public Boat activate(UUID id) {
-    return change(find(id), Boat::activate);
+  /**
+   * US-05: activates a boat in the berth the operator chose (BR19). The berth is locked until the
+   * transaction ends, so that two boats cannot be put in it at once.
+   */
+  public Boat activate(UUID id, UUID berthId) {
+    Boat boat = find(id);
+    Berth berth =
+        berths.findLockedById(berthId).orElseThrow(() -> new BerthNotFoundException(berthId));
+    if (boats.existsByBerthIdAndIdNot(berthId, id)) {
+      throw new BoatTransitionRefusedException(
+          "Berth %d already has another boat moored in it.".formatted(berth.number()));
+    }
+    return change(boat, b -> b.activate(berth));
   }
 
   /** US-05: deactivates a boat (BR19). */
@@ -137,8 +155,8 @@ public class BoatService {
   }
 
   /** US-13: the trip of an IN_USE boat ended at a dock (lifecycle transitions 9 to 13, BR20). */
-  public Boat endTrip(UUID id, boolean problemReported) {
-    return change(find(id), boat -> boat.endTrip(problemReported));
+  public Boat endTrip(UUID id, UUID berthId, boolean problemReported) {
+    return change(find(id), boat -> boat.endTrip(berthId, problemReported));
   }
 
   /**
@@ -159,10 +177,10 @@ public class BoatService {
     return boats.findById(id).orElseThrow(() -> new BoatNotFoundException(id));
   }
 
-  /** BR14: whether another boat, not on a trip, reports being moored in the berth. */
+  /** BR14: whether another boat is moored in the berth. */
   @Transactional(readOnly = true)
   public boolean isBerthTakenByAnotherBoat(UUID berthId, UUID boatId) {
-    return boats.existsMooredInBerthOutsideATrip(berthId, boatId);
+    return boats.existsByBerthIdAndIdNot(berthId, boatId);
   }
 
   @Transactional(readOnly = true)

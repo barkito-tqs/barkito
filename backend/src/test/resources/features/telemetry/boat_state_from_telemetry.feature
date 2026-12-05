@@ -11,13 +11,15 @@ Feature: Boat state updated from telemetry
     Then the operator sees the boat "B-70" with 58 % battery, locked and plugged in
 
   @BRK-172
-  Scenario: A boat moored in a berth reports it
+  Scenario: A boat reports the dock it is at, and it is plugged in only when locked there
     Given the boat "B-71" is in the state "CHARGING"
-    When telemetry sends the reading:
-      """
-      {"boat":"B-71","battery":50,"berth":"0f8fad5b-d9cb-469f-a165-70867728950e","locked":true,"pluggedIn":true,"faults":[]}
-      """
-    Then the operator sees the boat "B-71" moored in the berth "0f8fad5b-d9cb-469f-a165-70867728950e"
+    When telemetry reports the boat "B-71" unlocked at its home dock
+    Then the operator sees the boat "B-71" at its home dock, not plugged in
+
+  Scenario: A boat on the canal reports no dock
+    Given the boat "B-85" is in the state "IN_USE"
+    When telemetry reports the boat "B-85" on the canal
+    Then the operator sees the boat "B-85" on the canal
 
   @BR5 @BRK-173
   Scenario Outline: A charging boat becomes available when its battery reaches 30 %
@@ -72,10 +74,11 @@ Feature: Boat state updated from telemetry
     And the operator sees the boat "<code>" without a status
 
     Examples:
-      | code | reading                                                                      |
-      | B-82 | not json                                                                     |
-      | B-83 | {"boat":"B-83","battery":101,"locked":true,"pluggedIn":true,"faults":[]}     |
-      | B-84 | {"boat":"B-84","locked":true,"pluggedIn":true,"faults":[]}                   |
+      | code | reading |
+      | B-82 | not json |
+      | B-83 | {"schemaVersion":"1.0.0","messageId":"7d9f2c4e-3b1a-4e55-9a60-0c1f8f6b1a01","type":"telemetry","timestamp":"2026-11-10T10:00:00Z","fleetId":"barkito","vehicleId":"B-83","data":{"batteryPercent":101,"lockState":"locked","position":{"lat":40.64,"lon":-8.65},"hubId":null,"faultCode":null}} |
+      | B-84 | {"schemaVersion":"1.0.0","messageId":"7d9f2c4e-3b1a-4e55-9a60-0c1f8f6b1a01","type":"telemetry","timestamp":"2026-11-10T10:00:00Z","fleetId":"barkito","vehicleId":"B-84","data":{"lockState":"locked","position":{"lat":40.64,"lon":-8.65},"hubId":null,"faultCode":null}} |
+      | B-86 | {"schemaVersion":"2.0.0","messageId":"7d9f2c4e-3b1a-4e55-9a60-0c1f8f6b1a01","type":"telemetry","timestamp":"2026-11-10T10:00:00Z","fleetId":"barkito","vehicleId":"B-86","data":{"batteryPercent":50,"lockState":"locked","position":{"lat":40.64,"lon":-8.65},"hubId":null,"faultCode":null}} |
 
   @BRK-178
   Scenario: A reading for an unknown boat is ignored
