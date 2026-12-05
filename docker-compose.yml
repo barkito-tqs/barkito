@@ -9,16 +9,21 @@ services:
     # The dev profile also seeds the six docks the web UI uses, their boats and two Field
     # Technicians (DevDockSeeder, DevBoatSeeder, DevTechnicianSeeder). The data lives in
     # PostgreSQL (volume barkito-db), so it survives a restart; the seeders only add what is
-    # missing.
+    # missing. The fleet telemetry simulator (service simulator) plays the same boats.
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/barkito
       SPRING_DATASOURCE_USERNAME: barkito
       SPRING_DATASOURCE_PASSWORD: barkito
       # US-16: Stripe test-mode key; empty means the fake payment gateway (dev profile only)
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      # BRK-1263: telemetry and lock/unlock commands go through the fleet telemetry simulator
+      BARKITO_MQTT_ENABLED: "true"
+      BARKITO_MQTT_URI: tcp://broker:1883
     depends_on:
       db:
         condition: service_healthy
+      broker:
+        condition: service_started
     ports:
       - "8080:8080"
     restart: unless-stopped
@@ -28,6 +33,30 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+
+  # BRK-1263: the MQTT broker between Barkito and the fleet telemetry simulator. The image's
+  # mosquitto-no-auth.conf accepts clients without a password: fine on a laptop and inside the
+  # Compose network, which is why the deployment publishes no port for it.
+  broker:
+    image: eclipse-mosquitto:2.0.22
+    command: ["mosquitto", "-c", "/mosquitto-no-auth.conf"]
+    ports:
+      - "127.0.0.1:1883:1883"
+    restart: unless-stopped
+
+  # BRK-1263: the fleet telemetry simulator of the course (o-reis/tqs-telemetry-simulator). It plays
+  # the seeded boats (simulator/scenario.yml): one reading per boat every 5 s, and it answers the
+  # lock and unlock commands. Pinned, so a new release never changes the demo by surprise.
+  simulator:
+    image: ghcr.io/o-reis/tqs-telemetry-simulator:${SIMULATOR_VERSION:-1.0.1}
+    environment:
+      SIMULATOR_MQTT_HOST: broker
+      SIMULATOR_SCENARIO_FILE: file:/config/scenario.yml
+    volumes:
+      - ./simulator/scenario.yml:/config/scenario.yml:ro
+    depends_on:
+      - broker
+    restart: unless-stopped
 
   db:
     image: postgres:18-alpine

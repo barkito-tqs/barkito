@@ -14,7 +14,7 @@ Needs Docker with the Compose plugin; no Java or Node installation.
 
 ```bash
 docker compose up --build -d   # build the images and start the system
-docker compose ps              # all three services should be running, the backend "healthy"
+docker compose ps              # all five services should be running, the backend "healthy"
 docker compose down            # stop and remove the containers
 ```
 
@@ -24,6 +24,16 @@ docker compose down            # stop and remove the containers
 | Backend API | <http://localhost:8080> (Swagger UI at `/swagger-ui.html`, health at `/actuator/health`) |
 
 `docker compose up` also starts PostgreSQL (the `db` service, port 5432). The backend creates its tables with Flyway migrations on start, and the data lives in the `barkito-db` volume, so it survives `docker compose restart` and `docker compose down`. `docker compose down -v` deletes the volume and with it all data.
+
+### Fleet telemetry simulator
+
+The boats are played by the course's [fleet telemetry simulator](https://github.com/o-reis/tqs-telemetry-simulator) (the `simulator` service), through an MQTT broker (the `broker` service, port 1883 on localhost). Its scenario, [`simulator/scenario.yml`](simulator/scenario.yml), has the seeded docks and boats: each boat reports every 5 s, charges while locked at its dock, and answers the lock command that ends a trip. Boats move only when Barkito unlocks them, and two scripted faults show the maintenance flow. To watch the messages:
+
+```bash
+docker compose exec broker mosquitto_sub -v -t 'fleet/barkito/#'
+```
+
+The simulator is pinned to a release (`SIMULATOR_VERSION`, default `1.0.1`). A backend run outside Compose has MQTT off (`BARKITO_MQTT_ENABLED=false`) and uses in-process stand-ins, as the tests do.
 
 ### Payments (Stripe test mode)
 
