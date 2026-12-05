@@ -40,7 +40,7 @@ SIMULATOR_SCENARIO_FILE=file:/config/load.yml docker compose up -d simulator
 docker compose up -d simulator
 ```
 
-The backend records the lag between a reading's `timestamp` and the moment its boat is updated in the timer `barkito.telemetry.lag`, with its p95 (SLO3 asks for < 2 s). The admin reads it at `/actuator/metrics/barkito.telemetry.lag.percentile?tag=phi:0.95` (token of the ADMIN role).
+The backend records the lag between a reading's `timestamp` and the moment its boat is updated in the timer `barkito.telemetry.lag`, with its p95 (SLO3 asks for < 2 s). The admin reads it at `/actuator/metrics/barkito.telemetry.lag.percentile?tag=phi:0.95` (token of the ADMIN role). The timestamp comes from the simulator's clock and the update from the backend's, so the lag is right only while both run on the same machine (as in Compose and on the deployment VM); a reading stamped in the future records nothing.
 
 The simulator is pinned to a release (`SIMULATOR_VERSION`, default `1.0.1`). A backend run outside Compose has MQTT off (`BARKITO_MQTT_ENABLED=false`) and uses in-process stand-ins, as the tests do.
 

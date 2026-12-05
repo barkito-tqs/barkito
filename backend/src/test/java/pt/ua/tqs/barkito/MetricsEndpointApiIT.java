@@ -34,6 +34,26 @@ class MetricsEndpointApiIT extends ApiIntegrationTest {
     as(Role.ADMIN).get(LAG).then().statusCode(200).body("name", equalTo("barkito.telemetry.lag"));
   }
 
+  /**
+   * SLO3 is a p95: the timer publishes it as its own meter, so the admin reads it there and not
+   * among the timer's COUNT, TOTAL_TIME and MAX.
+   */
+  @Test
+  void theAdminReadsTheP95OfTheTelemetryLag() {
+    as(Role.ADMIN)
+        .get(METRICS)
+        .then()
+        .statusCode(200)
+        .body("names", hasItem("barkito.telemetry.lag.percentile"));
+    as(Role.ADMIN)
+        .queryParam("tag", "phi:0.95")
+        .get(METRICS + "/barkito.telemetry.lag.percentile")
+        .then()
+        .statusCode(200)
+        .body("measurements[0].statistic", equalTo("VALUE"))
+        .body("baseUnit", equalTo("seconds"));
+  }
+
   @ParameterizedTest
   @MethodSource("rolesOtherThanAdmin")
   void everyOtherRoleIsRefusedWith403(Role role) {
