@@ -84,6 +84,8 @@ export interface Ticket {
   /** TOW only: when the technician must be on site (BR18). */
   onSiteDueAt?: number | null;
   closedAt: number | null;
+  /** Marked by the backend once the ticket missed its SLA deadline (US-24); the mock leaves it out. */
+  overdue?: boolean;
   notes: string[];
 }
 
