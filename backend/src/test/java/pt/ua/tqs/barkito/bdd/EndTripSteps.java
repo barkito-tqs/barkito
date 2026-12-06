@@ -151,7 +151,7 @@ public class EndTripSteps {
 
   @Given("the end user is on a trip on the {word} boat {string} since {int}:{int}")
   public void theEndUserIsOnATrip(String type, String code, int hour, int minute) {
-    customers.findOrRegister(subject);
+    customers.findOrRegister(DevTokens.profileOf(subject));
     customers.linkGatewayCustomer(subject, "cus_bdd_" + subject);
     customers.savePaymentMethod(subject, ACCEPTING_CARD, CARD_EXPIRY);
     BoatType boatType = BoatType.valueOf(type);

@@ -69,7 +69,7 @@ class HoldFeeServiceTest {
 
   @Test
   void anEndedReservationRecordsItsHoldFeeAsPending() {
-    when(customers.findOrRegister("user"))
+    when(customers.find("user"))
         .thenReturn(
             Customer.restore(
                 CUSTOMER_ID,

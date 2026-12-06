@@ -73,7 +73,7 @@ public class DepositService {
     if (payments.findByTripIdAndKind(tripId, PaymentKind.DEPOSIT).isPresent()) {
       throw new IllegalStateException("This trip already has a deposit");
     }
-    Customer customer = customers.findOrRegister(idpSubject);
+    Customer customer = customers.find(idpSubject);
     if (customer.paymentMethodId() == null) {
       throw new IllegalStateException("A deposit needs a saved payment method");
     }

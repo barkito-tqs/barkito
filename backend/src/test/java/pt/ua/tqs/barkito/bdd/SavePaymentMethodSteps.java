@@ -69,7 +69,7 @@ public class SavePaymentMethodSteps {
   @Given("an end user with a saved card and a debt of {bigdecimal} €")
   public void anEndUserWithADebt(BigDecimal debtEuros) throws Exception {
     theEndUserSavesACard();
-    Customer saved = customerService.findOrRegister(subject);
+    Customer saved = customerService.find(subject);
     int debtCents = debtEuros.multiply(CENTS_PER_EURO).intValueExact();
     customerRepository.save(
         Customer.restore(
@@ -91,7 +91,7 @@ public class SavePaymentMethodSteps {
   @Given("an end user with a saved card that expires in {int}-{int}")
   public void anEndUserWithACardThatExpires(int year, int month) throws Exception {
     theEndUserSavesACard();
-    Customer saved = customerService.findOrRegister(subject);
+    Customer saved = customerService.find(subject);
     customerRepository.save(
         Customer.restore(
             saved.id(),

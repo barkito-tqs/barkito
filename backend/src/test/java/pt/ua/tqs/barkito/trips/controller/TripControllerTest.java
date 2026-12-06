@@ -1,20 +1,21 @@
 package pt.ua.tqs.barkito.trips.controller;
 
 import static org.mockito.Mockito.when;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static pt.ua.tqs.barkito.accounts.adapter.security.TestRoles.as;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import pt.ua.tqs.barkito.accounts.adapter.security.SecuredWebMvcTestConfig;
+import pt.ua.tqs.barkito.accounts.application.CustomerService;
+import pt.ua.tqs.barkito.accounts.models.Role;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.trips.application.TripService;
 
@@ -26,6 +27,9 @@ class TripControllerTest {
   private static final String CUSTOMER = "user-42";
 
   @Autowired private MockMvc mockMvc;
+
+  /** Resolves the end user of the token; the controller tests do not reach the database. */
+  @MockitoBean private CustomerService customers;
 
   @MockitoBean private TripService trips;
 
@@ -39,12 +43,7 @@ class TripControllerTest {
         .thenThrow(new ObjectOptimisticLockingFailureException(Boat.class, "boat-id"));
 
     mockMvc
-        .perform(
-            post("/api/v1/trips/current/end")
-                .with(
-                    jwt()
-                        .jwt(token -> token.subject(CUSTOMER))
-                        .authorities(new SimpleGrantedAuthority("ROLE_END_USER"))))
+        .perform(post("/api/v1/trips/current/end").with(as(Role.END_USER, CUSTOMER)))
         .andExpect(status().isConflict())
         .andExpect(
             jsonPath("$.detail").value("The boat changed while the trip was ending. Try again."));

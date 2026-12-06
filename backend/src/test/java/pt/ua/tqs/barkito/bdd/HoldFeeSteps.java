@@ -80,8 +80,7 @@ public class HoldFeeSteps {
 
   @Then("the user's debt is {bigdecimal} €")
   public void theDebtIs(BigDecimal euros) {
-    assertThat(customerService.findOrRegister(reservation.customer()).debtCents())
-        .isEqualTo(cents(euros));
+    assertThat(customerService.find(reservation.customer()).debtCents()).isEqualTo(cents(euros));
   }
 
   @Then("the user may no longer reserve or unlock a boat")

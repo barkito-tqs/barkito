@@ -71,7 +71,7 @@ class DepositServiceTest {
             "pm_1",
             YearMonth.of(2034, 12),
             0);
-    lenient().when(customers.findOrRegister("user")).thenReturn(customer);
+    lenient().when(customers.find("user")).thenReturn(customer);
     lenient().when(customers.find(CUSTOMER_ID)).thenReturn(customer);
     lenient()
         .when(payments.save(any(Payment.class)))

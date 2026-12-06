@@ -3,12 +3,11 @@ package pt.ua.tqs.barkito.trips.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import pt.ua.tqs.barkito.accounts.models.EndUserProfile;
 import pt.ua.tqs.barkito.trips.application.NoTripInProgressException;
 import pt.ua.tqs.barkito.trips.application.TripService;
 
@@ -30,9 +29,9 @@ public class TripController {
   @ApiResponse(responseCode = "200", description = "The trip in progress")
   @ApiResponse(responseCode = "404", description = "The user has no trip in progress")
   @GetMapping("/current")
-  public TripResponse current(@AuthenticationPrincipal Jwt user) {
+  public TripResponse current(EndUserProfile user) {
     return trips
-        .currentTrip(user.getSubject())
+        .currentTrip(user.idpSubject())
         .map(TripResponse::from)
         .orElseThrow(NoTripInProgressException::new);
   }
@@ -51,7 +50,7 @@ public class TripController {
               + " the nearest dock with a free berth; or the boat changed meanwhile, so try again")
   @ApiResponse(responseCode = "502", description = "The payment gateway failed; try again")
   @PostMapping("/current/end")
-  public TripResponse end(@AuthenticationPrincipal Jwt user) {
-    return TripResponse.from(trips.endCurrentTrip(user.getSubject()));
+  public TripResponse end(EndUserProfile user) {
+    return TripResponse.from(trips.endCurrentTrip(user.idpSubject()));
   }
 }
