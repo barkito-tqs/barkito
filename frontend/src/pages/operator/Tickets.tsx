@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { loadTickets, useStore } from '../../api/store';
 import { Pagination, usePage } from '../../components/Pagination';
 import { Alert, Badge, Empty, PageHead, Stat } from '../../components/ui';
+import { isOverdue } from '../../domain/rules';
 import type { Ticket } from '../../domain/types';
 import { TICKET_LABEL, formatDuration, formatTime } from '../../lib/format';
 import { useNow } from '../../lib/useNow';
@@ -29,7 +30,7 @@ export function Tickets() {
     .sort((a, b) => (showClosed ? (b.closedAt ?? 0) - (a.closedAt ?? 0) : a.dueAt - b.dueAt));
   const { page, pages, rows } = usePage(list);
   const open = tickets.filter((t) => !t.closedAt);
-  const overdue = open.filter((t) => t.dueAt < now);
+  const overdue = open.filter((t) => isOverdue(t, now));
 
   useEffect(() => {
     void loadTickets();
@@ -99,7 +100,7 @@ export function Tickets() {
                 // Shown only for a boat the page knows; the fleet comes from the API with BRK-678.
                 const dock =
                   boat && (docks.find((d) => d.id === boat.dockId)?.name ?? 'On the canal');
-                const late = !t.closedAt && t.dueAt < now;
+                const late = isOverdue(t, now);
                 return (
                   <tr key={t.id} className={late ? 'row-late' : undefined}>
                     <td data-label="Ticket">
@@ -126,7 +127,9 @@ export function Tickets() {
                             {t.closedAt <= t.dueAt ? 'within SLA' : 'late'}
                           </Badge>
                         ) : late ? (
-                          <Badge tone="danger">Overdue by {formatDuration(now - t.dueAt)}</Badge>
+                          <Badge tone="danger">
+                            Overdue by {formatDuration(Math.max(0, now - t.dueAt))}
+                          </Badge>
                         ) : (
                           <Badge tone={t.dueAt - now < DUE_SOON_MS ? 'warn' : 'info'}>
                             {formatTime(t.dueAt)} · in {formatDuration(t.dueAt - now)}

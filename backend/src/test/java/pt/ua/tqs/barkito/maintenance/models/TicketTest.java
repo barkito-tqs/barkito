@@ -120,4 +120,41 @@ class TicketTest {
 
     assertThatThrownBy(() -> closed.close(TEN_AM)).isInstanceOf(TicketActionRefusedException.class);
   }
+
+  @Test
+  void aTicketClosedAtItsDeadlineMeetsTheSlaAndOneSecondLaterIsOverdue() {
+    Instant deadline = Instant.parse("2026-11-26T12:00:00Z");
+    Ticket onTime = charge();
+    Ticket late = charge();
+
+    onTime.close(deadline);
+    late.close(deadline.plusSeconds(1));
+
+    assertThat(onTime.isOverdue()).isFalse();
+    assertThat(late.isOverdue()).isTrue();
+    assertThat(late.overdueAt()).isEqualTo(deadline.plusSeconds(1));
+  }
+
+  @Test
+  void anOpenTicketIsMarkedOverdueOnlyOnceAfterItsDeadline() {
+    Ticket ticket = charge();
+    Instant deadline = ticket.dueAt();
+
+    assertThat(ticket.markOverdueAt(deadline)).isFalse();
+    assertThat(ticket.markOverdueAt(deadline.plusSeconds(1))).isTrue();
+    assertThat(ticket.markOverdueAt(deadline.plusSeconds(2))).isFalse();
+    assertThat(ticket.overdueAt()).isEqualTo(deadline.plusSeconds(1));
+  }
+
+  /** A CHARGE ticket opened at 10:00 UTC, within the operating hours, so due at 12:00 (BR18). */
+  private static Ticket charge() {
+    return Ticket.open(
+        UUID.randomUUID(),
+        TicketType.CHARGE,
+        UUID.randomUUID(),
+        TEN_AM,
+        MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.CHARGE),
+        OperatingHours.DEFAULT,
+        ZONE);
+  }
 }

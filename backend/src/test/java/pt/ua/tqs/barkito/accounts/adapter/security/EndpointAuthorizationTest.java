@@ -206,6 +206,18 @@ class EndpointAuthorizationTest {
         .andExpect(status().isUnauthorized());
   }
 
+  /**
+   * US-24: the WebSocket handshake is open, because a browser cannot send a header with it; the
+   * STOMP CONNECT frame then carries the token (StompSecurityConfig). Not in {@link #ENDPOINTS},
+   * whose rows need a role.
+   */
+  @Test
+  void theWebSocketHandshakeNeedsNoToken() throws Exception {
+    int status = mockMvc.perform(get("/api/v1/ws")).andReturn().getResponse().getStatus();
+
+    assertThat(status).isNotIn(HttpStatus.UNAUTHORIZED.value(), HttpStatus.FORBIDDEN.value());
+  }
+
   @Test
   void anEndpointWithoutARuleIsRefused() throws Exception {
     mockMvc.perform(get("/api/v1/unmapped").with(as(Role.ADMIN))).andExpect(status().isForbidden());

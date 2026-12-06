@@ -100,7 +100,14 @@ class TicketServiceTest {
 
   private TicketService serviceWith(MaintenanceRules rules) {
     return new TicketService(
-        tickets, notes, technicians, docks, boats, rules, Clock.fixed(TEN_AM, ZONE));
+        tickets,
+        notes,
+        technicians,
+        docks,
+        boats,
+        rules,
+        Clock.fixed(TEN_AM, ZONE),
+        mock(ApplicationEventPublisher.class));
   }
 
   private static Boat boat(BoatState state, BoatStatus status) {

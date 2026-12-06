@@ -22,6 +22,7 @@ import type {
 } from '../domain/types';
 import { toMapPoint } from '../domain/geo';
 import { ApiError, http } from './http';
+import type { OperatorAlert } from './alerts';
 import { BOATS, DOCKS, TECHNICIANS, USERS, seedTickets, seedTrips } from './mockData';
 
 /**
@@ -128,6 +129,12 @@ let noticeId = 0;
 function notify(audience: Notice['audience'], tone: Notice['tone'], text: string): Notice {
   const notice = { id: ++noticeId, audience, tone, text, at: Date.now() };
   return notice;
+}
+
+/** US-24: an alert pushed to the operator is shown as a notice; an overdue ticket reloads the tickets. */
+export function receiveOperatorAlert(alert: OperatorAlert) {
+  set({ notices: [...state.notices, notify('OPERATOR', 'danger', alert.message)] });
+  if (alert.type === 'TICKET_OVERDUE') void loadTickets();
 }
 
 export function dismissNotice(id: number) {
@@ -550,6 +557,7 @@ export interface TicketResponse {
   dueAt: string;
   onSiteDueAt: string | null;
   closedAt: string | null;
+  overdue: boolean;
   notes: { technicianId: string; text: string; createdAt: string }[];
 }
 
@@ -585,6 +593,7 @@ export function toTicket(response: TicketResponse): Ticket {
     dueAt: Date.parse(response.dueAt),
     onSiteDueAt: toTime(response.onSiteDueAt),
     closedAt: toTime(response.closedAt),
+    overdue: response.overdue,
     notes: response.notes.map((n) => n.text),
   };
 }

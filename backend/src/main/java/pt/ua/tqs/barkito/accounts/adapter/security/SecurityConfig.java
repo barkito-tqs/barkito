@@ -34,6 +34,10 @@ class SecurityConfig {
                         "/swagger-ui/**",
                         "/swagger-ui.html")
                     .permitAll()
+                    // US-24: the WebSocket handshake; the STOMP CONNECT frame carries the token
+                    // and StompSecurityConfig checks it and each subscription
+                    .requestMatchers(HttpMethod.GET, "/api/v1/ws")
+                    .permitAll()
                     .requestMatchers("/api/v1/boats/**")
                     .hasRole(Role.OPERATOR.name())
                     .requestMatchers(HttpMethod.GET, "/api/v1/docks/*/boats")
@@ -69,7 +73,7 @@ class SecurityConfig {
         .build();
   }
 
-  private static JwtAuthenticationConverter roles() {
+  static JwtAuthenticationConverter roles() {
     JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
     converter.setJwtGrantedAuthoritiesConverter(new RealmRolesConverter());
     return converter;
