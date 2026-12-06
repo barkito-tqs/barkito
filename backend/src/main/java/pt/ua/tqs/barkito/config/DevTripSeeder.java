@@ -42,8 +42,8 @@ import pt.ua.tqs.barkito.trips.repository.TripRepository;
 @Order(DevDockSeeder.ORDER + 2)
 public class DevTripSeeder implements ApplicationRunner {
 
-  /** The subject of the dev end user's token in {@code dev-tokens.env}. */
-  static final String DEV_END_USER = "dev-end_user";
+  /** The id of the Keycloak user {@code user} (Ana Silva) in barkito-realm.json. */
+  static final String DEV_END_USER = "92d0b955-6ff9-4b4e-b3de-84cd90a0fa73";
 
   static final String BOAT_CODE = "BK-T01";
 
@@ -59,8 +59,7 @@ public class DevTripSeeder implements ApplicationRunner {
   private static final String ACCEPTING_CARD = "pm_fake_accept";
   private static final YearMonth CARD_EXPIRY = YearMonth.of(2034, 12);
   private static final EndUserProfile DEV_PROFILE =
-      new EndUserProfile(
-          DEV_END_USER, "Dev End User", "end-user@barkito.test", LocalDate.of(1990, 1, 1));
+      new EndUserProfile(DEV_END_USER, "Ana Silva", "user@barkito.test", LocalDate.of(1990, 5, 15));
 
   private final BoatRepository boats;
   private final BerthRepository berths;

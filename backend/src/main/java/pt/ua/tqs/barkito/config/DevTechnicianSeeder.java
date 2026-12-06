@@ -12,8 +12,9 @@ import pt.ua.tqs.barkito.maintenance.repository.FieldTechnicianRepository;
 /**
  * Development data: the two Field Technicians of the web UI, each in charge of one dock seeded by
  * {@link DevDockSeeder} (Old Market and Station), until the operator assigns docks (US-39). The
- * other docks have no technician and get help from the nearest one (BR17). Tiago signs in with the
- * technician token of dev-tokens.env (US-22). Seeds each technician once.
+ * other docks have no technician and get help from the nearest one (BR17). Their idp subjects are
+ * the ids of the Keycloak users {@code technician} (Tiago) and {@code technician-rui} (Rui) in
+ * barkito-realm.json, so signing in finds them (US-22). Seeds each technician once.
  */
 @Component
 @Profile({"dev", "demo"})
@@ -23,12 +24,12 @@ public class DevTechnicianSeeder implements ApplicationRunner {
       List.of(
           new FieldTechnician(
               UUID.fromString("7ec40000-0000-4000-8000-000000000001"),
-              "dev-technician",
+              "50d03946-1de4-44a8-b4ca-743cf7594871",
               "Tiago Ferreira",
               dock(1)),
           new FieldTechnician(
               UUID.fromString("7ec40000-0000-4000-8000-000000000002"),
-              "dev-technician-rui",
+              "4851191f-7c08-4a19-b80c-47c0d70298df",
               "Rui Matos",
               dock(4)));
 
