@@ -1,6 +1,7 @@
 package pt.ua.tqs.barkito.trips.repository;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -25,9 +26,18 @@ public interface TripRepository extends JpaRepository<Trip, UUID> {
   Optional<Trip> findLockedByCustomerIdAndStatus(
       @Param("customerId") String customerId, @Param("status") TripStatus status);
 
-  /** The ids of the trips in a status whose end user has not yet been warned of the maximum. */
-  @Query("select trip.id from Trip trip where trip.status = :status and trip.warnedLimitAt is null")
-  List<UUID> findIdsByStatusAndWarnedLimitAtIsNull(@Param("status") TripStatus status);
+  /**
+   * The ids of the trips in progress whose end user is owed a warning at {@code now}: the trip is
+   * {@code minutesBeforeMax} or less from its maximum and the limit warning has not been sent yet.
+   * The trips that are not near their maximum are left out, so they are not locked to be checked.
+   */
+  @Query(
+      value =
+          "select id from trip where status = 'IN_PROGRESS' and warned_limit_at is null"
+              + " and started_at + make_interval(mins => max_minutes - :minutesBeforeMax) <= :now",
+      nativeQuery = true)
+  List<UUID> findIdsDueAWarning(
+      @Param("now") Instant now, @Param("minutesBeforeMax") int minutesBeforeMax);
 
   /**
    * A trip locked until the transaction ends, so that warning it and ending it queue; the second

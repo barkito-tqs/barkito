@@ -21,6 +21,7 @@ import pt.ua.tqs.barkito.payments.application.DepositService;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.Trip;
 import pt.ua.tqs.barkito.trips.models.TripPrice;
+import pt.ua.tqs.barkito.trips.models.TripRules;
 import pt.ua.tqs.barkito.trips.models.TripStatus;
 import pt.ua.tqs.barkito.trips.port.BoatControl;
 import pt.ua.tqs.barkito.trips.port.OvertimeWarningNotice;
@@ -100,16 +101,22 @@ public class TripService {
     return new TripDetails(ended, afterTrip);
   }
 
-  /** BR12: the ids of the trips in progress whose end user may still be owed a warning. */
+  /** BR12: the ids of the trips in progress whose end user is owed a warning now. */
   @Transactional(readOnly = true)
   public List<UUID> tripsAwaitingWarning() {
-    return trips.findIdsByStatusAndWarnedLimitAtIsNull(TripStatus.IN_PROGRESS);
+    return trips.findIdsDueAWarning(
+        clock.instant(), Math.toIntExact(TripRules.WARNING_BEFORE_MAX.toMinutes()));
   }
 
   /**
    * BR12: warns the end user of the trip if they are owed a warning now, and records it so it is
-   * sent once. The trip row is locked first, so a trip that is ending is not warned; if the notice
-   * cannot be sent, the record is rolled back and the next check tries again.
+   * sent once. The trip row is locked first, so a trip that is ending is not warned.
+   *
+   * <p>The notice is sent inside the transaction, after the record is flushed, unlike the operator
+   * alerts, which are sent after the commit: if the broker refuses the notice, the record is rolled
+   * back and the next check tries again. The spec accepts the two edge cases this leaves: an end
+   * user with no open session loses the push (My Trip still shows the warning), and a commit that
+   * fails after the send makes the next check send it again.
    */
   @Transactional
   public void warnOvertime(UUID tripId) {
