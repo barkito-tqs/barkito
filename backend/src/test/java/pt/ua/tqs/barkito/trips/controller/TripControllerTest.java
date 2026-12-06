@@ -33,6 +33,7 @@ import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.trips.application.TripDetails;
 import pt.ua.tqs.barkito.trips.application.TripService;
 import pt.ua.tqs.barkito.trips.models.Trip;
+import pt.ua.tqs.barkito.trips.models.TripRules;
 import pt.ua.tqs.barkito.trips.port.BoatCommandRejectedException;
 import pt.ua.tqs.barkito.trips.port.BoatCommandTimeoutException;
 
@@ -96,7 +97,9 @@ class TripControllerTest {
   @Test
   void theTripEndsInTheBerthTheUserChose() throws Exception {
     Boat boat = Boat.register("T-01", BoatType.STANDARD, UUID.randomUUID());
-    Trip trip = Trip.start(CUSTOMER, boat.id(), BoatType.STANDARD, Instant.EPOCH);
+    Trip trip =
+        Trip.start(
+            CUSTOMER, boat.id(), BoatType.STANDARD, Instant.EPOCH, TripRules.DEFAULT.maxMinutes());
     when(trips.endCurrentTrip(CUSTOMER, BERTH)).thenReturn(new TripDetails(trip, boat));
 
     mockMvc.perform(endTrip("{\"berthId\":\"%s\"}".formatted(BERTH))).andExpect(status().isOk());
@@ -135,7 +138,9 @@ class TripControllerTest {
             dock,
             BoatState.IN_USE,
             new BoatStatus(80, dock, null, false, false, List.of()));
-    Trip trip = Trip.start(CUSTOMER, boat.id(), BoatType.STANDARD, Instant.EPOCH);
+    Trip trip =
+        Trip.start(
+            CUSTOMER, boat.id(), BoatType.STANDARD, Instant.EPOCH, TripRules.DEFAULT.maxMinutes());
     when(trips.currentTrip(CUSTOMER)).thenReturn(Optional.of(new TripDetails(trip, boat)));
     when(docks.freeBerthsAt(dock)).thenReturn(List.of(new Berth(BERTH, dock, 2, true)));
 
@@ -162,7 +167,9 @@ class TripControllerTest {
             UUID.randomUUID(),
             BoatState.IN_USE,
             new BoatStatus(80, null, null, false, false, List.of()));
-    Trip trip = Trip.start(CUSTOMER, boat.id(), BoatType.STANDARD, Instant.EPOCH);
+    Trip trip =
+        Trip.start(
+            CUSTOMER, boat.id(), BoatType.STANDARD, Instant.EPOCH, TripRules.DEFAULT.maxMinutes());
     when(trips.currentTrip(CUSTOMER)).thenReturn(Optional.of(new TripDetails(trip, boat)));
 
     mockMvc

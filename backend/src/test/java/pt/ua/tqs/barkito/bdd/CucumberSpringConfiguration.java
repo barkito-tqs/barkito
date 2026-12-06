@@ -10,16 +10,22 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import pt.ua.tqs.barkito.PostgresTestcontainer;
+import pt.ua.tqs.barkito.trips.application.OvertimeWarningJob;
 
-/** Runs the Gherkin scenarios against the whole application through MockMvc. */
+/**
+ * Runs the Gherkin scenarios against the whole application through MockMvc. The clock is one the
+ * scenarios can set, and the operator alerts and the end users' notices are recorded instead of
+ * pushed over WebSocket. The overtime warning job is off: the scenarios run its check themselves,
+ * at the time they set.
+ */
 @CucumberContextConfiguration
-@SpringBootTest
+@SpringBootTest(properties = OvertimeWarningJob.ENABLED + "=false")
 @ImportTestcontainers(PostgresTestcontainer.class)
 @AutoConfigureMockMvc
 @Import(CucumberSpringConfiguration.ScenarioClock.class)
 public class CucumberSpringConfiguration {
 
-  /** Replaces the application clock with one the scenarios can set. */
+  /** Replaces the application clock, the alert channel and the trip notifier. */
   @TestConfiguration
   static class ScenarioClock {
 
@@ -27,6 +33,18 @@ public class CucumberSpringConfiguration {
     @Primary
     TestClock testClock() {
       return new TestClock(ZoneId.of("Europe/Lisbon"));
+    }
+
+    @Bean
+    @Primary
+    RecordingAlertChannel recordingAlertChannel() {
+      return new RecordingAlertChannel();
+    }
+
+    @Bean
+    @Primary
+    RecordingTripNotifier recordingTripNotifier() {
+      return new RecordingTripNotifier();
     }
   }
 }

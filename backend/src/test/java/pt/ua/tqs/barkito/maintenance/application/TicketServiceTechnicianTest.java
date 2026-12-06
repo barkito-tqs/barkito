@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -24,6 +25,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.context.ApplicationEventPublisher;
+import pt.ua.tqs.barkito.alerts.models.AlertType;
+import pt.ua.tqs.barkito.alerts.models.OperatorAlert;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.Boat;
@@ -81,6 +85,8 @@ class TicketServiceTechnicianTest {
 
   @Mock private BoatService boats;
 
+  @Mock private ApplicationEventPublisher events;
+
   private TicketService service;
 
   @BeforeEach
@@ -93,7 +99,8 @@ class TicketServiceTechnicianTest {
             docks,
             boats,
             MaintenanceRules.DEFAULT,
-            Clock.fixed(NINE_FORTY, ZONE));
+            Clock.fixed(NINE_FORTY, ZONE),
+            events);
     when(technicians.findByIdpSubject(TIAGO_SUBJECT)).thenReturn(Optional.of(TIAGO));
     when(boats.findById(B_12.id())).thenReturn(Optional.of(B_12));
     when(boats.findById(B_03.id())).thenReturn(Optional.of(B_03));
@@ -262,5 +269,36 @@ class TicketServiceTechnicianTest {
 
     assertThatThrownBy(() -> service.close(TIAGO_SUBJECT, charge.id()))
         .isInstanceOf(TicketNotFoundException.class);
+  }
+
+  @Test
+  void aTicketPastItsDeadlineIsMarkedOverdueAndTheOperatorIsAlertedOnce() {
+    Ticket charge = ticket(TicketType.CHARGE, TIAGO, TicketStatus.OPEN);
+    charge = overdueBy(charge);
+    when(tickets.findLockedById(charge.id())).thenReturn(Optional.of(charge));
+
+    service.markOverdue(charge.id());
+    service.markOverdue(charge.id());
+
+    ArgumentCaptor<OperatorAlert> alert = ArgumentCaptor.forClass(OperatorAlert.class);
+    verify(events, times(1)).publishEvent(alert.capture());
+    assertThat(charge.overdueAt()).isEqualTo(NINE_FORTY);
+    assertThat(alert.getValue().type()).isEqualTo(AlertType.TICKET_OVERDUE);
+    assertThat(alert.getValue().subjectId()).isEqualTo(charge.id());
+    assertThat(alert.getValue().message()).contains("CHARGE", "B-12");
+  }
+
+  /** The same ticket, due one second before now. */
+  private static Ticket overdueBy(Ticket ticket) {
+    return new Ticket(
+        ticket.id(),
+        ticket.boatId(),
+        ticket.type(),
+        ticket.status(),
+        ticket.technicianId(),
+        ticket.openedAt(),
+        NINE_FORTY.minusSeconds(1),
+        null,
+        null);
   }
 }

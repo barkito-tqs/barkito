@@ -29,18 +29,20 @@ import pt.ua.tqs.barkito.bdd.DevTokens;
 import pt.ua.tqs.barkito.bdd.TestClock;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
+import pt.ua.tqs.barkito.trips.application.OvertimeWarningJob;
 import pt.ua.tqs.barkito.trips.application.ReservationExpiryJob;
 
 /**
  * Base of the API integration tests (BRK-415): the whole application runs on a random port against
  * PostgreSQL in Testcontainers, and the tests send real HTTP requests with REST Assured and real
  * dev tokens, so the requests go through security, validation, the controllers and the database.
- * The clock is set to 10:00 in Lisbon, inside opening hours (BR6), and the expiry job is off. Every
- * test removes what it stored, because the integration tests share one database.
+ * The clock is set to 10:00 in Lisbon, inside opening hours (BR6), and the expiry and overtime
+ * warning jobs are off. Every test removes what it stored, because the integration tests share one
+ * database.
  */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = ReservationExpiryJob.ENABLED + "=false")
+    properties = {ReservationExpiryJob.ENABLED + "=false", OvertimeWarningJob.ENABLED + "=false"})
 @ImportTestcontainers(PostgresTestcontainer.class)
 @Import(ApiIntegrationTest.TenOClock.class)
 public abstract class ApiIntegrationTest {

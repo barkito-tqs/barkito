@@ -130,6 +130,9 @@ A boat left stationary during a trip, which ends the trip.
 **Overtime**:
 The minutes of a trip beyond the maximum trip duration.
 
+**Overtime warning**:
+The notice sent to an end user 10 minutes before the maximum trip duration and when it is reached.
+
 **Problem report**:
 What an end user reports about a boat when they end a trip.
 _Avoid_: Complaint, issue
@@ -165,6 +168,14 @@ _Avoid_: Task, job, work order, issue
 **SLA deadline**:
 The time by which a ticket must be closed, set per ticket type.
 _Avoid_: Due date, timeout
+
+**Overdue**:
+A ticket that missed its SLA deadline. It stays overdue after it is closed, and the operator is alerted once.
+_Avoid_: Late, expired, breached ticket
+
+**Operator alert**:
+A message pushed live to the operators signed in to the web UI, such as an overdue ticket.
+_Avoid_: Notification, alarm
 
 **Assigned dock**:
 The one dock a Field Technician is in charge of. A dock has at most one technician; a dock with none gets help from the technician of the nearest dock that has one.

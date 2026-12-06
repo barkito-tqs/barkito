@@ -14,9 +14,26 @@ export interface FreeBerth {
 }
 
 /**
- * The user's trip, with the boat's state and battery now (null before its first reading). Once it
- * ends, `endedAt` and the price in cents are set (BR11). While it is in progress, the dock the boat
- * reports being at (null on the canal) and its free berths, where the user chooses to end it (BR14).
+ * The price of an ended trip, shown apart: the unlock fee, the minutes up to the maximum, the
+ * overtime minutes past it and the hold fee of its reservation, then the total, in cents (BR8,
+ * BR11, BR12).
+ */
+export interface ApiTripPrice {
+  unlockCents: number;
+  normalMinutes: number;
+  minutesCents: number;
+  overtimeMinutes: number;
+  overtimeCents: number;
+  holdFeeCents: number;
+  totalCents: number;
+}
+
+/**
+ * The user's trip, with the boat's state and battery now (null before its first reading) and its
+ * maximum duration before overtime (BR12). Once it ends, `endedAt`, the total and its breakdown are
+ * set (BR11); a trip that ended before the breakdown was stored has only the total. While it is in
+ * progress, the dock the boat reports being at (null on the canal) and its free berths, where the
+ * user chooses to end it (BR14).
  */
 export interface ApiTrip {
   id: string;
@@ -28,7 +45,9 @@ export interface ApiTrip {
   status: 'IN_PROGRESS' | 'ENDED';
   startedAt: string;
   endedAt: string | null;
+  maxMinutes: number;
   priceCents: number | null;
+  price: ApiTripPrice | null;
   dockId: string | null;
   freeBerths: FreeBerth[];
 }

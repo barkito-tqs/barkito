@@ -58,6 +58,11 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-validation</artifactId>
 		</dependency>
+		<!-- US-24: alerts pushed to the operator over WebSocket (STOMP), behind alerts.port.AlertChannel -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-websocket</artifactId>
+		</dependency>
 		<!-- Every request carries a JWT whose realm roles decide what it may reach (US-02) -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

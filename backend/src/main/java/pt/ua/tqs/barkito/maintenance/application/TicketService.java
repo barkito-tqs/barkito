@@ -8,10 +8,13 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pt.ua.tqs.barkito.alerts.models.AlertType;
+import pt.ua.tqs.barkito.alerts.models.OperatorAlert;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.application.DockDetails;
 import pt.ua.tqs.barkito.fleet.application.DockService;
@@ -35,7 +38,9 @@ import pt.ua.tqs.barkito.maintenance.repository.TicketRepository;
 /**
  * US-21: opens a ticket whenever a boat enters a state that waits for a Field Technician, assigns
  * it (BR17) and gives it an SLA deadline (BR18). US-22: each technician works on their own tickets:
- * lists them, adds notes and closes them. Each use case is one transaction.
+ * lists them, adds notes and closes them. US-24: a ticket past its SLA deadline is marked overdue
+ * and the operator is alerted. US-23: the operator reassigns an open ticket. Each use case is one
+ * transaction.
  */
 @Service
 @Transactional
@@ -50,6 +55,7 @@ public class TicketService {
   private final BoatService boats;
   private final MaintenanceRules rules;
   private final Clock clock;
+  private final ApplicationEventPublisher events;
 
   public TicketService(
       TicketRepository tickets,
@@ -58,7 +64,8 @@ public class TicketService {
       DockService docks,
       BoatService boats,
       MaintenanceRules rules,
-      Clock clock) {
+      Clock clock,
+      ApplicationEventPublisher events) {
     this.tickets = tickets;
     this.notes = notes;
     this.technicians = technicians;
@@ -66,6 +73,7 @@ public class TicketService {
     this.boats = boats;
     this.rules = rules;
     this.clock = clock;
+    this.events = events;
   }
 
   /**
@@ -246,8 +254,62 @@ public class TicketService {
         boats.repaired(ticket.boatId());
       }
     }
+    boolean wasOverdue = ticket.isOverdue();
     ticket.close(clock.instant());
+    if (!wasOverdue && ticket.isOverdue()) {
+      alertOverdue(ticket);
+    }
     return details(tickets.save(ticket), technician.name());
+  }
+
+  /**
+   * US-23: hands an open ticket to another technician, who then finds it in their list. The maximum
+   * of open tickets (BR17) does not apply: the operator decides. The ticket is read with a row
+   * lock, so a reassignment and a closing of the same ticket do not interleave.
+   */
+  public TicketDetails reassign(UUID ticketId, UUID technicianId) {
+    FieldTechnician technician =
+        technicians
+            .findById(technicianId)
+            .orElseThrow(() -> new FieldTechnicianNotFoundException(technicianId));
+    Ticket ticket =
+        tickets
+            .findLockedById(ticketId)
+            .orElseThrow(() -> TicketNotFoundException.noSuchTicket(ticketId));
+    ticket.reassignTo(technician.id());
+    return details(tickets.save(ticket), technician.name());
+  }
+
+  /** US-24: the open tickets past their SLA deadline that are not marked overdue yet. */
+  @Transactional(readOnly = true)
+  public List<UUID> breachedTickets() {
+    return tickets
+        .findByStatusAndOverdueAtIsNullAndDueAtBefore(TicketStatus.OPEN, clock.instant())
+        .stream()
+        .map(Ticket::id)
+        .toList();
+  }
+
+  /**
+   * US-24: marks the ticket overdue if it is still open and past its SLA deadline (BR18), and
+   * alerts the operator once the mark commits. The ticket is read with a row lock, so a closing at
+   * the same time either comes first, and the ticket is no longer open, or waits for the mark.
+   */
+  public void markOverdue(UUID ticketId) {
+    Optional<Ticket> ticket = tickets.findLockedById(ticketId);
+    if (ticket.isPresent() && ticket.get().markOverdueAt(clock.instant())) {
+      alertOverdue(tickets.save(ticket.get()));
+    }
+  }
+
+  private void alertOverdue(Ticket ticket) {
+    String boatCode = boats.findById(ticket.boatId()).map(Boat::code).orElse("unknown");
+    events.publishEvent(
+        new OperatorAlert(
+            AlertType.TICKET_OVERDUE,
+            ticket.id(),
+            "The %s ticket of boat %s missed its SLA deadline.".formatted(ticket.type(), boatCode),
+            ticket.overdueAt()));
   }
 
   private boolean boatStillWaitsFor(Ticket ticket) {

@@ -40,7 +40,9 @@ function aTrip(
     status: 'IN_PROGRESS',
     startedAt: new Date(Date.now() - 12 * 60_000).toISOString(),
     endedAt: null,
+    maxMinutes: 90,
     priceCents: null,
+    price: null,
     dockId,
     freeBerths,
   };
@@ -182,6 +184,15 @@ describe('the trip in progress in My Trip (US-13)', () => {
         boatState: 'CHARGING',
         endedAt: new Date().toISOString(),
         priceCents: 750,
+        price: {
+          unlockCents: 100,
+          normalMinutes: 13,
+          minutesCents: 650,
+          overtimeMinutes: 0,
+          overtimeCents: 0,
+          holdFeeCents: 0,
+          totalCents: 750,
+        },
       },
     });
 

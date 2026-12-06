@@ -14,7 +14,8 @@ import java.util.UUID;
 /**
  * Work for a Field Technician on one boat (US-21). The technician is null only when no Field
  * Technician exists to take it; the on-site deadline exists only for towing (BR18); the closing
- * time exists once the ticket is closed, for the time-to-repair KPI (US-22).
+ * time exists once the ticket is closed, for the time-to-repair KPI (US-22); the overdue time once
+ * the ticket has missed its SLA deadline (US-24).
  */
 @Entity
 @Table(name = "ticket")
@@ -47,6 +48,9 @@ public class Ticket {
 
   @Column(name = "closed_at")
   private Instant closedAt;
+
+  @Column(name = "overdue_at")
+  private Instant overdueAt;
 
   protected Ticket() {}
 
@@ -128,16 +132,54 @@ public class Ticket {
     return closedAt;
   }
 
+  /** When the ticket was found past its SLA deadline, or null while it is within it (US-24). */
+  public Instant overdueAt() {
+    return overdueAt;
+  }
+
+  public boolean isOverdue() {
+    return overdueAt != null;
+  }
+
   /** Assigns the ticket to a technician (BR17); its deadlines do not change. */
   public void assignTo(UUID newTechnicianId) {
     this.technicianId = newTechnicianId;
   }
 
-  /** US-22: closes the ticket at {@code at}. A closed ticket cannot be closed again. */
+  /**
+   * US-23: the operator hands the open ticket to another technician, whatever their open tickets
+   * (BR17); its deadlines do not change. A closed ticket cannot be reassigned.
+   */
+  public void reassignTo(UUID newTechnicianId) {
+    if (!isOpen()) {
+      throw new TicketActionRefusedException("A closed ticket cannot be reassigned.");
+    }
+    assignTo(Objects.requireNonNull(newTechnicianId));
+  }
+
+  /**
+   * BR18: marks the open ticket overdue when {@code at} is past its SLA deadline: closed at 2:00:00
+   * of a 2-hour SLA it is met, at 2:00:01 breached. A ticket is marked once.
+   *
+   * @return whether the ticket became overdue now, so the operator is alerted once
+   */
+  public boolean markOverdueAt(Instant at) {
+    if (!isOpen() || isOverdue() || !at.isAfter(dueAt)) {
+      return false;
+    }
+    this.overdueAt = at;
+    return true;
+  }
+
+  /**
+   * US-22: closes the ticket at {@code at}, marking it overdue first if it missed its SLA deadline
+   * (BR18). A closed ticket cannot be closed again.
+   */
   public void close(Instant at) {
     if (!isOpen()) {
       throw new TicketActionRefusedException("This ticket is already closed.");
     }
+    markOverdueAt(at);
     this.status = TicketStatus.CLOSED;
     this.closedAt = at;
   }

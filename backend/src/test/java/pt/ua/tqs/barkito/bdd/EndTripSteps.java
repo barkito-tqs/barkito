@@ -44,6 +44,7 @@ import pt.ua.tqs.barkito.payments.models.PaymentKind;
 import pt.ua.tqs.barkito.payments.repository.PaymentRepository;
 import pt.ua.tqs.barkito.trips.adapter.simulator.SimulatedBoatControl;
 import pt.ua.tqs.barkito.trips.models.Trip;
+import pt.ua.tqs.barkito.trips.models.TripRules;
 import pt.ua.tqs.barkito.trips.models.TripStatus;
 import pt.ua.tqs.barkito.trips.repository.TripRepository;
 
@@ -164,7 +165,9 @@ public class EndTripSteps {
                 UUID.randomUUID(), code, boatType, fleet.homeDock(), BoatState.IN_USE, null));
     fleet.boat(code, boat.id());
     Instant unlocked = TODAY.atTime(hour, minute).atZone(clock.getZone()).toInstant();
-    trip = trips.save(Trip.start(subject, boat.id(), boatType, unlocked));
+    trip =
+        trips.save(
+            Trip.start(subject, boat.id(), boatType, unlocked, TripRules.DEFAULT.maxMinutes()));
     deposits.hold(subject, trip.id(), boatType);
   }
 
@@ -248,7 +251,7 @@ public class EndTripSteps {
     response
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("ENDED"))
-        .andExpect(jsonPath("$.priceCents").value(cents(price)));
+        .andExpect(jsonPath("$.price.totalCents").value(cents(price)));
   }
 
   @Then("a lock command is sent to the boat {string}")

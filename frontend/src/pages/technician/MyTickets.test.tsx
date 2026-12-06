@@ -15,6 +15,7 @@ const REPAIR: TicketResponse = {
   dueAt: '2099-11-26T08:00:00Z',
   onSiteDueAt: null,
   closedAt: null,
+  overdue: false,
   notes: [],
 };
 

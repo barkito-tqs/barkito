@@ -13,9 +13,11 @@ import pt.ua.tqs.barkito.trips.models.TripStatus;
 
 /**
  * A trip as the end user sees it, with the code painted on the boat, its state and its battery now
- * (null before its first telemetry reading). Once it ends, when, and its price in cents (US-13).
- * While it is in progress, the dock the boat reports being at (null on the canal) and the free
- * berths there, among which the end user chooses where to end it (BR14).
+ * (null before its first telemetry reading), and the maximum duration before overtime (BR12). Once
+ * it ends, when, its price in cents (US-13) and the breakdown of that price (BRK-65); both are null
+ * while the trip is in progress, and a trip that ended before the breakdown was stored has only the
+ * total. While it is in progress, the dock the boat reports being at (null on the canal) and the
+ * free berths there, among which the end user chooses where to end it (BR14).
  */
 public record TripResponse(
     UUID id,
@@ -27,7 +29,9 @@ public record TripResponse(
     TripStatus status,
     Instant startedAt,
     Instant endedAt,
+    int maxMinutes,
     Integer priceCents,
+    TripPriceResponse price,
     UUID dockId,
     List<FreeBerth> freeBerths) {
 
@@ -56,7 +60,9 @@ public record TripResponse(
         trip.status(),
         trip.startedAt(),
         trip.endedAt(),
+        trip.maxMinutes(),
         trip.priceCents(),
+        trip.price().map(TripPriceResponse::from).orElse(null),
         details.boat().status().map(BoatStatus::dockId).orElse(null),
         freeBerths.stream().map(FreeBerth::from).toList());
   }

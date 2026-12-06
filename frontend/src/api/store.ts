@@ -22,6 +22,7 @@ import type {
 } from '../domain/types';
 import { toMapPoint } from '../domain/geo';
 import { ApiError, http } from './http';
+import type { OperatorAlert } from './alerts';
 import { BOATS, DOCKS, TECHNICIANS, USERS, seedTickets, seedTrips } from './mockData';
 
 /**
@@ -128,6 +129,17 @@ let noticeId = 0;
 function notify(audience: Notice['audience'], tone: Notice['tone'], text: string): Notice {
   const notice = { id: ++noticeId, audience, tone, text, at: Date.now() };
   return notice;
+}
+
+/** US-24: an alert pushed to the operator is shown as a notice; an overdue ticket reloads the tickets. */
+export function receiveOperatorAlert(alert: OperatorAlert) {
+  set({ notices: [...state.notices, notify('OPERATOR', 'danger', alert.message)] });
+  if (alert.type === 'TICKET_OVERDUE') void loadTickets();
+}
+
+/** A notice pushed by the backend to the signed-in audience, such as an overtime warning (BR12). */
+export function pushNotice(audience: Notice['audience'], tone: Notice['tone'], text: string) {
+  set({ notices: [...state.notices, notify(audience, tone, text)] });
 }
 
 export function dismissNotice(id: number) {
@@ -495,8 +507,21 @@ export function retireBoat(boatId: string) {
   set({ boats: patchBoat(boatId, { state: 'RETIRED', dockId: null, berth: null }) });
 }
 
-export function reassignTicket(ticketId: string, technicianId: string) {
-  set({ tickets: state.tickets.map((t) => (t.id === ticketId ? { ...t, technicianId } : t)) });
+/**
+ * US-23: hands an open ticket to another technician. A closed ticket (409) or an unknown ticket or
+ * technician (404) comes back as ApiError, and the tickets are reloaded, since the ticket may have
+ * closed meanwhile.
+ */
+export async function reassignTicket(ticketId: string, technicianId: string): Promise<void> {
+  let response: TicketResponse;
+  try {
+    response = await http.put<TicketResponse>(`/tickets/${ticketId}/technician`, { technicianId });
+  } catch (e) {
+    void loadTickets();
+    throw e;
+  }
+  const ticket = toTicket(response);
+  set({ tickets: state.tickets.map((t) => (t.id === ticket.id ? ticket : t)) });
 }
 
 /** A Field Technician as the REST API returns it (/api/v1/technicians). */
@@ -565,6 +590,7 @@ export interface TicketResponse {
   dueAt: string;
   onSiteDueAt: string | null;
   closedAt: string | null;
+  overdue: boolean;
   notes: { technicianId: string; text: string; createdAt: string }[];
 }
 
@@ -600,6 +626,7 @@ export function toTicket(response: TicketResponse): Ticket {
     dueAt: Date.parse(response.dueAt),
     onSiteDueAt: toTime(response.onSiteDueAt),
     closedAt: toTime(response.closedAt),
+    overdue: response.overdue,
     notes: response.notes.map((n) => n.text),
   };
 }
