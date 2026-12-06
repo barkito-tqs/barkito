@@ -283,7 +283,9 @@ public class TicketService {
             .findLockedById(ticketId)
             .orElseThrow(() -> TicketNotFoundException.noSuchTicket(ticketId));
     ticket.reassignTo(technician.id());
-    return details(tickets.save(ticket), technician.name());
+    Ticket reassigned = tickets.save(ticket);
+    ticketsChanged(reassigned);
+    return details(reassigned, technician.name());
   }
 
   /** US-24: the open tickets past their SLA deadline that are not marked overdue yet. */

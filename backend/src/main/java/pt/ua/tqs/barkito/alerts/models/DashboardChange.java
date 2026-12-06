@@ -4,6 +4,6 @@ package pt.ua.tqs.barkito.alerts.models;
 public enum DashboardChange {
   /** A boat changed state or reported a telemetry reading. */
   FLEET,
-  /** A ticket was opened, assigned or closed. */
+  /** A ticket was opened, assigned, reassigned or closed. */
   TICKETS
 }
