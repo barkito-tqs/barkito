@@ -127,6 +127,13 @@
 			<artifactId>testcontainers-junit-jupiter</artifactId>
 			<scope>test</scope>
 		</dependency>
+		<!-- KeycloakIT: the real Keycloak 26.8.2 with the committed realm (D11); 4.4.1 builds on Testcontainers 2.0.5 -->
+		<dependency>
+			<groupId>com.github.dasniko</groupId>
+			<artifactId>testcontainers-keycloak</artifactId>
+			<version>4.4.1</version>
+			<scope>test</scope>
+		</dependency>
 		<!-- API integration tests: real HTTP requests against the running app (BRK-415) -->
 		<dependency>
 			<groupId>io.rest-assured</groupId>

@@ -50,6 +50,20 @@ public class DevTokens {
 
   /** The same for a given subject, so a scenario can act as a user of its own. */
   public String bearer(Role role, String subject) {
+    return sign(role, subject, role == Role.END_USER ? profileOf(subject) : null, true);
+  }
+
+  /** The token of an end user whose profile is the given one, claim for claim. */
+  public String bearer(EndUserProfile profile) {
+    return sign(Role.END_USER, profile.idpSubject(), profile, true);
+  }
+
+  /** The token of an end user whose identity provider did not send a birth date. */
+  public String bearerWithoutBirthDate(String subject) {
+    return sign(Role.END_USER, subject, profileOf(subject), false);
+  }
+
+  private String sign(Role role, String subject, EndUserProfile profile, boolean withBirthDate) {
     Instant now = Instant.now();
     JwtClaimsSet.Builder claims =
         JwtClaimsSet.builder()
@@ -58,12 +72,11 @@ public class DevTokens {
             .issuedAt(now)
             .expiresAt(now.plus(LIFETIME))
             .claim("realm_access", Map.of("roles", List.of(role.name())));
-    if (role == Role.END_USER) {
-      EndUserProfile profile = profileOf(subject);
-      claims
-          .claim("name", profile.name())
-          .claim("email", profile.email())
-          .claim("birthdate", profile.birthDate().toString());
+    if (profile != null) {
+      claims.claim("name", profile.name()).claim("email", profile.email());
+      if (withBirthDate) {
+        claims.claim("birthdate", profile.birthDate().toString());
+      }
     }
     JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
     return "Bearer "
