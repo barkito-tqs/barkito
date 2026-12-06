@@ -24,7 +24,8 @@ export interface ApiTripPrice {
 
 /**
  * The user's trip, with the boat's state and battery now (null before its first reading) and its
- * maximum duration before overtime (BR12). Once it ends, `endedAt` and the price are set (BR11).
+ * maximum duration before overtime (BR12). Once it ends, `endedAt`, the total and its breakdown are
+ * set (BR11); a trip that ended before the breakdown was stored has only the total.
  */
 export interface ApiTrip {
   id: string;
@@ -37,6 +38,7 @@ export interface ApiTrip {
   startedAt: string;
   endedAt: string | null;
   maxMinutes: number;
+  priceCents: number | null;
   price: ApiTripPrice | null;
 }
 

@@ -22,7 +22,6 @@ import { CanalMap } from '../../components/CanalMap';
 import { Alert, Battery, Empty, PageHead, TypeChip } from '../../components/ui';
 import { PRICES, formatCents, holdFee, tripCharges } from '../../domain/pricing';
 import { batteryAlert } from '../../domain/rules';
-import type { BoatType } from '../../domain/types';
 import { formatClock, formatDuration, formatTime } from '../../lib/format';
 import { useNow } from '../../lib/useNow';
 
@@ -148,7 +147,16 @@ export function MyTrip() {
               {formatDuration(Date.parse(ended.endedAt ?? '') - Date.parse(ended.startedAt))}
             </p>
           </header>
-          {ended.price && <Receipt type={ended.boatType} price={ended.price} />}
+          {ended.price ? (
+            <Receipt price={ended.price} />
+          ) : (
+            <dl className="facts">
+              <div className="total">
+                <dt>Total</dt>
+                <dd>{formatCents(ended.priceCents ?? 0)}</dd>
+              </div>
+            </dl>
+          )}
         </article>
         <div className="row">
           <Link to="/boats" className="btn btn-primary">
@@ -385,7 +393,7 @@ function useFreeBerths() {
 }
 
 /** The price of an ended trip, shown apart (BR8, BR11, BR12); overtime and the hold fee only when charged. */
-function Receipt({ type, price }: { type: BoatType; price: ApiTripPrice }) {
+function Receipt({ price }: { price: ApiTripPrice }) {
   return (
     <dl className="facts">
       <div>
@@ -394,7 +402,7 @@ function Receipt({ type, price }: { type: BoatType; price: ApiTripPrice }) {
       </div>
       <div>
         <dt>
-          {price.normalMinutes} min × {formatCents(PRICES.perMinute[type])}
+          {price.normalMinutes} min × {formatCents(price.minutesCents / price.normalMinutes)}
         </dt>
         <dd>{formatCents(price.minutesCents)}</dd>
       </div>

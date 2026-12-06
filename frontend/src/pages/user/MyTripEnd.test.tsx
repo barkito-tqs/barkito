@@ -28,6 +28,7 @@ function aTrip(batteryPercent = 60) {
     startedAt: new Date(Date.now() - 12 * 60_000).toISOString(),
     endedAt: null,
     maxMinutes: 90,
+    priceCents: null,
     price: null,
   };
 }
@@ -117,6 +118,7 @@ describe('the trip in progress in My Trip (US-13)', () => {
         status: 'ENDED',
         boatState: 'CHARGING',
         endedAt: new Date().toISOString(),
+        priceCents: 750,
         price: {
           unlockCents: 100,
           normalMinutes: 13,

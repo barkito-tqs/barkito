@@ -26,6 +26,7 @@ const TRIP: ApiTrip = {
   startedAt: '2026-11-30T10:00:00Z',
   endedAt: null,
   maxMinutes: 90,
+  priceCents: null,
   price: null,
 };
 
@@ -80,6 +81,7 @@ describe('ending a trip through the REST API (US-13)', () => {
       ...TRIP,
       status: 'ENDED',
       endedAt: '2026-11-30T10:12:20Z',
+      priceCents: 750,
       price: {
         unlockCents: 100,
         normalMinutes: 13,
