@@ -1,0 +1,153 @@
+package pt.ua.tqs.barkito.trips.adapter.websocket;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.lang.reflect.Type;
+import java.net.URI;
+import java.util.UUID;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.HttpHeaders;
+import org.springframework.messaging.converter.JacksonJsonMessageConverter;
+import org.springframework.messaging.simp.stomp.StompHeaders;
+import org.springframework.messaging.simp.stomp.StompSession;
+import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
+import org.springframework.web.socket.client.standard.StandardWebSocketClient;
+import org.springframework.web.socket.messaging.WebSocketStompClient;
+import pt.ua.tqs.barkito.ApiIntegrationTest;
+import pt.ua.tqs.barkito.accounts.models.Role;
+import pt.ua.tqs.barkito.bdd.DevTokens;
+import pt.ua.tqs.barkito.trips.models.OvertimeWarning;
+import pt.ua.tqs.barkito.trips.port.OvertimeWarningNotice;
+import pt.ua.tqs.barkito.trips.port.TripNotifier;
+
+/**
+ * BRK-65: an end user connected over WebSocket gets their own overtime warnings at {@value
+ * #NOTICES}, and no one else's; a CONNECT without a valid token is refused.
+ */
+class StompNotificationIT extends ApiIntegrationTest {
+
+  private static final String NOTICES = "/user/queue/notices";
+  private static final long WAIT_SECONDS = 5;
+  private static final long RETRY_MILLIS = 200;
+  private static final int ATTEMPTS = 25;
+  private static final int MAX_MINUTES = 90;
+  private static final int OVERTIME_CENTS_PER_MINUTE = 75;
+
+  @LocalServerPort private int port;
+
+  @Autowired private DevTokens tokens;
+
+  @Autowired private TripNotifier notifier;
+
+  private final WebSocketStompClient client =
+      new WebSocketStompClient(new StandardWebSocketClient());
+
+  private final BlockingQueue<OvertimeWarningNotice> received = new LinkedBlockingQueue<>();
+
+  @AfterEach
+  void stopTheClient() {
+    client.stop();
+  }
+
+  @Test
+  void anEndUserReceivesTheirOvertimeWarning() throws Exception {
+    String subject = newEndUser();
+    listenAs(subject, received);
+    OvertimeWarningNotice sent = aNotice();
+
+    assertThat(sendUntilReceived(subject, sent)).isEqualTo(sent);
+  }
+
+  @Test
+  void anEndUserDoesNotReceiveTheWarningsOfAnother() throws Exception {
+    String warned = newEndUser();
+    BlockingQueue<OvertimeWarningNotice> receivedByOther = new LinkedBlockingQueue<>();
+    listenAs(warned, received);
+    listenAs(newEndUser(), receivedByOther);
+
+    sendUntilReceived(warned, aNotice());
+
+    assertThat(receivedByOther.poll(RETRY_MILLIS, TimeUnit.MILLISECONDS)).isNull();
+  }
+
+  @Test
+  void aConnectWithoutATokenIsRefused() {
+    assertThatThrownBy(() -> connect(new StompHeaders()).get(WAIT_SECONDS, TimeUnit.SECONDS))
+        .isInstanceOf(ExecutionException.class);
+  }
+
+  @Test
+  void aConnectWithAnInvalidTokenIsRefused() {
+    StompHeaders connect = new StompHeaders();
+    connect.add(HttpHeaders.AUTHORIZATION, "Bearer not-a-token");
+
+    assertThatThrownBy(() -> connect(connect).get(WAIT_SECONDS, TimeUnit.SECONDS))
+        .isInstanceOf(ExecutionException.class);
+  }
+
+  private static OvertimeWarningNotice aNotice() {
+    return new OvertimeWarningNotice(
+        OvertimeWarning.APPROACHING, UUID.randomUUID(), MAX_MINUTES, OVERTIME_CENTS_PER_MINUTE);
+  }
+
+  /** Connects as the end user and keeps the notices they receive in {@code inbox}. */
+  private void listenAs(String subject, BlockingQueue<OvertimeWarningNotice> inbox)
+      throws Exception {
+    StompHeaders connect = new StompHeaders();
+    connect.add(HttpHeaders.AUTHORIZATION, tokens.bearer(Role.END_USER, subject));
+    StompSession session = connect(connect).get(WAIT_SECONDS, TimeUnit.SECONDS);
+    session.subscribe(NOTICES, new Collector(inbox));
+  }
+
+  /**
+   * The in-memory broker sends no receipt for a subscription, so the notice is sent until the
+   * subscription is in place and the notice arrives.
+   */
+  private OvertimeWarningNotice sendUntilReceived(String subject, OvertimeWarningNotice sent)
+      throws InterruptedException {
+    OvertimeWarningNotice notice = null;
+    for (int attempt = 0; notice == null && attempt < ATTEMPTS; attempt++) {
+      notifier.overtimeWarning(subject, sent);
+      notice = received.poll(RETRY_MILLIS, TimeUnit.MILLISECONDS);
+    }
+    return notice;
+  }
+
+  private CompletableFuture<StompSession> connect(StompHeaders connect) {
+    client.setMessageConverter(new JacksonJsonMessageConverter());
+    return client.connectAsync(
+        URI.create("ws://localhost:" + port + "/api/v1/ws"),
+        null,
+        connect,
+        new StompSessionHandlerAdapter() {});
+  }
+
+  /** Keeps every notice received on the subscription. */
+  private static final class Collector extends StompSessionHandlerAdapter {
+
+    private final BlockingQueue<OvertimeWarningNotice> inbox;
+
+    Collector(BlockingQueue<OvertimeWarningNotice> inbox) {
+      this.inbox = inbox;
+    }
+
+    @Override
+    public Type getPayloadType(StompHeaders headers) {
+      return OvertimeWarningNotice.class;
+    }
+
+    @Override
+    public void handleFrame(StompHeaders headers, Object payload) {
+      inbox.add((OvertimeWarningNotice) payload);
+    }
+  }
+}

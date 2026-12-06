@@ -60,6 +60,7 @@ import pt.ua.tqs.barkito.trips.controller.ReservationController;
 import pt.ua.tqs.barkito.trips.controller.TripController;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.Trip;
+import pt.ua.tqs.barkito.trips.models.TripRules;
 
 /**
  * The authorization matrix (US-02): every endpoint lets in only its role. Add a row to {@link
@@ -174,7 +175,7 @@ class EndpointAuthorizationTest {
     Reservation cancelled = Reservation.start("user", ID, BoatType.XL, Instant.EPOCH);
     cancelled.cancel(Instant.EPOCH);
     when(reservationService.cancel(any(), any())).thenReturn(cancelled);
-    Trip trip = Trip.start("user", ID, BoatType.XL, Instant.EPOCH);
+    Trip trip = Trip.start("user", ID, BoatType.XL, Instant.EPOCH, TripRules.DEFAULT.maxMinutes());
     when(tripService.endCurrentTrip(any())).thenReturn(new TripDetails(trip, boat));
   }
 

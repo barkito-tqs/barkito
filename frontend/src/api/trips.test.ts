@@ -25,7 +25,9 @@ const TRIP: ApiTrip = {
   status: 'IN_PROGRESS',
   startedAt: '2026-11-30T10:00:00Z',
   endedAt: null,
+  maxMinutes: 90,
   priceCents: null,
+  price: null,
 };
 
 describe('ending a trip through the REST API (US-13)', () => {
@@ -75,7 +77,21 @@ describe('ending a trip through the REST API (US-13)', () => {
   });
 
   it('ends the trip in progress without sending where, which telemetry decides (BR14)', async () => {
-    const ended = { ...TRIP, status: 'ENDED', endedAt: '2026-11-30T10:12:20Z', priceCents: 750 };
+    const ended = {
+      ...TRIP,
+      status: 'ENDED',
+      endedAt: '2026-11-30T10:12:20Z',
+      priceCents: 750,
+      price: {
+        unlockCents: 100,
+        normalMinutes: 13,
+        minutesCents: 650,
+        overtimeMinutes: 0,
+        overtimeCents: 0,
+        holdFeeCents: 0,
+        totalCents: 750,
+      },
+    };
     const fetchMock = vi.fn().mockResolvedValue(reply(200, ended));
     vi.stubGlobal('fetch', fetchMock);
 

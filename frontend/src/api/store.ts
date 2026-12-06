@@ -137,6 +137,11 @@ export function receiveOperatorAlert(alert: OperatorAlert) {
   if (alert.type === 'TICKET_OVERDUE') void loadTickets();
 }
 
+/** A notice pushed by the backend to the signed-in audience, such as an overtime warning (BR12). */
+export function pushNotice(audience: Notice['audience'], tone: Notice['tone'], text: string) {
+  set({ notices: [...state.notices, notify(audience, tone, text)] });
+}
+
 export function dismissNotice(id: number) {
   set({ notices: state.notices.filter((n) => n.id !== id) });
 }
