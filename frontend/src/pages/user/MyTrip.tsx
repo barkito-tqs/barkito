@@ -350,21 +350,30 @@ function ReservationCountdown({ reservation, onCancelled, onExpired }: Reservati
   );
 }
 
-/** The user's trip in progress from the REST API (US-13), or null when there is none. */
+/** How often the trip is read again, so the dock and berths follow the boat (one reading per 5 s). */
+const TRIP_REFRESH_MS = 5_000;
+
+/**
+ * The user's trip in progress from the REST API (US-13), or null when there is none. It is read
+ * again every few seconds, so the dock the boat reached and its free berths show up (BR14); a failed
+ * read keeps what was shown.
+ */
 function useCurrentTrip() {
   const [trip, setTrip] = useState<ApiTrip | null>(null);
 
   useEffect(() => {
     let live = true;
-    currentTrip()
-      .then((found) => {
-        if (live) setTrip(found);
-      })
-      .catch(() => {
-        if (live) setTrip(null);
-      });
+    const load = () =>
+      currentTrip()
+        .then((found) => {
+          if (live) setTrip(found);
+        })
+        .catch(() => undefined);
+    void load();
+    const id = window.setInterval(() => void load(), TRIP_REFRESH_MS);
     return () => {
       live = false;
+      window.clearInterval(id);
     };
   }, []);
 
@@ -427,8 +436,8 @@ function Receipt({ price }: { price: ApiTripPrice }) {
 }
 
 /**
- * The trip in progress (US-13). Telemetry decides where it ends (BR14), so the user only asks to
- * end it once the boat is moored in a free berth.
+ * The trip in progress (US-13). Telemetry reports the dock the boat is at, and the user chooses one
+ * of its free berths to end the trip in (BR14).
  */
 function TripInProgress({ trip, onEnded }: { trip: ApiTrip; onEnded: (t: ApiTrip) => void }) {
   const now = useNow();
@@ -437,6 +446,13 @@ function TripInProgress({ trip, onEnded }: { trip: ApiTrip; onEnded: (t: ApiTrip
   const [ending, setEnding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nearest, setNearest] = useState<NearestDock | null>(null);
+  const [chosenBerth, setChosenBerth] = useState('');
+  // The free berths change as the trip is read again: a berth no longer free falls back to the first.
+  const berthId = trip.freeBerths.some((b) => b.id === chosenBerth)
+    ? chosenBerth
+    : (trip.freeBerths[0]?.id ?? '');
+  const atADock = trip.dockId !== null;
+  const canEnd = atADock && trip.freeBerths.length > 0;
 
   const startedAt = Date.parse(trip.startedAt);
   const seconds = (now - startedAt) / 1000;
@@ -451,7 +467,7 @@ function TripInProgress({ trip, onEnded }: { trip: ApiTrip; onEnded: (t: ApiTrip
     setError(null);
     setNearest(null);
     try {
-      onEnded(await endCurrentTrip());
+      onEnded(await endCurrentTrip(berthId));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
       setNearest(tripEndRefusalOf(e)?.nearestDock ?? null);
@@ -536,9 +552,30 @@ function TripInProgress({ trip, onEnded }: { trip: ApiTrip; onEnded: (t: ApiTrip
 
         <form className="card stack" onSubmit={submit} aria-labelledby="end-title" noValidate>
           <h2 id="end-title">End Your Trip</h2>
-          <p className="small muted">
-            Moor the boat in a free berth first. The trip ends once telemetry sees it moored.
-          </p>
+          {!atADock ? (
+            <p className="small muted">Bring the boat to a dock to end your trip.</p>
+          ) : canEnd ? (
+            <div className="field">
+              <label htmlFor="end-berth">Berth to moor in</label>
+              <select
+                id="end-berth"
+                name="berth"
+                className="select"
+                value={berthId}
+                onChange={(e) => setChosenBerth(e.target.value)}
+              >
+                {trip.freeBerths.map((berth) => (
+                  <option key={berth.id} value={berth.id}>
+                    Berth {berth.number}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <p className="small muted">
+              This dock has no free berth. Head to another dock on the map.
+            </p>
+          )}
           <dl className="facts">
             <div>
               <dt>Unlock fee</dt>
@@ -573,7 +610,11 @@ function TripInProgress({ trip, onEnded }: { trip: ApiTrip; onEnded: (t: ApiTrip
               )}
             </p>
           )}
-          <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={ending}>
+          <button
+            type="submit"
+            className="btn btn-primary btn-lg btn-block"
+            disabled={ending || !canEnd}
+          >
             <CheckCircle2 aria-hidden="true" /> End Trip
           </button>
           <p className="small muted row">

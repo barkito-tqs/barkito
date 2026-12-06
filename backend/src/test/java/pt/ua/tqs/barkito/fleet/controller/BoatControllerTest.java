@@ -1,6 +1,7 @@
 package pt.ua.tqs.barkito.fleet.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -57,6 +58,36 @@ class BoatControllerTest {
     verifyNoInteractions(boatService);
   }
 
+  /** BR19: the operator chooses the berth the boat is put into service in. */
+  @Test
+  void theBoatIsActivatedInTheBerthTheOperatorChose() throws Exception {
+    Boat boat = Boat.register("B-16", BoatType.XL, DOCK);
+    UUID berth = UUID.randomUUID();
+    when(boatService.activate(boat.id(), berth)).thenReturn(boat);
+
+    mockMvc
+        .perform(
+            post("/api/v1/boats/" + boat.id() + "/activation")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"berthId\":\"%s\"}".formatted(berth))
+                .with(as(Role.OPERATOR)))
+        .andExpect(status().isOk());
+
+    verify(boatService).activate(boat.id(), berth);
+  }
+
+  @Test
+  void activatingWithoutABerthIsRefusedWith400() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/v1/boats/" + UUID.randomUUID() + "/activation")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}")
+                .with(as(Role.OPERATOR)))
+        .andExpect(status().isBadRequest());
+    verifyNoInteractions(boatService);
+  }
+
   @Test
   void anUnknownBoatIdReturns404() throws Exception {
     UUID id = UUID.randomUUID();
@@ -80,7 +111,6 @@ class BoatControllerTest {
 
   @Test
   void aBoatWithAStatusShowsIt() throws Exception {
-    UUID berth = UUID.randomUUID();
     Boat boat =
         Boat.restore(
             UUID.randomUUID(),
@@ -89,19 +119,39 @@ class BoatControllerTest {
             DOCK,
             BoatState.CHARGING,
             new BoatStatus(
-                64, berth, new Position(40.64, -8.65), true, true, List.of("MOTOR_OVERHEAT")));
+                64, DOCK, new Position(40.64, -8.65), true, true, List.of("MOTOR_OVERHEAT")));
     when(boatService.findById(any(UUID.class))).thenReturn(Optional.of(boat));
 
     mockMvc
         .perform(get("/api/v1/boats/" + boat.id()).with(as(Role.OPERATOR)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status.batteryPercent").value(64))
-        .andExpect(jsonPath("$.status.berthId").value(berth.toString()))
+        .andExpect(jsonPath("$.status.dockId").value(DOCK.toString()))
         .andExpect(jsonPath("$.status.latitude").value(40.64))
         .andExpect(jsonPath("$.status.longitude").value(-8.65))
         .andExpect(jsonPath("$.status.locked").value(true))
         .andExpect(jsonPath("$.status.pluggedIn").value(true))
         .andExpect(jsonPath("$.status.faults[0]").value("MOTOR_OVERHEAT"));
+  }
+
+  @Test
+  void aMooredBoatShowsItsBerth() throws Exception {
+    UUID berth = UUID.randomUUID();
+    Boat boat =
+        Boat.restore(
+            UUID.randomUUID(),
+            "B-16",
+            BoatType.XL,
+            DOCK,
+            BoatState.IN_USE,
+            new BoatStatus(64, DOCK, null, true, true, List.of()));
+    boat.endTrip(berth, false);
+    when(boatService.findById(any(UUID.class))).thenReturn(Optional.of(boat));
+
+    mockMvc
+        .perform(get("/api/v1/boats/" + boat.id()).with(as(Role.OPERATOR)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.berthId").value(berth.toString()));
   }
 
   @Test

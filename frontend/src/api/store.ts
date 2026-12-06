@@ -279,7 +279,8 @@ export function unlock(userId: string, code: string, passengers: number): Trip {
 /** The latest telemetry reading of a boat, as the REST API returns it. */
 export interface BoatStatusResponse {
   batteryPercent: number;
-  berthId: string | null;
+  /** The dock the boat reports being at, null on the canal. */
+  dockId: string | null;
   latitude: number | null;
   longitude: number | null;
   locked: boolean;
@@ -294,6 +295,8 @@ export interface BoatResponse {
   type: BoatType;
   state: Boat['state'];
   homeDockId: string;
+  /** The berth a person chose for the boat, null while it is not moored. */
+  berthId: string | null;
   status: BoatStatusResponse | null;
 }
 
@@ -312,14 +315,14 @@ function rememberBerths(response: DockResponse) {
  */
 export function toBoat(response: BoatResponse): Boat {
   const status = response.status;
-  const berth = status?.berthId ? berthsById.get(status.berthId) : undefined;
+  const berth = response.berthId ? berthsById.get(response.berthId) : undefined;
   return {
     id: response.id,
     code: response.code,
     type: response.type,
     state: response.state,
     battery: status?.batteryPercent ?? 0,
-    dockId: berth?.dockId ?? (status === null ? response.homeDockId : null),
+    dockId: status === null ? response.homeDockId : status.dockId,
     berth: berth?.number ?? null,
     pluggedIn: status?.pluggedIn ?? false,
     unlockCode: '',
@@ -458,13 +461,25 @@ export async function addBerths(dockId: string, count: number): Promise<Dock> {
 }
 
 /**
- * US-05 / BR19: activates a boat through the API; it must be inactive, moored and plugged in. A
- * refusal (409) comes back as ApiError and leaves the boat as it was.
+ * US-05 / BR19: activates a boat through the API in the berth the operator chose; it must be
+ * inactive, at that berth's dock and plugged in. A refusal (409) comes back as ApiError and leaves
+ * the boat as it was.
  */
-export async function activateBoat(boatId: string): Promise<Boat> {
-  const boat = toBoat(await http.post<BoatResponse>(`/boats/${boatId}/activation`, {}));
+export async function activateBoat(boatId: string, berthId: string): Promise<Boat> {
+  const boat = toBoat(await http.post<BoatResponse>(`/boats/${boatId}/activation`, { berthId }));
   set({ boats: withBoat(boat) });
   return boat;
+}
+
+/** A berth a boat can be moored in. */
+export interface FreeBerth {
+  id: string;
+  number: number;
+}
+
+/** BR19: the berths of a dock in service with no boat moored in them, by number. */
+export function freeBerthsOf(dockId: string): Promise<FreeBerth[]> {
+  return http.get<FreeBerth[]>(`/docks/${dockId}/free-berths`);
 }
 
 /** US-05 / BR19: deactivates an available or charging boat through the API (409 when refused). */

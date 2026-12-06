@@ -8,7 +8,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
-import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.payments.application.DepositService;
 import pt.ua.tqs.barkito.payments.port.PaymentGateway;
@@ -19,8 +18,6 @@ import pt.ua.tqs.barkito.trips.repository.TripRepository;
 class DevTripSeederTest {
 
   @Mock private BoatRepository boats;
-
-  @Mock private BerthRepository berths;
 
   @Mock private TripRepository trips;
 
@@ -35,17 +32,10 @@ class DevTripSeederTest {
   void seedsNothingWhenTheDepositWouldGoToARealGateway() {
     DevTripSeeder seeder =
         new DevTripSeeder(
-            boats,
-            berths,
-            trips,
-            customers,
-            deposits,
-            stripe,
-            Clock.systemUTC(),
-            TripRules.DEFAULT);
+            boats, trips, customers, deposits, stripe, Clock.systemUTC(), TripRules.DEFAULT);
 
     seeder.run(null);
 
-    verifyNoInteractions(boats, berths, trips, customers, deposits);
+    verifyNoInteractions(boats, trips, customers, deposits);
   }
 }

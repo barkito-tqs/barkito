@@ -3,7 +3,7 @@ package pt.ua.tqs.barkito.trips.application;
 import java.util.Optional;
 import pt.ua.tqs.barkito.fleet.application.NearestDock;
 
-/** BR14: the trip cannot end where the boat is; the nearest dock with a free berth, if any. */
+/** BR14: the trip cannot end in the chosen berth; the nearest dock with a free berth, if any. */
 public class TripEndRefusedException extends RuntimeException {
 
   private final TripEndRefusal reason;
@@ -17,11 +17,13 @@ public class TripEndRefusedException extends RuntimeException {
 
   private static String messageFor(TripEndRefusal reason) {
     return switch (reason) {
-      case NOT_MOORED -> "Moor the boat in a free berth of a dock to end your trip.";
+      case NOT_MOORED -> "Bring the boat to a dock to end your trip.";
+      case WRONG_DOCK ->
+          "This berth is not at the dock the boat is at. Choose a berth of that dock.";
       case BERTH_NOT_IN_SERVICE ->
-          "This berth is out of service. Moor the boat in another free berth to end your trip.";
+          "This berth is out of service. Choose another free berth to end your trip.";
       case BERTH_TAKEN ->
-          "Another boat is moored in this berth. Moor in a free berth to end your trip.";
+          "Another boat is moored in this berth. Choose a free berth to end your trip.";
     };
   }
 

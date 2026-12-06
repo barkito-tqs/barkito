@@ -167,7 +167,7 @@ public class TicketService {
         allDocks.stream()
             .map(DockDetails::dock)
             .collect(Collectors.toMap(Dock::id, Dock::position));
-    UUID dockId = mooredAt(boat, allDocks).orElse(null);
+    UUID dockId = boat.status().map(BoatStatus::dockId).orElse(null);
     Position position = locate(boat, dockId, dockPositions);
 
     List<FieldTechnician> everyTechnician = technicians.findAllLockedForAssignment();
@@ -180,17 +180,6 @@ public class TicketService {
     return new TechnicianAssignment(
             everyTechnician, openTickets, dockPositions, rules.maxOpenTicketsPerTechnician())
         .choose(dockId, position);
-  }
-
-  /** The dock whose berth the latest reading reports the boat moored in, if any. */
-  private static Optional<UUID> mooredAt(Boat boat, List<DockDetails> allDocks) {
-    Optional<UUID> berthId = boat.status().map(BoatStatus::berthId);
-    return berthId.flatMap(
-        berth ->
-            allDocks.stream()
-                .filter(d -> d.berths().stream().anyMatch(b -> b.id().equals(berth)))
-                .map(d -> d.dock().id())
-                .findFirst());
   }
 
   /**
