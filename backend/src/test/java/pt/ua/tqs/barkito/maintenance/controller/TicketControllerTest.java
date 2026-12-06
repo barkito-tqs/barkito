@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.maintenance.controller;
 
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.ua.tqs.barkito.accounts.adapter.security.TestRoles.as;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import pt.ua.tqs.barkito.accounts.adapter.security.SecuredWebMvcTestConfig;
@@ -20,6 +22,7 @@ import pt.ua.tqs.barkito.accounts.models.Role;
 import pt.ua.tqs.barkito.maintenance.application.TicketDetails;
 import pt.ua.tqs.barkito.maintenance.application.TicketService;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
+import pt.ua.tqs.barkito.maintenance.models.TicketActionRefusedException;
 import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
 import pt.ua.tqs.barkito.maintenance.models.TicketType;
 
@@ -78,5 +81,23 @@ class TicketControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].technicianId").doesNotExist())
         .andExpect(jsonPath("$[0].onSiteDueAt").doesNotExist());
+  }
+
+  /** BRK-1309 covers a reassignment; this one covers a reassignment refused by the ticket. */
+  @Test
+  void reassigningAClosedTicketIs409() throws Exception {
+    UUID id = UUID.randomUUID();
+    UUID rui = UUID.randomUUID();
+    when(ticketService.reassign(id, rui))
+        .thenThrow(new TicketActionRefusedException("A closed ticket cannot be reassigned."));
+
+    mockMvc
+        .perform(
+            put("/api/v1/tickets/{id}/technician", id)
+                .with(as(Role.OPERATOR))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"technicianId\": \"%s\"}".formatted(rui)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.detail").value("A closed ticket cannot be reassigned."));
   }
 }
