@@ -32,6 +32,7 @@ The Flyway migrations in `backend/src/main/resources/db/migration` create 11 of 
 | `V8__trip_reservation.sql` | `trip.reservation_id` (US-18: the reservation a trip started from, whose hold fee is added to its price) |
 | `V9__hold_fee.sql` | `payment.reservation_id`, kind `HOLD_FEE` and status `PENDING` (US-19: the hold fee of a reservation that ended without a trip); `payment.trip_id` becomes nullable, and exactly one of the two is set |
 | `V11__trip_overtime.sql` | `trip.max_minutes` (default 90), `warned_approaching_at`, `warned_limit_at`, and the price breakdown `unlock_cents`, `normal_minutes`, `minutes_cents`, `overtime_minutes`, `overtime_cents`, `hold_fee_cents` (US-20, BR12: the maximum a trip started with, when its end user was warned, and its price shown apart) |
+| `V12__trip_overtime_checks.sql` | drops the default of `trip.max_minutes` and checks that it is more than 10, that the price breakdown is stored whole or not at all, and that it adds up to `price_cents` (BRK-65) |
 
 The other tables in the DBML (`telemetry_reading`, `problem_report`, `sla_policy`, `usage_rules`, `boat_type_rules`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
 

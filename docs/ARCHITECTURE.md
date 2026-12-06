@@ -9,7 +9,7 @@ Map of the code: where things live, which way the dependencies point, and where 
 | Backend | `backend/` | Java 21, Spring Boot, Maven. A modular monolith exposing a REST API under `/api/v1`. |
 | Web UI | `frontend/` | React 18, TypeScript, Vite, React Router. Served by nginx in Docker, which proxies `/api` to the backend. |
 | Identity provider | external | Keycloak (OpenID Connect). Issues the JWTs whose roles the backend checks. |
-| Database | `db` service in Compose | PostgreSQL through Spring Data JPA. Flyway migrations in `backend/src/main/resources/db/migration`, one per module (`V1__fleet.sql`, `V2__maintenance.sql`, `V3__trips.sql`, `V4__accounts.sql`, `V6__payments.sql`; `V5__reservation_end.sql` changes trips `V7__trip.sql` adds the `trip` table to them and `V8__trip_reservation.sql` links a trip to its reservation, and `V11__trip_overtime.sql` adds the maximum, the overtime warnings and the price breakdown to it). |
+| Database | `db` service in Compose | PostgreSQL through Spring Data JPA. Flyway migrations in `backend/src/main/resources/db/migration`, one per module (`V1__fleet.sql`, `V2__maintenance.sql`, `V3__trips.sql`, `V4__accounts.sql`, `V6__payments.sql`; `V5__reservation_end.sql` changes trips `V7__trip.sql` adds the `trip` table to them and `V8__trip_reservation.sql` links a trip to its reservation, `V11__trip_overtime.sql` adds the maximum, the overtime warnings and the price breakdown to it, and `V12__trip_overtime_checks.sql` checks them). |
 
 `docker-compose.yml` runs PostgreSQL, the backend and the web UI. The data lives in a named volume, so it survives a restart of the containers (`docker compose down -v` deletes it). Telemetry arrives through a port; today the source is an in-process simulator.
 
