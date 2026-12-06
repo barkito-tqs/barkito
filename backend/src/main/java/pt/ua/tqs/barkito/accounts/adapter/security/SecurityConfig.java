@@ -1,13 +1,19 @@
 package pt.ua.tqs.barkito.accounts.adapter.security;
 
 import jakarta.servlet.DispatcherType;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationProvider;
+import org.springframework.security.oauth2.server.resource.authentication.JwtIssuerAuthenticationManagerResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import pt.ua.tqs.barkito.accounts.models.Role;
 
@@ -19,7 +25,8 @@ import pt.ua.tqs.barkito.accounts.models.Role;
 class SecurityConfig {
 
   @Bean
-  SecurityFilterChain apiSecurityFilterChain(HttpSecurity http) throws Exception {
+  SecurityFilterChain apiSecurityFilterChain(HttpSecurity http, List<TrustedIssuer> trustedIssuers)
+      throws Exception {
     return http.csrf(AbstractHttpConfigurer::disable)
         .sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -65,8 +72,24 @@ class SecurityConfig {
                     .anyRequest()
                     .denyAll())
         .oauth2ResourceServer(
-            resourceServer -> resourceServer.jwt(jwt -> jwt.jwtAuthenticationConverter(roles())))
+            resourceServer ->
+                resourceServer.authenticationManagerResolver(issuerResolver(trustedIssuers)))
         .build();
+  }
+
+  /**
+   * Picks the validator by the {@code iss} of the token (D7). The issuers in the map are the only
+   * ones accepted; the resolver answers 401 for any other.
+   */
+  private static JwtIssuerAuthenticationManagerResolver issuerResolver(
+      List<TrustedIssuer> trustedIssuers) {
+    Map<String, AuthenticationManager> managers = new HashMap<>();
+    for (TrustedIssuer trusted : trustedIssuers) {
+      JwtAuthenticationProvider provider = new JwtAuthenticationProvider(trusted.decoder());
+      provider.setJwtAuthenticationConverter(roles());
+      managers.put(trusted.issuer(), provider::authenticate);
+    }
+    return new JwtIssuerAuthenticationManagerResolver(managers::get);
   }
 
   private static JwtAuthenticationConverter roles() {

@@ -13,11 +13,12 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 
 /**
- * Decodes HS256 tokens signed with the shared secret {@code barkito.dev.jwt-secret}, until the
- * identity provider (US-01) replaces this decoder.
+ * Trusts the issuer {@code barkito-dev}: HS256 tokens signed with the shared secret {@code
+ * barkito.dev.jwt-secret}. Only the {@code dev} profile has it (D7); every other profile trusts
+ * Keycloak alone.
  */
 @Configuration
-@Profile({"dev", "demo"})
+@Profile("dev")
 class DevJwtConfig {
 
   private static final Logger LOG = LoggerFactory.getLogger(DevJwtConfig.class);
@@ -27,7 +28,13 @@ class DevJwtConfig {
 
   private static final String HMAC_SHA256 = "HmacSHA256";
 
+  static final String ISSUER = "barkito-dev";
+
   @Bean
+  TrustedIssuer devIssuer(@Value("${barkito.dev.jwt-secret}") String secret) {
+    return new TrustedIssuer(ISSUER, devJwtDecoder(secret));
+  }
+
   JwtDecoder devJwtDecoder(@Value("${barkito.dev.jwt-secret}") String secret) {
     byte[] key = secret.getBytes(StandardCharsets.UTF_8);
     if (key.length < MIN_SECRET_BYTES) {
@@ -36,7 +43,7 @@ class DevJwtConfig {
     }
     LOG.warn(
         "Shared-secret JWT decoder active: every holder of a token signed with "
-            + "barkito.dev.jwt-secret is trusted. Temporary until the identity provider (US-01).");
+            + "barkito.dev.jwt-secret is trusted. Only for the dev profile.");
     return NimbusJwtDecoder.withSecretKey(new SecretKeySpec(key, HMAC_SHA256))
         .macAlgorithm(MacAlgorithm.HS256)
         .build();
