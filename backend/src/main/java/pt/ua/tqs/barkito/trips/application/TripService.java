@@ -5,6 +5,7 @@ import static pt.ua.tqs.barkito.trips.application.TripEndRefusal.BERTH_TAKEN;
 import static pt.ua.tqs.barkito.trips.application.TripEndRefusal.NOT_MOORED;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -22,6 +23,8 @@ import pt.ua.tqs.barkito.trips.models.Trip;
 import pt.ua.tqs.barkito.trips.models.TripPrice;
 import pt.ua.tqs.barkito.trips.models.TripStatus;
 import pt.ua.tqs.barkito.trips.port.BoatControl;
+import pt.ua.tqs.barkito.trips.port.OvertimeWarningNotice;
+import pt.ua.tqs.barkito.trips.port.TripNotifier;
 import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
 import pt.ua.tqs.barkito.trips.repository.TripRepository;
 
@@ -31,7 +34,8 @@ import pt.ua.tqs.barkito.trips.repository.TripRepository;
  * price is settled from the deposit (US-17). All of it runs in one transaction, so when the lock
  * command or the payment gateway fails nothing is ended and the user can try again; both are safe
  * to repeat. The trip row is locked first, so two requests ending one trip (a double click, a
- * retry) end it once.
+ * retry) end it once. BR12: the end user of a trip in progress is warned before and at its maximum
+ * duration, each warning once.
  */
 @Service
 public class TripService {
@@ -42,6 +46,7 @@ public class TripService {
   private final DockService docks;
   private final BoatControl boatControl;
   private final DepositService deposits;
+  private final TripNotifier notifier;
   private final Clock clock;
 
   public TripService(
@@ -51,6 +56,7 @@ public class TripService {
       DockService docks,
       BoatControl boatControl,
       DepositService deposits,
+      TripNotifier notifier,
       Clock clock) {
     this.trips = trips;
     this.reservations = reservations;
@@ -58,6 +64,7 @@ public class TripService {
     this.docks = docks;
     this.boatControl = boatControl;
     this.deposits = deposits;
+    this.notifier = notifier;
     this.clock = clock;
   }
 
@@ -91,6 +98,38 @@ public class TripService {
     boatControl.lock(afterTrip.code());
     deposits.settle(ended.id(), ended.priceCents());
     return new TripDetails(ended, afterTrip);
+  }
+
+  /** BR12: the ids of the trips in progress whose end user may still be owed a warning. */
+  @Transactional(readOnly = true)
+  public List<UUID> tripsAwaitingWarning() {
+    return trips.findIdsByStatusAndWarnedLimitAtIsNull(TripStatus.IN_PROGRESS);
+  }
+
+  /**
+   * BR12: warns the end user of the trip if they are owed a warning now, and records it so it is
+   * sent once. The trip row is locked first, so a trip that is ending is not warned; if the notice
+   * cannot be sent, the record is rolled back and the next check tries again.
+   */
+  @Transactional
+  public void warnOvertime(UUID tripId) {
+    trips
+        .findLockedById(tripId)
+        .ifPresent(
+            trip ->
+                trip.dueWarning(clock.instant())
+                    .ifPresent(
+                        warning -> {
+                          trip.warn(warning, clock.instant());
+                          trips.saveAndFlush(trip);
+                          notifier.overtimeWarning(
+                              trip.customerId(),
+                              new OvertimeWarningNotice(
+                                  warning,
+                                  trip.id(),
+                                  trip.maxMinutes(),
+                                  trip.boatType().overtimeCentsPerMinute()));
+                        }));
   }
 
   /** BR8: the hold fee of the reservation the trip started from, none without one. */

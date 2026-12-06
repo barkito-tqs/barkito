@@ -15,6 +15,10 @@ class TripTest {
   private static final UUID BERTH = UUID.randomUUID();
   private static final int MAX_MINUTES = 90;
 
+  private static Instant after(int minutes, int seconds) {
+    return UNLOCKED.plus(Duration.ofMinutes(minutes).plusSeconds(seconds));
+  }
+
   private static Trip aTrip() {
     return Trip.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED, MAX_MINUTES);
   }
@@ -90,5 +94,46 @@ class TripTest {
 
     assertThatThrownBy(() -> Trip.start(active, UNLOCKED, MAX_MINUTES))
         .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void noWarningBeforeTenMinutesToTheMaximum() {
+    assertThat(aTrip().dueWarning(after(79, 59))).isEmpty();
+  }
+
+  @Test
+  void warnedTenMinutesBeforeTheMaximum() {
+    Trip trip = aTrip();
+
+    assertThat(trip.dueWarning(after(80, 0))).contains(OvertimeWarning.APPROACHING);
+    trip.warn(OvertimeWarning.APPROACHING, after(80, 0));
+    assertThat(trip.dueWarning(after(85, 0))).isEmpty();
+  }
+
+  @Test
+  void warnedAtTheMaximum() {
+    Trip trip = aTrip();
+    trip.warn(OvertimeWarning.APPROACHING, after(80, 0));
+
+    assertThat(trip.dueWarning(after(90, 0))).contains(OvertimeWarning.LIMIT_REACHED);
+    trip.warn(OvertimeWarning.LIMIT_REACHED, after(90, 0));
+    assertThat(trip.dueWarning(after(100, 0))).isEmpty();
+  }
+
+  @Test
+  void aLateCheckSendsOnlyTheLimitWarning() {
+    Trip trip = aTrip();
+
+    assertThat(trip.dueWarning(after(95, 0))).contains(OvertimeWarning.LIMIT_REACHED);
+    trip.warn(OvertimeWarning.LIMIT_REACHED, after(95, 0));
+    assertThat(trip.dueWarning(after(95, 0))).isEmpty();
+  }
+
+  @Test
+  void anEndedTripIsNotWarned() {
+    Trip trip = aTrip();
+    trip.end(BERTH, after(85, 0), TripPrice.NO_HOLD_FEE);
+
+    assertThat(trip.dueWarning(after(85, 0))).isEmpty();
   }
 }

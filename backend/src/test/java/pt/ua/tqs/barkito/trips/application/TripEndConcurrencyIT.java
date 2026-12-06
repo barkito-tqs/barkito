@@ -41,7 +41,7 @@ import pt.ua.tqs.barkito.trips.repository.TripRepository;
  * both in it at once. The real services and PostgreSQL; the database is shared with the other
  * tests, so the dock and the boats here are this test's own.
  */
-@SpringBootTest
+@SpringBootTest(properties = OvertimeWarningJob.ENABLED + "=false")
 @ImportTestcontainers(PostgresTestcontainer.class)
 class TripEndConcurrencyIT {
 

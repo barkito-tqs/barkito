@@ -1,6 +1,7 @@
 package pt.ua.tqs.barkito.trips.repository;
 
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -23,4 +24,16 @@ public interface TripRepository extends JpaRepository<Trip, UUID> {
   @Query("select trip from Trip trip where trip.customerId = :customerId and trip.status = :status")
   Optional<Trip> findLockedByCustomerIdAndStatus(
       @Param("customerId") String customerId, @Param("status") TripStatus status);
+
+  /** The ids of the trips in a status whose end user has not yet been warned of the maximum. */
+  @Query("select trip.id from Trip trip where trip.status = :status and trip.warnedLimitAt is null")
+  List<UUID> findIdsByStatusAndWarnedLimitAtIsNull(@Param("status") TripStatus status);
+
+  /**
+   * A trip locked until the transaction ends, so that warning it and ending it queue; the second
+   * then finds it as the first left it.
+   */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select trip from Trip trip where trip.id = :id")
+  Optional<Trip> findLockedById(@Param("id") UUID id);
 }

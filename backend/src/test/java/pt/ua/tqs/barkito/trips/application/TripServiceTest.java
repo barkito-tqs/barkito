@@ -38,6 +38,7 @@ import pt.ua.tqs.barkito.trips.models.Trip;
 import pt.ua.tqs.barkito.trips.models.TripRules;
 import pt.ua.tqs.barkito.trips.models.TripStatus;
 import pt.ua.tqs.barkito.trips.port.BoatControl;
+import pt.ua.tqs.barkito.trips.port.TripNotifier;
 import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
 import pt.ua.tqs.barkito.trips.repository.TripRepository;
 
@@ -67,6 +68,8 @@ class TripServiceTest {
 
   @Mock private DockService docks;
 
+  @Mock private TripNotifier notifier;
+
   private final Clock clock = Clock.fixed(ENDED, ZoneId.of("Europe/Lisbon"));
   private TripService service;
   private Boat boat;
@@ -74,7 +77,8 @@ class TripServiceTest {
 
   @BeforeEach
   void aCustomerOnATripInABoatMooredInABerth() {
-    service = new TripService(trips, reservations, boats, docks, boatControl, deposits, clock);
+    service =
+        new TripService(trips, reservations, boats, docks, boatControl, deposits, notifier, clock);
     BoatStatus moored = new BoatStatus(80, BERTH, null, false, true, List.of());
     boat =
         Boat.restore(

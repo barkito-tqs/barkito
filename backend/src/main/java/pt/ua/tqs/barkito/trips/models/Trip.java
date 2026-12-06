@@ -155,6 +155,41 @@ public class Trip {
     this.priceCents = price.totalCents();
   }
 
+  /**
+   * BR12: the warning the end user is owed now, if any: {@link OvertimeWarning#LIMIT_REACHED} once
+   * the trip reaches its maximum, otherwise {@link OvertimeWarning#APPROACHING} once it is {@link
+   * TripRules#WARNING_BEFORE_MAX} from it. Each is owed once, and an ended trip owes none.
+   */
+  public Optional<OvertimeWarning> dueWarning(Instant now) {
+    if (status != TripStatus.IN_PROGRESS) {
+      return Optional.empty();
+    }
+    Duration elapsed = Duration.between(startedAt, now);
+    Duration max = Duration.ofMinutes(maxMinutes);
+    if (elapsed.compareTo(max) >= 0) {
+      return warnedLimitAt == null ? Optional.of(OvertimeWarning.LIMIT_REACHED) : Optional.empty();
+    }
+    if (elapsed.compareTo(max.minus(TripRules.WARNING_BEFORE_MAX)) >= 0
+        && warnedApproachingAt == null) {
+      return Optional.of(OvertimeWarning.APPROACHING);
+    }
+    return Optional.empty();
+  }
+
+  /**
+   * Records that the end user was sent {@code warning} now. The limit warning also stands for the
+   * earlier one, so a check that comes late does not send both.
+   */
+  public void warn(OvertimeWarning warning, Instant now) {
+    Objects.requireNonNull(now);
+    if (warning == OvertimeWarning.LIMIT_REACHED) {
+      this.warnedLimitAt = now;
+    }
+    if (warnedApproachingAt == null) {
+      this.warnedApproachingAt = now;
+    }
+  }
+
   public UUID id() {
     return id;
   }
