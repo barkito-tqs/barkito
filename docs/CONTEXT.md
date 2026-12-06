@@ -56,7 +56,7 @@ _Avoid_: Station, hub, marina, port
 The dock a boat is registered to.
 
 **Berth**:
-A numbered place at a dock where one boat moors and charges. Every berth has a charger.
+A numbered place at a dock where one boat moors and charges. Every berth has a charger. Telemetry does not report it: the end user chooses it when a trip ends, and the operator when a boat is activated.
 _Avoid_: Slot, spot, mooring, bay
 
 **Berth in service**:
@@ -77,7 +77,7 @@ Where a boat is in its lifecycle: `INACTIVE`, `CHARGING`, `AVAILABLE`, `RESERVED
 _Avoid_: Status (that is the telemetry reading)
 
 **Telemetry reading**:
-What a boat reports about itself: battery level, berth, position, locked, plugged in, faults. The latest reading of a boat is its **boat status**.
+What a boat reports about itself: battery level, the dock it is at, position, locked, plugged in, faults. The latest reading of a boat is its **boat status**. A boat is plugged in when it is locked at a dock.
 _Avoid_: Event, ping, heartbeat
 
 **Battery level**:

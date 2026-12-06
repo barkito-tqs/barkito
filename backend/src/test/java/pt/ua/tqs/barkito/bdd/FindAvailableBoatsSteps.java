@@ -30,8 +30,7 @@ import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 
 /**
  * Steps of find_available_boats.feature (US-09). Boats are placed straight in the repositories,
- * because telemetry (US-07, BRK-45) is what sets the state, battery and berth in the running
- * system.
+ * because telemetry (US-07, BRK-45) is what sets the state, battery and dock in the running system.
  */
 public class FindAvailableBoatsSteps {
 
@@ -63,7 +62,7 @@ public class FindAvailableBoatsSteps {
     UUID dockId = fleet.dock(dock);
     int number = berthsUsed.merge(dock, 1, Integer::sum);
     Berth berth = berths.save(Berth.create(dockId, number));
-    BoatStatus reading = new BoatStatus(battery, berth.id(), null, true, false, List.of());
+    BoatStatus reading = new BoatStatus(battery, dockId, null, true, false, List.of());
     Boat boat =
         boats.save(
             Boat.restore(

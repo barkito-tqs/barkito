@@ -4,10 +4,10 @@ import java.util.List;
 import java.util.UUID;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 
-/** The latest telemetry reading of a boat. Berth, latitude and longitude are null when unknown. */
+/** The latest telemetry reading of a boat. Dock, latitude and longitude are null when unknown. */
 public record BoatStatusResponse(
     int batteryPercent,
-    UUID berthId,
+    UUID dockId,
     Double latitude,
     Double longitude,
     boolean locked,
@@ -19,7 +19,7 @@ public record BoatStatusResponse(
     Double longitude = status.position() == null ? null : status.position().longitude();
     return new BoatStatusResponse(
         status.batteryPercent(),
-        status.berthId(),
+        status.dockId(),
         latitude,
         longitude,
         status.locked(),

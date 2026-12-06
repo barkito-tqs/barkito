@@ -118,17 +118,19 @@ public class DockService {
   }
 
   /**
-   * BR14: the berth a boat reports being moored in, locked until the caller's transaction ends, so
-   * that of two trips ending in it at once the second sees the first one's boat there.
+   * BR14, BR19: the berths of the dock that can take a boat now, in service and free, by number.
+   */
+  @Transactional(readOnly = true)
+  public List<Berth> freeBerthsAt(UUID dockId) {
+    return berths.findFreeByDockId(dockId);
+  }
+
+  /**
+   * BR14: the berth the end user chose, locked until the caller's transaction ends, so that of two
+   * trips ending in it at once the second sees the first one's boat there.
    */
   public Optional<Berth> lockBerth(UUID berthId) {
     return berths.findLockedById(berthId);
-  }
-
-  /** The dock a berth belongs to, for example where a boat is moored now. */
-  @Transactional(readOnly = true)
-  public Optional<UUID> findDockOfBerth(UUID berthId) {
-    return berths.findById(berthId).map(Berth::dockId);
   }
 
   private DockDetails withBerths(Dock dock) {

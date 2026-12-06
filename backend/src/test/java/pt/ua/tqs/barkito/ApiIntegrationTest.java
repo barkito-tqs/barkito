@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito;
 import static io.restassured.RestAssured.given;
 
 import io.restassured.http.ContentType;
+import io.restassured.response.ValidatableResponse;
 import io.restassured.specification.RequestSpecification;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -176,11 +177,20 @@ public abstract class ApiIntegrationTest {
   }
 
   /**
-   * The boat reports, as its telemetry would, that it is moored in the berth and plugged in at 80
+   * The boat reports, as its telemetry would, that it is at the dock, locked and plugged in at 80
    * %. Telemetry reaches the application through MQTT, not the REST API, so it is recorded here.
    */
-  protected void reportMooredAndPluggedIn(String code, UUID berth) {
-    boatService.recordStatus(code, new BoatStatus(80, berth, null, true, true, List.of()));
+  protected void reportPluggedInAt(String code, UUID dock) {
+    boatService.recordStatus(code, new BoatStatus(80, dock, null, true, true, List.of()));
+  }
+
+  /** The operator activates the boat in the berth (US-05, BR19). */
+  protected ValidatableResponse activate(UUID boat, UUID berth) {
+    return as(Role.OPERATOR)
+        .contentType(ContentType.JSON)
+        .body(Map.of("berthId", berth.toString()))
+        .post("/api/v1/boats/{id}/activation", boat)
+        .then();
   }
 
   /** A Standard boat that is AVAILABLE, set up through the API as an operator would. */
@@ -188,8 +198,8 @@ public abstract class ApiIntegrationTest {
     UUID dock = registerDock();
     String code = newBoatCode();
     UUID boat = registerBoat(code, dock);
-    reportMooredAndPluggedIn(code, berthOf(dock));
-    as(Role.OPERATOR).post("/api/v1/boats/{id}/activation", boat).then().statusCode(200);
+    reportPluggedInAt(code, dock);
+    activate(boat, berthOf(dock)).statusCode(200);
     return boat;
   }
 

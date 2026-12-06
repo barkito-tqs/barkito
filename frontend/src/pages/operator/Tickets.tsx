@@ -1,7 +1,7 @@
 import { Ticket as TicketIcon } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { loadTickets, useStore } from '../../api/store';
+import { ApiError, loadTechnicians, loadTickets, reassignTicket, useStore } from '../../api/store';
 import { Pagination, usePage } from '../../components/Pagination';
 import { TicketDeadline } from '../../components/TicketDeadline';
 import { Alert, Empty, PageHead, Stat } from '../../components/ui';
@@ -13,7 +13,10 @@ import { useNow } from '../../lib/useNow';
 /** Tickets from the API have a UUID; its first characters are enough to tell them apart here. */
 const SHORT_ID_LENGTH = 8;
 
-/** US-21, US-24: tickets from the REST API with technician and SLA deadline; overdue ones stand out. */
+/**
+ * US-21, US-23, US-24: tickets from the REST API with technician and SLA deadline; overdue ones
+ * stand out, and an open ticket can be handed to another technician.
+ */
 export function Tickets() {
   const now = useNow(30_000);
   const tickets = useStore((s) => s.tickets);
@@ -23,6 +26,7 @@ export function Tickets() {
   const docks = useStore((s) => s.docks);
   const [params] = useSearchParams();
   const showClosed = params.get('view') === 'closed';
+  const [reassignError, setReassignError] = useState<string | null>(null);
 
   const list = tickets
     .filter((t) => (showClosed ? t.closedAt : !t.closedAt))
@@ -33,7 +37,17 @@ export function Tickets() {
 
   useEffect(() => {
     void loadTickets();
+    void loadTechnicians();
   }, []);
+
+  async function reassign(ticketId: string, technicianId: string) {
+    setReassignError(null);
+    try {
+      await reassignTicket(ticketId, technicianId);
+    } catch (e) {
+      setReassignError(e instanceof ApiError ? e.message : 'The ticket could not be reassigned.');
+    }
+  }
 
   const technicianOf = (t: Ticket) =>
     t.technicianName ?? technicians.find((x) => x.id === t.technicianId)?.name ?? 'Unassigned';
@@ -43,9 +57,10 @@ export function Tickets() {
       <PageHead
         eyebrow="Maintenance"
         title="Tickets"
-        lead="Tickets open and are assigned automatically when a boat needs a technician."
+        lead="Tickets open and are assigned automatically when a boat needs a technician. Reassign one when its technician is unavailable."
       />
       {error && <Alert tone="danger">{error}</Alert>}
+      {reassignError && <Alert tone="danger">{reassignError}</Alert>}
       <dl className="stats">
         <Stat label="Open" value={open.length} />
         <Stat
@@ -128,7 +143,34 @@ export function Tickets() {
                         )}
                       </span>
                     </td>
-                    <td data-label="Technician">{technicianOf(t)}</td>
+                    <td data-label="Technician">
+                      {t.closedAt ? (
+                        technicianOf(t)
+                      ) : (
+                        <>
+                          <label className="visually-hidden" htmlFor={`assign-${t.id}`}>
+                            Technician for ticket {t.id.slice(0, SHORT_ID_LENGTH)}
+                          </label>
+                          <select
+                            id={`assign-${t.id}`}
+                            className="select select-compact"
+                            value={t.technicianId ?? ''}
+                            onChange={(e) => void reassign(t.id, e.target.value)}
+                          >
+                            {t.technicianId === null && (
+                              <option value="" disabled>
+                                Unassigned
+                              </option>
+                            )}
+                            {technicians.map((x) => (
+                              <option key={x.id} value={x.id}>
+                                {x.name}
+                              </option>
+                            ))}
+                          </select>
+                        </>
+                      )}
+                    </td>
                     <td className="small muted note-cell" data-label="Last note">
                       {t.notes.at(-1) ?? '—'}
                     </td>

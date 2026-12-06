@@ -54,7 +54,7 @@ The "Tables" column is the target; the ones marked (planned) do not exist yet.
 ## Constraints the database must guard
 
 - `boat.code` is unique (US-03); `boat.unlock_code` will be unique too (US-12, planned).
-- One boat per berth (BR14): intended as a unique `boat.berth_id`, but not enforced yet (see the deviations); ending a trip (US-13) checks it with the berth row locked.
+- One boat per berth (BR14, BR19): a unique index on `boat.berth_id` where it is set (V13); ending a trip (US-13) and activating a boat (US-05) also check it with the berth row locked.
 - `berth (dock_id, number)` is unique.
 - `dock.name` is unique ignoring case (a unique index on `lower(name)`), and a dock has from 1 to 10 berths (US-04).
 - A trip ends only in a free berth with `in_service = true` (BR14); the berths in service of a dock are counted, not stored.
@@ -82,7 +82,7 @@ The migrations follow the code, which reached some tables before the stories tha
 | `boat` status columns (`battery_level`, `latitude`, `longitude`, `plugged_in`) | nullable | `not null` battery and charger | A boat has no reading until the first telemetry arrives. |
 | `boat.locked`, `boat.faults` | added; `faults` is `text[]` | not in the first ER | They are part of the last reading the boat keeps. Fault strings are free text; an array keeps a comma inside a fault. |
 | Coordinates (`dock`, `boat`) | `double precision` | `decimal(9,6)` | The code reads and writes doubles. |
-| `boat.berth_id` | plain index `boat_berth`, no FK, no unique constraint | unique FK to `berth.id` | It copies the last telemetry reading, which is stored even when its berth is unknown or reported by another boat. BR14 is checked when a trip ends (US-13), with the berth row locked, so no constraint was added. |
+| `boat.dock_id` | plain index `boat_dock`, no FK | absent | Part of the last telemetry reading (V13): the dock the boat reports being at, stored as reported even when Barkito does not know the dock. Telemetry never reports the berth. |
 | `boat.unlock_code`, `boat.last_reading_at`, `boat.retirement_reason` | absent | in the DBML | Added with US-12, US-07 and US-06. |
 | `ticket.arrived_at`, `ticket.problem_report_id` | absent | in the DBML | Added with US-25 and US-38. |
 | `ticket_note.text` | `varchar(1000)` | `varchar` | A length limit on a note. |

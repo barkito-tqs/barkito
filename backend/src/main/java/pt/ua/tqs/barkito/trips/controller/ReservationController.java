@@ -17,7 +17,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
-import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.trips.application.NoActiveReservationException;
@@ -36,13 +35,10 @@ public class ReservationController {
 
   private final ReservationService reservations;
   private final BoatService boats;
-  private final DockService docks;
 
-  public ReservationController(
-      ReservationService reservations, BoatService boats, DockService docks) {
+  public ReservationController(ReservationService reservations, BoatService boats) {
     this.reservations = reservations;
     this.boats = boats;
-    this.docks = docks;
   }
 
   @Operation(
@@ -107,11 +103,7 @@ public class ReservationController {
 
   private ReservationResponse toResponse(Reservation reservation) {
     Optional<Boat> boat = boats.findById(reservation.boatId());
-    UUID dockId =
-        boat.flatMap(Boat::status)
-            .map(BoatStatus::berthId)
-            .flatMap(docks::findDockOfBerth)
-            .orElse(null);
+    UUID dockId = boat.flatMap(Boat::status).map(BoatStatus::dockId).orElse(null);
     return ReservationResponse.from(reservation, boat.map(Boat::code).orElse(null), dockId);
   }
 }
