@@ -21,7 +21,7 @@
 		<sonar.coverage.exclusions>**/payments/adapter/stripe/**</sonar.coverage.exclusions>
 		<cucumber.version>8.1.0</cucumber.version>
 		<!-- Spring Boot 4 no longer manages REST Assured -->
-		<rest-assured.version>6.3.0</rest-assured.version>
+		<rest-assured.version>7.0.0</rest-assured.version>
 		<archunit.version>1.5.1</archunit.version>
 		<json-schema-validator.version>3.0.9</json-schema-validator.version>
 		<springdoc.version>3.2.1</springdoc.version>
