@@ -15,37 +15,39 @@ while IFS= read -r line || [ -n "$line" ]; do
   [[ "$line" =~ ^([A-Z_][A-Z0-9_]*)=(.*)$ ]] || { echo "Malformed line in $env_file: $line" >&2; exit 1; }
   export "${BASH_REMATCH[1]}=${BASH_REMATCH[2]}"
 done < "$env_file"
-: "${BARKITO_DEMO_JWT_SECRET:?BARKITO_DEMO_JWT_SECRET is missing from $env_file}"
-web_port=${BARKITO_WEB_PORT:-80}
+public_url=${BARKITO_PUBLIC_URL:-https://deti-tqs-03.ua.pt}
+public_url=${public_url%/}
+https_port=${BARKITO_HTTPS_PORT:-443}
+tls_dir=${BARKITO_TLS_DIR:-/opt/barkito/tls}
+export BARKITO_PUBLIC_URL=$public_url BARKITO_TLS_DIR=$tls_dir
 
-# Until the identity provider (US-01), the web UI acts as each persona with a token per role.
-# Deploys happen once per iteration, so the tokens outlive the gap between two deploys.
-readonly TOKEN_LIFETIME_SECONDS=$((60 * 24 * 3600))
-readonly ROLES=(END_USER OPERATOR TECHNICIAN CLIENT_MANAGER ADMIN)
-
-base64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
-
-# Subject dev-<role>: the seeded technician's id.
-mint_token() {
-  local role=$1 now header payload signature
-  now=$(date +%s)
-  header=$(printf '{"alg":"HS256","typ":"JWT"}' | base64url)
-  payload=$(printf '{"iss":"barkito-demo","sub":"dev-%s","iat":%d,"exp":%d,"realm_access":{"roles":["%s"]}}' \
-    "${role,,}" "$now" "$((now + TOKEN_LIFETIME_SECONDS))" "$role" | base64url)
-  # The secret is read from the environment, not argv, so other users of the VM cannot see it in ps.
-  signature=$(printf '%s.%s' "$header" "$payload" | python3 -c '
-import hashlib, hmac, os, sys
-key = os.environ["BARKITO_DEMO_JWT_SECRET"].encode()
-sys.stdout.buffer.write(hmac.new(key, sys.stdin.buffer.read(), hashlib.sha256).digest())' \
-    | base64url)
-  printf '%s.%s.%s' "$header" "$payload" "$signature"
-}
-
-tokens=""
-for role in "${ROLES[@]}"; do
-  tokens+="${tokens:+,}\"$role\":\"$(mint_token "$role")\""
-done
-export BARKITO_DEMO_TOKENS="{$tokens}"
+# D20: the web serves HTTPS with a self-signed certificate. It is made the first time and kept in
+# tls_dir, outside the checkout, so the browser's warning does not come back with every deploy. It
+# is made again only if it does not match the host of the public address any more.
+public_hostport=${public_url#*://}
+public_hostport=${public_hostport%%/*}
+public_host=${public_hostport%%:*}
+public_port=443
+[[ "$public_hostport" == *:* ]] && public_port=${public_hostport##*:}
+export BARKITO_PUBLIC_HOSTPORT=$public_hostport BARKITO_PUBLIC_PORT=$public_port
+if [[ "$public_host" =~ ^[0-9.]+$ ]]; then
+  san="IP:$public_host"
+  check=(-checkip "$public_host")
+else
+  san="DNS:$public_host"
+  check=(-checkhost "$public_host")
+fi
+if ! { [ -s "$tls_dir/tls.crt" ] && [ -s "$tls_dir/tls.key" ] \
+    && openssl x509 -in "$tls_dir/tls.crt" -noout "${check[@]}" > /dev/null; }; then
+  echo "Making a self-signed certificate for $public_host in $tls_dir"
+  mkdir -p "$tls_dir"
+  openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=$public_host" \
+    -addext "subjectAltName=$san" -keyout "$tls_dir/tls.key" -out "$tls_dir/tls.crt" 2> /dev/null
+  # The web container's nginx runs as another user and has to read the key. The certificate is
+  # self-signed and serves a demo, so the key is not worth more than that.
+  chmod 755 "$tls_dir"
+  chmod 644 "$tls_dir/tls.key" "$tls_dir/tls.crt"
+fi
 
 compose=(docker compose
   --project-directory "$repo_root"
@@ -79,15 +81,19 @@ trap rollback EXIT
 echo "Deploying $(git -C "$repo_root" rev-parse --short HEAD)"
 "${compose[@]}" up --detach --build --wait --remove-orphans
 
-curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 3 \
-  "http://localhost:$web_port/" > /dev/null
-docks=$(curl --fail --silent --show-error -H "Authorization: Bearer $(mint_token OPERATOR)" \
-  "http://localhost:$web_port/api/v1/docks")
-# The first dock of DevDockSeeder, whose fixed id the web UI also uses.
-readonly SEEDED_DOCK_ID=d0c0a000-0000-4000-8000-000000000001
-grep --quiet "$SEEDED_DOCK_ID" <<< "$docks" \
-  || { echo "Smoke test: GET /api/v1/docks has no dock $SEEDED_DOCK_ID (demo seed data)" >&2; exit 1; }
+# Smoke test, through the web's HTTPS (the certificate is self-signed, hence --insecure). `up --wait`
+# has already checked that every container is healthy. Nothing is minted to log in with, so it checks
+# that Keycloak answers with the public issuer and that the API refuses a request without a token.
+web=https://localhost:$https_port
+discovery=$(curl --fail --silent --show-error --insecure --retry 10 --retry-connrefused --retry-delay 3 \
+  "$web/auth/realms/barkito/.well-known/openid-configuration")
+grep --quiet "\"issuer\":\"$public_url/auth/realms/barkito\"" <<< "$discovery" \
+  || { echo "Smoke test: Keycloak's issuer is not $public_url/auth/realms/barkito" >&2; exit 1; }
+status=$(curl --silent --show-error --insecure --output /dev/null --write-out '%{http_code}' \
+  "$web/api/v1/docks")
+[ "$status" = 401 ] \
+  || { echo "Smoke test: GET /api/v1/docks without a token answered $status, not 401" >&2; exit 1; }
 
 trap - EXIT
 docker image prune --force > /dev/null
-echo "Deployed: web UI on port $web_port"
+echo "Deployed: $public_url"

@@ -727,7 +727,9 @@
       "clientAuthenticatorType": "client-secret",
       "redirectUris": [
         "http://localhost:5173/*",
-        "http://localhost:3000/*"
+        "http://localhost:3000/*",
+        "https://deti-tqs-03.ua.pt/*",
+        "https://localhost:8443/*"
       ],
       "webOrigins": [
         "+"
