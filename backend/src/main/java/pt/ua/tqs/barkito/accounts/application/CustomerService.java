@@ -1,6 +1,8 @@
 package pt.ua.tqs.barkito.accounts.application;
 
 import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -16,6 +18,12 @@ import pt.ua.tqs.barkito.accounts.repository.CustomerRepository;
 @Service
 @Transactional
 public class CustomerService {
+
+  // Temporary: until the profile comes from the token, every account is registered with these
+  // values, the same ones the V10 migration gives to the accounts that already existed.
+  private static final String PLACEHOLDER_NAME = "Unknown";
+  private static final String PLACEHOLDER_EMAIL_DOMAIN = "@invalid";
+  private static final LocalDate PLACEHOLDER_BIRTH_DATE = LocalDate.of(1990, 1, 1);
 
   private final CustomerRepository customers;
   private final Clock clock;
@@ -73,7 +81,20 @@ public class CustomerService {
   }
 
   private Customer register(String idpSubject) {
-    customers.registerIfAbsent(Customer.register(idpSubject).id(), idpSubject);
+    Customer account =
+        Customer.register(
+            idpSubject,
+            PLACEHOLDER_NAME,
+            idpSubject + PLACEHOLDER_EMAIL_DOMAIN,
+            PLACEHOLDER_BIRTH_DATE,
+            Instant.now(clock));
+    customers.registerIfAbsent(
+        account.id(),
+        idpSubject,
+        account.name(),
+        account.email(),
+        account.birthDate(),
+        account.createdAt());
     return customers.findByIdpSubject(idpSubject).orElseThrow();
   }
 

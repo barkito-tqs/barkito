@@ -56,6 +56,9 @@ public class ReserveBoatSteps {
   /** A saved card that is still valid (BR2), with the fake gateway's test card expiry. */
   private static final YearMonth CARD_EXPIRY = YearMonth.of(2034, 12);
 
+  private static final LocalDate BIRTH_DATE = LocalDate.of(2001, 3, 4);
+  private static final Instant REGISTERED_AT = Instant.parse("2026-11-05T10:15:30Z");
+
   @Autowired private MockMvc mockMvc;
 
   @Autowired private DevTokens devTokens;
@@ -119,11 +122,20 @@ public class ReserveBoatSteps {
   /** Stores the account as if the card had been saved through the wallet (US-16). */
   private void saveAccount(String subject, boolean withCard, int debtCents) {
     Customer account =
-        customers.findByIdpSubject(subject).orElseGet(() -> Customer.register(subject));
+        customers
+            .findByIdpSubject(subject)
+            .orElseGet(
+                () ->
+                    Customer.register(
+                        subject, "Ana Silva", "ana@example.com", BIRTH_DATE, REGISTERED_AT));
     customers.save(
         Customer.restore(
             account.id(),
             subject,
+            account.name(),
+            account.email(),
+            account.birthDate(),
+            account.createdAt(),
             "cus_test",
             withCard ? "pm_test" : null,
             withCard ? CARD_EXPIRY : null,

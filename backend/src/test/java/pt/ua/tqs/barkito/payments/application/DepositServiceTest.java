@@ -20,6 +20,7 @@ import static pt.ua.tqs.barkito.payments.models.PaymentStatus.FAILED;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -59,7 +60,17 @@ class DepositServiceTest {
   @BeforeEach
   void setUp() {
     Customer customer =
-        Customer.restore(CUSTOMER_ID, "user", "cus_1", "pm_1", YearMonth.of(2034, 12), 0);
+        Customer.restore(
+            CUSTOMER_ID,
+            "user",
+            "Ana",
+            "ana@example.com",
+            LocalDate.EPOCH,
+            Instant.EPOCH,
+            "cus_1",
+            "pm_1",
+            YearMonth.of(2034, 12),
+            0);
     lenient().when(customers.findOrRegister("user")).thenReturn(customer);
     lenient().when(customers.find(CUSTOMER_ID)).thenReturn(customer);
     lenient()
@@ -217,7 +228,18 @@ class DepositServiceTest {
   void anExcessWithNoSavedCardBecomesDebtWithoutCallingTheGateway() {
     depositOf(STANDARD_DEPOSIT);
     when(customers.find(CUSTOMER_ID))
-        .thenReturn(Customer.restore(CUSTOMER_ID, "user", "cus_1", null, null, 0));
+        .thenReturn(
+            Customer.restore(
+                CUSTOMER_ID,
+                "user",
+                "Ana",
+                "ana@example.com",
+                LocalDate.EPOCH,
+                Instant.EPOCH,
+                "cus_1",
+                null,
+                null,
+                0));
 
     service.settle(TRIP, STANDARD_DEPOSIT + 1);
 

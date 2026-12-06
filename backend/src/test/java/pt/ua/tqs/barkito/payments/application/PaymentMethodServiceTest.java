@@ -64,11 +64,23 @@ class PaymentMethodServiceTest {
             call -> {
               UUID id = call.getArgument(0);
               String subject = call.getArgument(1);
-              stored.putIfAbsent(subject, Customer.restore(id, subject, null, null, null, 0));
+              stored.putIfAbsent(
+                  subject,
+                  Customer.restore(
+                      id,
+                      subject,
+                      call.getArgument(2),
+                      call.getArgument(3),
+                      call.getArgument(4),
+                      call.getArgument(5),
+                      null,
+                      null,
+                      null,
+                      0));
               return null;
             })
         .when(repository)
-        .registerIfAbsent(any(), anyString());
+        .registerIfAbsent(any(), anyString(), any(), any(), any(), any());
     return repository;
   }
 

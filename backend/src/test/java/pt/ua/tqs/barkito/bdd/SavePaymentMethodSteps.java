@@ -75,6 +75,10 @@ public class SavePaymentMethodSteps {
         Customer.restore(
             saved.id(),
             subject,
+            saved.name(),
+            saved.email(),
+            saved.birthDate(),
+            saved.createdAt(),
             saved.gatewayCustomerId(),
             saved.paymentMethodId(),
             saved.paymentMethodExpiry(),
@@ -92,6 +96,10 @@ public class SavePaymentMethodSteps {
         Customer.restore(
             saved.id(),
             subject,
+            saved.name(),
+            saved.email(),
+            saved.birthDate(),
+            saved.createdAt(),
             saved.gatewayCustomerId(),
             saved.paymentMethodId(),
             YearMonth.of(year, month),
