@@ -8,8 +8,10 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
 
 /**
  * The WebSocket endpoint of the web UI: STOMP over a plain WebSocket at {@value #ENDPOINT}, with an
- * in-memory broker for the {@code /topic} destinations. Who may connect and subscribe is decided in
- * the accounts module, from the token sent in the STOMP CONNECT frame.
+ * in-memory broker for the {@code /topic} destinations, sent to every subscriber, and the {@code
+ * /queue} destinations, sent to one user through the {@value #USER_PREFIX} prefix (BRK-65). Who may
+ * connect and subscribe is decided in the accounts module, from the token sent in the STOMP CONNECT
+ * frame; a user is named after the subject of that token.
  */
 @Configuration
 @EnableWebSocketMessageBroker
@@ -18,6 +20,10 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
   static final String ENDPOINT = "/api/v1/ws";
 
   static final String TOPICS = "/topic";
+
+  static final String QUEUES = "/queue";
+
+  static final String USER_PREFIX = "/user";
 
   @Override
   public void registerStompEndpoints(StompEndpointRegistry registry) {
@@ -28,6 +34,7 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
   @Override
   public void configureMessageBroker(MessageBrokerRegistry registry) {
-    registry.enableSimpleBroker(TOPICS);
+    registry.enableSimpleBroker(TOPICS, QUEUES);
+    registry.setUserDestinationPrefix(USER_PREFIX);
   }
 }
