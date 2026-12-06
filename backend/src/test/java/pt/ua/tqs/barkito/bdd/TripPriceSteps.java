@@ -17,9 +17,9 @@ import pt.ua.tqs.barkito.trips.models.TripPrice;
 import pt.ua.tqs.barkito.trips.models.TripRules;
 
 /**
- * Steps for trip_price.feature (US-18, BRK-56). They price trips and convert reservations directly,
- * since there are no trips yet: unlocking (US-12) and ending a trip (US-13) will call the same
- * code.
+ * Steps for trip_price.feature (US-18, BRK-56) and the prices of overtime.feature (BRK-65). They
+ * price trips and convert reservations directly, since there are no trips yet: unlocking (US-12)
+ * and ending a trip (US-13) will call the same code.
  */
 public class TripPriceSteps {
 
@@ -47,6 +47,25 @@ public class TripPriceSteps {
             minutesAndSeconds(lasted),
             TripRules.DEFAULT.maxMinutes(),
             TripPrice.NO_HOLD_FEE);
+  }
+
+  @When("a trip on a {word} boat with a maximum of {int} minutes lasts {word}")
+  public void aTripWithAMaximumLasts(String type, int maxMinutes, String lasted) {
+    price =
+        TripPrice.of(
+            BoatType.valueOf(type), minutesAndSeconds(lasted), maxMinutes, TripPrice.NO_HOLD_FEE);
+  }
+
+  @Then(
+      "the trip charges {bigdecimal} € to unlock, {int} minutes for {bigdecimal} € and {int}"
+          + " minutes of overtime for {bigdecimal} €")
+  public void theTripChargesApart(
+      BigDecimal unlock, int normal, BigDecimal normalCost, int overtime, BigDecimal overtimeCost) {
+    assertThat(euros(price.unlockCents())).isEqualByComparingTo(unlock);
+    assertThat(price.normalMinutes()).isEqualTo(normal);
+    assertThat(euros(price.minutesCents())).isEqualByComparingTo(normalCost);
+    assertThat(price.overtimeMinutes()).isEqualTo(overtime);
+    assertThat(euros(price.overtimeCents())).isEqualByComparingTo(overtimeCost);
   }
 
   @Given("a {word} boat is reserved")

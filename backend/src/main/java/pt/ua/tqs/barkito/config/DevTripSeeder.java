@@ -65,6 +65,7 @@ public class DevTripSeeder implements ApplicationRunner {
   private final DepositService deposits;
   private final PaymentGateway gateway;
   private final Clock clock;
+  private final TripRules rules;
 
   public DevTripSeeder(
       BoatRepository boats,
@@ -73,7 +74,8 @@ public class DevTripSeeder implements ApplicationRunner {
       CustomerService customers,
       DepositService deposits,
       PaymentGateway gateway,
-      Clock clock) {
+      Clock clock,
+      TripRules rules) {
     this.boats = boats;
     this.berths = berths;
     this.trips = trips;
@@ -81,6 +83,7 @@ public class DevTripSeeder implements ApplicationRunner {
     this.deposits = deposits;
     this.gateway = gateway;
     this.clock = clock;
+    this.rules = rules;
   }
 
   @Override
@@ -114,7 +117,7 @@ public class DevTripSeeder implements ApplicationRunner {
                 boat.id(),
                 BoatType.STANDARD,
                 clock.instant().minus(ON_THE_WATER_FOR),
-                TripRules.DEFAULT.maxMinutes()));
+                rules.maxMinutes()));
     deposits.hold(DEV_END_USER, trip.id(), BoatType.STANDARD);
   }
 }

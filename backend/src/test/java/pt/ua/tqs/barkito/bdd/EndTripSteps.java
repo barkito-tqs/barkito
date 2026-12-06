@@ -234,7 +234,7 @@ public class EndTripSteps {
     response
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("ENDED"))
-        .andExpect(jsonPath("$.priceCents").value(cents(price)));
+        .andExpect(jsonPath("$.price.totalCents").value(cents(price)));
   }
 
   @Then("a lock command is sent to the boat {string}")

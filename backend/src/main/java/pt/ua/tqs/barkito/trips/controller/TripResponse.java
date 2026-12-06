@@ -11,7 +11,8 @@ import pt.ua.tqs.barkito.trips.models.TripStatus;
 
 /**
  * A trip as the end user sees it, with the code painted on the boat, its state and its battery now
- * (null before its first telemetry reading). Once it ends, when, and its price in cents (US-13).
+ * (null before its first telemetry reading), and the maximum duration before overtime (BR12). Once
+ * it ends, when, and the breakdown of its price (US-13, BRK-65); null while there is none.
  */
 public record TripResponse(
     UUID id,
@@ -23,7 +24,8 @@ public record TripResponse(
     TripStatus status,
     Instant startedAt,
     Instant endedAt,
-    Integer priceCents) {
+    int maxMinutes,
+    TripPriceResponse price) {
 
   static TripResponse from(TripDetails details) {
     Trip trip = details.trip();
@@ -37,6 +39,7 @@ public record TripResponse(
         trip.status(),
         trip.startedAt(),
         trip.endedAt(),
-        trip.priceCents());
+        trip.maxMinutes(),
+        trip.price().map(TripPriceResponse::from).orElse(null));
   }
 }

@@ -12,6 +12,7 @@ import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.payments.application.DepositService;
 import pt.ua.tqs.barkito.payments.port.PaymentGateway;
+import pt.ua.tqs.barkito.trips.models.TripRules;
 import pt.ua.tqs.barkito.trips.repository.TripRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -33,7 +34,15 @@ class DevTripSeederTest {
   @Test
   void seedsNothingWhenTheDepositWouldGoToARealGateway() {
     DevTripSeeder seeder =
-        new DevTripSeeder(boats, berths, trips, customers, deposits, stripe, Clock.systemUTC());
+        new DevTripSeeder(
+            boats,
+            berths,
+            trips,
+            customers,
+            deposits,
+            stripe,
+            Clock.systemUTC(),
+            TripRules.DEFAULT);
 
     seeder.run(null);
 
