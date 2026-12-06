@@ -31,6 +31,8 @@ The Flyway migrations in `backend/src/main/resources/db/migration` create 11 of 
 | `V7__trip.sql` | `trip` (US-13: from unlock to its end in a berth, with its price) |
 | `V8__trip_reservation.sql` | `trip.reservation_id` (US-18: the reservation a trip started from, whose hold fee is added to its price) |
 | `V9__hold_fee.sql` | `payment.reservation_id`, kind `HOLD_FEE` and status `PENDING` (US-19: the hold fee of a reservation that ended without a trip); `payment.trip_id` becomes nullable, and exactly one of the two is set |
+| `V11__trip_overtime.sql` | `trip.max_minutes` (default 90), `warned_approaching_at`, `warned_limit_at`, and the price breakdown `unlock_cents`, `normal_minutes`, `minutes_cents`, `overtime_minutes`, `overtime_cents`, `hold_fee_cents` (US-20, BR12: the maximum a trip started with, when its end user was warned, and its price shown apart) |
+| `V12__trip_overtime_checks.sql` | drops the default of `trip.max_minutes` and checks that it is more than 10, that the price breakdown is stored whole or not at all, and that it adds up to `price_cents` (BRK-65) |
 
 The other tables in the DBML (`telemetry_reading`, `problem_report`, `sla_policy`, `usage_rules`, `boat_type_rules`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
 
@@ -74,7 +76,7 @@ The migrations follow the code, which reached some tables before the stories tha
 | `customer.payment_method_expiry` | the first day of the month | the month | A `date` column holds the expiry month (`YearMonthAsFirstDay`). |
 | `reservation.boat_type` | present, references `boat_type.code` | not in the first ER | The reservation records the type of the boat it held. |
 | `payment.trip_id` | no FK | references `trip.id` | The deposit tests hold deposits for trip ids with no `trip` row; the FK can come once unlocking (US-12) creates every trip. |
-| `trip` | `customer_id` as the token subject, `boat_type`, `end_berth_id`, `price_cents`, `version`, `reservation_id` (V8); no docks, `passengers`, `end_reason` or price breakdown | the DBML `trip` | US-13 needed only the end in a berth and the BR11 price; unlocking (US-12), overtime (US-20) and the trip-ending stories (US-14, US-15) add the rest. |
+| `trip` | `customer_id` as the token subject, `boat_type`, `end_berth_id`, `price_cents` (the total), `version`, `reservation_id` (V8); `max_minutes`, the warning times and the breakdown as `unlock_cents`, `normal_minutes`, `minutes_cents`, `overtime_minutes`, `overtime_cents`, `hold_fee_cents` (V11); no docks, `passengers` or `end_reason` | the DBML `trip` | US-13 needed only the end in a berth and the BR11 price, and overtime (US-20) added the maximum, the warnings and the breakdown; unlocking (US-12) and the trip-ending stories (US-14, US-15) add the rest. |
 | `ticket.technician_id` | nullable | `not null` | A ticket stays open and unassigned while no technician has room (BR17). |
 | `ticket.type` | no FK | FK to `sla_policy.ticket_type` | `sla_policy` is planned (US-26); the SLA values are code constants until then. |
 | `boat` status columns (`battery_level`, `latitude`, `longitude`, `plugged_in`) | nullable | `not null` battery and charger | A boat has no reading until the first telemetry arrives. |

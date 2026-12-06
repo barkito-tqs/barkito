@@ -2,6 +2,7 @@ import { AlertTriangle, Info, LogOut, Siren, X } from 'lucide-react';
 import { useEffect } from 'react';
 import { Link, NavLink, Navigate, Outlet, useNavigate } from 'react-router-dom';
 import { listenToOperatorAlerts } from '../api/alerts';
+import { connectNotices } from '../api/notices';
 import { dismissNotice, receiveOperatorAlert, useStore } from '../api/store';
 import markOnDark from '../assets/barkito-mark-on-dark.png';
 import mark from '../assets/barkito-mark.png';
@@ -22,7 +23,8 @@ const TONE_ICON = { info: Info, warning: AlertTriangle, danger: Siren };
 
 /**
  * WebSocket notices for the signed-in role: BR7 low-battery warnings and alerts, and the operator
- * alerts the backend pushes, such as an overdue ticket (US-24).
+ * alerts the backend pushes, such as an overdue ticket (US-24), and the end user's overtime warnings
+ * (BR12).
  */
 function Notices() {
   const { user } = useSession();
@@ -32,6 +34,7 @@ function Notices() {
     if (role !== 'OPERATOR') return;
     return listenToOperatorAlerts(receiveOperatorAlert);
   }, [role]);
+  useEffect(() => (role === 'END_USER' ? connectNotices() : undefined), [role]);
   const audience =
     user?.role === 'END_USER' ? 'USER' : user?.role === 'OPERATOR' ? 'OPERATOR' : null;
   const visible = notices.filter((n) => n.audience === audience).slice(-3);

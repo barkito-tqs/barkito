@@ -130,6 +130,9 @@ A boat left stationary during a trip, which ends the trip.
 **Overtime**:
 The minutes of a trip beyond the maximum trip duration.
 
+**Overtime warning**:
+The notice sent to an end user 10 minutes before the maximum trip duration and when it is reached.
+
 **Problem report**:
 What an end user reports about a boat when they end a trip.
 _Avoid_: Complaint, issue
