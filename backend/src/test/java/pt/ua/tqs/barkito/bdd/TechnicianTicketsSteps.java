@@ -11,6 +11,8 @@ import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +30,7 @@ import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
+import pt.ua.tqs.barkito.maintenance.models.MaintenanceRules;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
 import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
 import pt.ua.tqs.barkito.maintenance.models.TicketType;
@@ -47,6 +50,9 @@ public class TechnicianTicketsSteps {
 
   private static final int LOW_BATTERY_PERCENT = 12;
 
+  /** The day of the scenarios that set the time of day (US-24). */
+  static final LocalDate TODAY = LocalDate.of(2026, 12, 1);
+
   private final MockMvc mockMvc;
   private final DevTokens devTokens;
   private final BoatRepository boats;
@@ -54,6 +60,8 @@ public class TechnicianTicketsSteps {
   private final FieldTechnicianRepository technicians;
   private final SimulatedTelemetrySource telemetry;
   private final ScenarioFleet fleet;
+  private final MaintenanceRules rules;
+  private final TestClock clock;
 
   /** The ticket each scenario gave each boat; a boat may get more tickets later. */
   private final Map<String, UUID> ticketOfBoat = new HashMap<>();
@@ -67,7 +75,9 @@ public class TechnicianTicketsSteps {
       TicketRepository tickets,
       FieldTechnicianRepository technicians,
       SimulatedTelemetrySource telemetry,
-      ScenarioFleet fleet) {
+      ScenarioFleet fleet,
+      MaintenanceRules rules,
+      TestClock clock) {
     this.mockMvc = mockMvc;
     this.devTokens = devTokens;
     this.boats = boats;
@@ -75,12 +85,33 @@ public class TechnicianTicketsSteps {
     this.technicians = technicians;
     this.telemetry = telemetry;
     this.fleet = fleet;
+    this.rules = rules;
+    this.clock = clock;
   }
 
   @Given("I have a {word} ticket for the boat {string} due in {int} hour(s)")
   public void iHaveATicket(String type, String code, int hours) {
     FieldTechnician me = technicians.findByIdpSubject(MY_SUBJECT).orElseThrow();
     openTicket(me, TicketType.valueOf(type), code, hours);
+  }
+
+  /** US-24: a ticket opened today at that time, with the SLA deadline of its type (BR18). */
+  @Given("I have a {word} ticket for the boat {string} opened at {string}")
+  public void iHaveATicketOpenedAt(String type, String code, String time) {
+    FieldTechnician me = technicians.findByIdpSubject(MY_SUBJECT).orElseThrow();
+    TicketType ticketType = TicketType.valueOf(type);
+    Boat boat = waitingBoat(ticketType, code);
+    Ticket ticket =
+        tickets.save(
+            Ticket.open(
+                boat.id(),
+                ticketType,
+                me.id(),
+                today(time),
+                rules.slaPolicyFor(ticketType),
+                rules.operatingHours(),
+                clock.getZone()));
+    ticketOfBoat.put(code, ticket.id());
   }
 
   @Given(
@@ -170,13 +201,7 @@ public class TechnicianTicketsSteps {
   }
 
   private void openTicket(FieldTechnician technician, TicketType type, String code, int hours) {
-    BoatState waiting =
-        type == TicketType.CHARGE ? BoatState.CHARGE_REQUIRED : BoatState.REPAIR_REQUIRED;
-    BoatStatus reading = new BoatStatus(LOW_BATTERY_PERCENT, null, null, true, false, List.of());
-    Boat boat =
-        boats.save(
-            Boat.restore(
-                UUID.randomUUID(), code, BoatType.STANDARD, fleet.homeDock(), waiting, reading));
+    Boat boat = waitingBoat(type, code);
     Instant now = Instant.now();
     Ticket ticket =
         tickets.save(
@@ -193,7 +218,27 @@ public class TechnicianTicketsSteps {
     ticketOfBoat.put(code, ticket.id());
   }
 
-  private Ticket ticketOf(String code) {
+  /** A boat in the state that waits for a ticket of this type. */
+  private Boat waitingBoat(TicketType type, String code) {
+    BoatState waiting =
+        switch (type) {
+          case CHARGE -> BoatState.CHARGE_REQUIRED;
+          case TOW -> BoatState.TOW_REQUIRED;
+          case RETURN -> BoatState.RETURN_REQUIRED;
+          case REPAIR -> BoatState.REPAIR_REQUIRED;
+        };
+    BoatStatus reading = new BoatStatus(LOW_BATTERY_PERCENT, null, null, true, false, List.of());
+    return boats.save(
+        Boat.restore(
+            UUID.randomUUID(), code, BoatType.STANDARD, fleet.homeDock(), waiting, reading));
+  }
+
+  /** Today at a time of day such as "10:00" or "12:00:01", in the scenarios' zone. */
+  Instant today(String time) {
+    return TODAY.atTime(LocalTime.parse(time)).atZone(clock.getZone()).toInstant();
+  }
+
+  Ticket ticketOf(String code) {
     return tickets.findById(ticketOfBoat.get(code)).orElseThrow();
   }
 

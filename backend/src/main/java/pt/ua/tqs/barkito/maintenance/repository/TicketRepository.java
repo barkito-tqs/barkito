@@ -1,6 +1,7 @@
 package pt.ua.tqs.barkito.maintenance.repository;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,6 +24,9 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
 
   /** The tickets in a status that have no technician, ordered by SLA deadline. */
   List<Ticket> findByStatusAndTechnicianIdIsNullOrderByDueAtAsc(TicketStatus status);
+
+  /** The tickets in a status past their SLA deadline that are not marked overdue yet (US-24). */
+  List<Ticket> findByStatusAndOverdueAtIsNullAndDueAtBefore(TicketStatus status, Instant now);
 
   /** Whether the boat has a ticket of this type in this status. */
   boolean existsByBoatIdAndTypeAndStatus(UUID boatId, TicketType type, TicketStatus status);

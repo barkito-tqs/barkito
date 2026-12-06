@@ -1,4 +1,4 @@
-import type { Boat, BoatType, Dock } from './types';
+import type { Boat, BoatType, Dock, Ticket } from './types';
 
 /** Default values of the business rules (Product Specification 3.2). */
 export const RULES = {
@@ -22,6 +22,14 @@ export const RULES = {
   /** US-04, BRK-321: a dock has at most 10 berths. */
   maxBerthsPerDock: 10,
 } as const;
+
+/**
+ * US-24: an open ticket past its SLA deadline (BR18). The backend's mark counts first, so a ticket
+ * shows as overdue as soon as the backend alerts, whatever the time on this device.
+ */
+export function isOverdue(ticket: Ticket, now: number): boolean {
+  return !ticket.closedAt && (ticket.overdue === true || ticket.dueAt < now);
+}
 
 export function isBookable(boat: Boat): boolean {
   return boat.state === 'AVAILABLE' && boat.battery >= RULES.minBattery;

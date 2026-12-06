@@ -5,6 +5,7 @@ import { ApiError, loadBoats, registerBoat, useStore } from '../../api/store';
 import { BoatRows } from '../../components/BoatRows';
 import { PAGE_SIZE, Pagination, usePage } from '../../components/Pagination';
 import { Alert, Dialog, Empty, PageHead, Stat } from '../../components/ui';
+import { isOverdue } from '../../domain/rules';
 import type { BoatState, BoatType } from '../../domain/types';
 import { useNow } from '../../lib/useNow';
 
@@ -37,7 +38,7 @@ export function Fleet() {
   const shown = boats.filter((b) => filter.states.length === 0 || filter.states.includes(b.state));
   const count = (states: BoatState[]) => boats.filter((b) => states.includes(b.state)).length;
   const { page, pages, rows } = usePage(shown, PAGE_SIZE);
-  const overdue = tickets.filter((t) => !t.closedAt && t.dueAt < now).length;
+  const overdue = tickets.filter((t) => isOverdue(t, now)).length;
 
   useEffect(() => {
     void loadBoats();

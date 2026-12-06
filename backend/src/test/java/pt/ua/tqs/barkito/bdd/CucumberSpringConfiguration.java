@@ -11,7 +11,10 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import pt.ua.tqs.barkito.PostgresTestcontainer;
 
-/** Runs the Gherkin scenarios against the whole application through MockMvc. */
+/**
+ * Runs the Gherkin scenarios against the whole application through MockMvc. The clock is one the
+ * scenarios can set, and the operator alerts are recorded instead of pushed over WebSocket.
+ */
 @CucumberContextConfiguration
 @SpringBootTest
 @ImportTestcontainers(PostgresTestcontainer.class)
@@ -19,7 +22,7 @@ import pt.ua.tqs.barkito.PostgresTestcontainer;
 @Import(CucumberSpringConfiguration.ScenarioClock.class)
 public class CucumberSpringConfiguration {
 
-  /** Replaces the application clock with one the scenarios can set. */
+  /** Replaces the application clock and the alert channel. */
   @TestConfiguration
   static class ScenarioClock {
 
@@ -27,6 +30,12 @@ public class CucumberSpringConfiguration {
     @Primary
     TestClock testClock() {
       return new TestClock(ZoneId.of("Europe/Lisbon"));
+    }
+
+    @Bean
+    @Primary
+    RecordingAlertChannel recordingAlertChannel() {
+      return new RecordingAlertChannel();
     }
   }
 }

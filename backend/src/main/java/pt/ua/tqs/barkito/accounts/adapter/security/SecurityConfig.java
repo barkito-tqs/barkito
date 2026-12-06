@@ -1,6 +1,8 @@
 package pt.ua.tqs.barkito.accounts.adapter.security;
 
+import com.nimbusds.jwt.JWTParser;
 import jakarta.servlet.DispatcherType;
+import java.text.ParseException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,6 +13,8 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationProvider;
 import org.springframework.security.oauth2.server.resource.authentication.JwtIssuerAuthenticationManagerResolver;
@@ -40,6 +44,10 @@ class SecurityConfig {
                         "/v3/api-docs/**",
                         "/swagger-ui/**",
                         "/swagger-ui.html")
+                    .permitAll()
+                    // US-24: the WebSocket handshake; the STOMP CONNECT frame carries the token
+                    // and StompSecurityConfig checks it and each subscription
+                    .requestMatchers(HttpMethod.GET, "/api/v1/ws")
                     .permitAll()
                     .requestMatchers("/api/v1/boats/**")
                     .hasRole(Role.OPERATOR.name())
@@ -83,17 +91,51 @@ class SecurityConfig {
    */
   static JwtIssuerAuthenticationManagerResolver issuerResolver(List<TrustedIssuer> trustedIssuers) {
     Map<String, AuthenticationManager> managers = new HashMap<>();
-    for (TrustedIssuer trusted : trustedIssuers) {
-      JwtAuthenticationProvider provider = new JwtAuthenticationProvider(trusted.decoder());
-      provider.setJwtAuthenticationConverter(roles());
-      if (managers.put(trusted.issuer(), provider::authenticate) != null) {
-        throw new IllegalStateException("Two trusted issuers share the issuer " + trusted.issuer());
-      }
-    }
+    byIssuer(trustedIssuers)
+        .forEach(
+            (issuer, decoder) -> {
+              JwtAuthenticationProvider provider = new JwtAuthenticationProvider(decoder);
+              provider.setJwtAuthenticationConverter(roles());
+              managers.put(issuer, provider::authenticate);
+            });
     return new JwtIssuerAuthenticationManagerResolver(managers::get);
   }
 
-  private static JwtAuthenticationConverter roles() {
+  /**
+   * Decodes a token with the decoder of its own {@code iss}, for callers without an HTTP request,
+   * such as the STOMP CONNECT frame. A token from any other issuer, or one that is not a JWT, is
+   * refused.
+   */
+  static JwtDecoder issuerDecoder(List<TrustedIssuer> trustedIssuers) {
+    Map<String, JwtDecoder> decoders = byIssuer(trustedIssuers);
+    return token -> {
+      JwtDecoder decoder = decoders.get(issuerOf(token));
+      if (decoder == null) {
+        throw new BadJwtException("The issuer of the token is not trusted.");
+      }
+      return decoder.decode(token);
+    };
+  }
+
+  private static Map<String, JwtDecoder> byIssuer(List<TrustedIssuer> trustedIssuers) {
+    Map<String, JwtDecoder> decoders = new HashMap<>();
+    for (TrustedIssuer trusted : trustedIssuers) {
+      if (decoders.put(trusted.issuer(), trusted.decoder()) != null) {
+        throw new IllegalStateException("Two trusted issuers share the issuer " + trusted.issuer());
+      }
+    }
+    return decoders;
+  }
+
+  private static String issuerOf(String token) {
+    try {
+      return JWTParser.parse(token).getJWTClaimsSet().getIssuer();
+    } catch (ParseException e) {
+      throw new BadJwtException("The token is not a JWT.", e);
+    }
+  }
+
+  static JwtAuthenticationConverter roles() {
     JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
     converter.setJwtGrantedAuthoritiesConverter(new RealmRolesConverter());
     return converter;

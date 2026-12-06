@@ -10,7 +10,8 @@ import pt.ua.tqs.barkito.maintenance.models.TicketType;
 
 /**
  * A ticket; the technician is null when none could be assigned, the on-site deadline exists for
- * TOW, and the closing time once the ticket is closed.
+ * TOW, and the closing time once the ticket is closed. Overdue once it missed its SLA deadline
+ * (US-24), even if it was closed afterwards.
  */
 public record TicketResponse(
     UUID id,
@@ -24,6 +25,7 @@ public record TicketResponse(
     Instant dueAt,
     Instant onSiteDueAt,
     Instant closedAt,
+    boolean overdue,
     List<TicketNoteResponse> notes) {
 
   static TicketResponse from(TicketDetails details) {
@@ -40,6 +42,7 @@ public record TicketResponse(
         ticket.dueAt(),
         ticket.onSiteDueAt(),
         ticket.closedAt(),
+        ticket.isOverdue(),
         details.notes().stream().map(TicketNoteResponse::from).toList());
   }
 }
