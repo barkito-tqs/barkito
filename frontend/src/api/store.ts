@@ -492,8 +492,21 @@ export function retireBoat(boatId: string) {
   set({ boats: patchBoat(boatId, { state: 'RETIRED', dockId: null, berth: null }) });
 }
 
-export function reassignTicket(ticketId: string, technicianId: string) {
-  set({ tickets: state.tickets.map((t) => (t.id === ticketId ? { ...t, technicianId } : t)) });
+/**
+ * US-23: hands an open ticket to another technician. A closed ticket (409) or an unknown ticket or
+ * technician (404) comes back as ApiError, and the tickets are reloaded, since the ticket may have
+ * closed meanwhile.
+ */
+export async function reassignTicket(ticketId: string, technicianId: string): Promise<void> {
+  let response: TicketResponse;
+  try {
+    response = await http.put<TicketResponse>(`/tickets/${ticketId}/technician`, { technicianId });
+  } catch (e) {
+    void loadTickets();
+    throw e;
+  }
+  const ticket = toTicket(response);
+  set({ tickets: state.tickets.map((t) => (t.id === ticket.id ? ticket : t)) });
 }
 
 /** A Field Technician as the REST API returns it (/api/v1/technicians). */

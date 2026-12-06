@@ -157,4 +157,13 @@ class TicketTest {
         OperatingHours.DEFAULT,
         ZONE);
   }
+
+  @Test
+  void aClosedTicketCannotBeReassigned() {
+    Ticket closed = charge();
+    closed.close(TEN_AM);
+
+    assertThatThrownBy(() -> closed.reassignTo(UUID.randomUUID()))
+        .isInstanceOf(TicketActionRefusedException.class);
+  }
 }

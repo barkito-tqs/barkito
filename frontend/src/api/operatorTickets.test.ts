@@ -1,4 +1,10 @@
-import { getState, loadTickets, receiveOperatorAlert, type TicketResponse } from './store';
+import {
+  getState,
+  loadTickets,
+  reassignTicket,
+  receiveOperatorAlert,
+  type TicketResponse,
+} from './store';
 
 const TOW: TicketResponse = {
   id: '7c1e0000-0000-4000-8000-000000000001',
@@ -101,5 +107,27 @@ describe("the operator's tickets from the REST API (BRK-679)", () => {
     await vi.waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith('/api/v1/tickets', expect.anything()),
     );
+  });
+  it('reassigns a ticket to another technician through the API (US-23)', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(reply(200, [TOW]))
+      .mockResolvedValueOnce(
+        reply(200, { ...TOW, technicianId: 'rui', technicianName: 'Rui Matos' }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    await loadTickets();
+
+    await reassignTicket(TOW.id, 'rui');
+
+    expect(fetchMock.mock.calls[1][0]).toBe(`/api/v1/tickets/${TOW.id}/technician`);
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({
+      method: 'PUT',
+      body: JSON.stringify({ technicianId: 'rui' }),
+    });
+    expect(getState().tickets.find((t) => t.id === TOW.id)).toMatchObject({
+      technicianId: 'rui',
+      technicianName: 'Rui Matos',
+    });
   });
 });
