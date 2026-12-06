@@ -8,8 +8,23 @@ import type { BoatState, BoatType } from '../domain/types';
 import { ApiError, http } from './http';
 
 /**
- * The user's trip, with the boat's state and battery now (null before its first reading). Once it
- * ends, `endedAt` and the price in cents are set (BR11).
+ * The price of an ended trip, shown apart: the unlock fee, the minutes up to the maximum, the
+ * overtime minutes past it and the hold fee of its reservation, then the total, in cents (BR8,
+ * BR11, BR12).
+ */
+export interface ApiTripPrice {
+  unlockCents: number;
+  normalMinutes: number;
+  minutesCents: number;
+  overtimeMinutes: number;
+  overtimeCents: number;
+  holdFeeCents: number;
+  totalCents: number;
+}
+
+/**
+ * The user's trip, with the boat's state and battery now (null before its first reading) and its
+ * maximum duration before overtime (BR12). Once it ends, `endedAt` and the price are set (BR11).
  */
 export interface ApiTrip {
   id: string;
@@ -21,7 +36,8 @@ export interface ApiTrip {
   status: 'IN_PROGRESS' | 'ENDED';
   startedAt: string;
   endedAt: string | null;
-  priceCents: number | null;
+  maxMinutes: number;
+  price: ApiTripPrice | null;
 }
 
 interface FreeBerthsResponse {

@@ -14,6 +14,7 @@ import {
   freeBerthsPerDock,
   tripEndRefusalOf,
   type ApiTrip,
+  type ApiTripPrice,
   type DockFreeBerths,
   type NearestDock,
 } from '../../api/trips';
@@ -21,11 +22,15 @@ import { CanalMap } from '../../components/CanalMap';
 import { Alert, Battery, Empty, PageHead, TypeChip } from '../../components/ui';
 import { PRICES, formatCents, holdFee, tripCharges } from '../../domain/pricing';
 import { batteryAlert } from '../../domain/rules';
+import type { BoatType } from '../../domain/types';
 import { formatClock, formatDuration, formatTime } from '../../lib/format';
 import { useNow } from '../../lib/useNow';
 
 /** How often a reservation past its expiry is asked again while the server still holds it. */
 const EXPIRY_RETRY_MS = 5000;
+
+/** BR12: how long before the maximum the end user is warned of overtime. */
+const WARNING_BEFORE_MAX_MINUTES = 10;
 
 /** Ids of the ended reservations whose notice this device already showed (US-11). */
 const SEEN_NOTICES_KEY = 'barkito.seenReservationNotices';
@@ -143,12 +148,7 @@ export function MyTrip() {
               {formatDuration(Date.parse(ended.endedAt ?? '') - Date.parse(ended.startedAt))}
             </p>
           </header>
-          <dl className="facts">
-            <div className="total">
-              <dt>Total</dt>
-              <dd>{formatCents(ended.priceCents ?? 0)}</dd>
-            </div>
-          </dl>
+          {ended.price && <Receipt type={ended.boatType} price={ended.price} />}
         </article>
         <div className="row">
           <Link to="/boats" className="btn btn-primary">
@@ -384,13 +384,47 @@ function useFreeBerths() {
   return docks;
 }
 
+/** The price of an ended trip, shown apart (BR8, BR11, BR12); overtime and the hold fee only when charged. */
+function Receipt({ type, price }: { type: BoatType; price: ApiTripPrice }) {
+  return (
+    <dl className="facts">
+      <div>
+        <dt>Unlock fee</dt>
+        <dd>{formatCents(price.unlockCents)}</dd>
+      </div>
+      <div>
+        <dt>
+          {price.normalMinutes} min × {formatCents(PRICES.perMinute[type])}
+        </dt>
+        <dd>{formatCents(price.minutesCents)}</dd>
+      </div>
+      {price.overtimeMinutes > 0 && (
+        <div>
+          <dt>{price.overtimeMinutes} min overtime</dt>
+          <dd>{formatCents(price.overtimeCents)}</dd>
+        </div>
+      )}
+      {price.holdFeeCents > 0 && (
+        <div>
+          <dt>Hold fee</dt>
+          <dd>{formatCents(price.holdFeeCents)}</dd>
+        </div>
+      )}
+      <div className="total">
+        <dt>Total</dt>
+        <dd>{formatCents(price.totalCents)}</dd>
+      </div>
+    </dl>
+  );
+}
+
 /**
  * The trip in progress (US-13). Telemetry decides where it ends (BR14), so the user only asks to
  * end it once the boat is moored in a free berth.
  */
 function TripInProgress({ trip, onEnded }: { trip: ApiTrip; onEnded: (t: ApiTrip) => void }) {
   const now = useNow();
-  const maxMinutes = useStore((s) => s.settings.maxTripMinutes);
+  const maxMinutes = trip.maxMinutes;
   const freeDocks = useFreeBerths();
   const [ending, setEnding] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -401,7 +435,7 @@ function TripInProgress({ trip, onEnded }: { trip: ApiTrip; onEnded: (t: ApiTrip
   const minutes = seconds / 60;
   const charges = tripCharges(trip.boatType, seconds, 0, maxMinutes);
   const alert = trip.batteryPercent === null ? 'NONE' : batteryAlert(trip.batteryPercent);
-  const warnAt = maxMinutes - 10;
+  const warnAt = maxMinutes - WARNING_BEFORE_MAX_MINUTES;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
