@@ -1,13 +1,18 @@
 import { Plus, Ship } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ApiError, loadBoats, registerBoat, useStore } from '../../api/store';
+import { ApiError, loadBoats, loadTickets, registerBoat, useStore } from '../../api/store';
 import { BoatRows } from '../../components/BoatRows';
 import { PAGE_SIZE, Pagination, usePage } from '../../components/Pagination';
 import { Alert, Dialog, Empty, PageHead, Stat } from '../../components/ui';
-import { isOverdue } from '../../domain/rules';
+import { TicketDeadline } from '../../components/TicketDeadline';
+import { ATTENTION_STATES, fleetByDock, isOverdue } from '../../domain/rules';
 import type { BoatState, BoatType } from '../../domain/types';
+import { TICKET_LABEL } from '../../lib/format';
 import { useNow } from '../../lib/useNow';
+
+/** US-30: how many of the most urgent open tickets the dashboard shows. */
+const URGENT_TICKETS = 5;
 
 const FILTERS: { value: string; label: string; states: BoatState[] }[] = [
   { value: 'all', label: 'All', states: [] },
@@ -16,20 +21,20 @@ const FILTERS: { value: string; label: string; states: BoatState[] }[] = [
     label: 'In service',
     states: ['AVAILABLE', 'RESERVED', 'IN_USE', 'CHARGING'],
   },
-  {
-    value: 'attention',
-    label: 'Needs attention',
-    states: ['CHARGE_REQUIRED', 'REPAIR_REQUIRED', 'TOW_REQUIRED', 'RETURN_REQUIRED'],
-  },
+  { value: 'attention', label: 'Needs attention', states: ATTENTION_STATES },
   { value: 'inactive', label: 'Inactive', states: ['INACTIVE', 'RETIRED'] },
 ];
 
-/** US-03, US-07, US-30: the fleet by state and dock, updated live from telemetry. Each boat opens on its own page. */
+/**
+ * US-03, US-07, US-30: the operator dashboard. The fleet by state and by dock, and the most urgent
+ * open tickets, updated live over WebSocket. Each boat opens on its own page.
+ */
 export function Fleet() {
   const now = useNow(30_000);
   const boats = useStore((s) => s.boats);
   const error = useStore((s) => s.boatsError);
   const tickets = useStore((s) => s.tickets);
+  const docks = useStore((s) => s.docks);
   const [params] = useSearchParams();
   const filter = FILTERS.find((f) => f.value === params.get('state')) ?? FILTERS[0];
   const [registering, setRegistering] = useState(false);
@@ -39,9 +44,14 @@ export function Fleet() {
   const count = (states: BoatState[]) => boats.filter((b) => states.includes(b.state)).length;
   const { page, pages, rows } = usePage(shown, PAGE_SIZE);
   const overdue = tickets.filter((t) => isOverdue(t, now)).length;
+  const urgent = tickets
+    .filter((t) => !t.closedAt)
+    .sort((a, b) => a.dueAt - b.dueAt)
+    .slice(0, URGENT_TICKETS);
 
   useEffect(() => {
     void loadBoats();
+    void loadTickets();
   }, []);
 
   return (
@@ -49,7 +59,7 @@ export function Fleet() {
       <PageHead
         eyebrow="Operations"
         title="Fleet"
-        lead="Boat states come from telemetry and update live."
+        lead="Boat states, battery levels and tickets update live."
         actions={
           <button type="button" className="btn btn-primary" onClick={() => setRegistering(true)}>
             <Plus aria-hidden="true" /> Register Boat
@@ -82,6 +92,76 @@ export function Fleet() {
 
       {error && <Alert tone="danger">{error}</Alert>}
       {message && <Alert tone="ok">{message}</Alert>}
+
+      <div className="grid-2">
+        <section className="card stack" aria-labelledby="by-dock">
+          <h2 id="by-dock">Boats by Dock</h2>
+          <table className="table">
+            <thead>
+              <tr>
+                <th scope="col">Dock</th>
+                <th scope="col">Available</th>
+                <th scope="col">Charging</th>
+                <th scope="col">Need attention</th>
+                <th scope="col">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {fleetByDock(docks, boats).map((row) => (
+                <tr key={row.dock?.id ?? 'canal'}>
+                  <th scope="row">
+                    {row.dock ? (
+                      <Link to={`/docks/${row.dock.id}`}>{row.dock.name}</Link>
+                    ) : (
+                      'On the canal'
+                    )}
+                  </th>
+                  <td className="num">{row.available}</td>
+                  <td className="num">{row.charging}</td>
+                  <td className="num">{row.attention}</td>
+                  <td className="num">{row.total}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
+        <section className="card stack" aria-labelledby="urgent-tickets">
+          <h2 id="urgent-tickets">Most Urgent Tickets</h2>
+          {urgent.length === 0 ? (
+            <p className="muted">No open tickets.</p>
+          ) : (
+            <table className="table">
+              <thead>
+                <tr>
+                  <th scope="col">Boat</th>
+                  <th scope="col">Technician</th>
+                  <th scope="col">Deadline</th>
+                </tr>
+              </thead>
+              <tbody>
+                {urgent.map((t) => (
+                  <tr key={t.id} className={isOverdue(t, now) ? 'row-late' : undefined}>
+                    <th scope="row">
+                      <span className="cell-stack">
+                        <span className="code" translate="no">
+                          {t.boatCode ?? boats.find((b) => b.id === t.boatId)?.code}
+                        </span>
+                        <span className="small muted">{TICKET_LABEL[t.type]}</span>
+                      </span>
+                    </th>
+                    <td>{t.technicianName ?? 'Unassigned'}</td>
+                    <td>
+                      <TicketDeadline ticket={t} now={now} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <Link to="/tickets">All tickets</Link>
+        </section>
+      </div>
 
       <div className="row between">
         <nav className="segmented" aria-label="Filter boats">

@@ -4,6 +4,7 @@ import {
   canReserveAt,
   canUnlockAt,
   fitsCapacity,
+  fleetByDock,
   freeBerths,
   isBookable,
   meetsMinimumAge,
@@ -118,5 +119,23 @@ describe('adding berths to a dock (BRK-321)', () => {
     expect(berthsLeftToAdd(dock({ berths: 4 }))).toBe(6);
     expect(berthsLeftToAdd(dock({ berths: 9 }))).toBe(1);
     expect(berthsLeftToAdd(dock({ berths: 10 }))).toBe(0);
+  });
+});
+
+describe('the fleet by dock (US-30)', () => {
+  it('counts the boats of each dock by what they need, then the boats out on the canal', () => {
+    const boats = [
+      boat({ id: 'b1', state: 'AVAILABLE' }),
+      boat({ id: 'b2', state: 'CHARGING' }),
+      boat({ id: 'b3', state: 'REPAIR_REQUIRED' }),
+      boat({ id: 'b4', state: 'RETIRED' }),
+      boat({ id: 'b5', state: 'IN_USE', dockId: null }),
+    ];
+
+    expect(fleetByDock([dock(), dock({ id: 'd2' })], boats)).toEqual([
+      { dock: dock(), available: 1, charging: 1, attention: 1, total: 3 },
+      { dock: dock({ id: 'd2' }), available: 0, charging: 0, attention: 0, total: 0 },
+      { dock: null, available: 0, charging: 0, attention: 0, total: 1 },
+    ]);
   });
 });
