@@ -64,7 +64,7 @@ The fleet publishes every change of a boat's state as a `BoatStateChanged` event
 - **Services** in `application` are `@Service` classes, one per aggregate or use case group (`BoatService`, `DockService`). They throw application exceptions such as `DockNotFoundException` or `DuplicateDockNameException`. The domain throws its own, such as `BoatTransitionRefusedException`.
 - **Controllers** map `/api/v1/<resource>`. They take `@Valid` request records and return response records built with `XResponse.from(...)`, never domain objects. They are documented with springdoc `@Operation`/`@ApiResponse`. An action on a resource is a `POST` to a sub-resource noun (`POST /boats/{id}/activation`).
 - **Errors** are RFC 9457 Problem Details. Each module has one `@RestControllerAdvice` (for example `FleetExceptionHandler`) that maps its exceptions: not found → 404, conflict with current state → 409, a broken business rule → 422, bean validation → 400.
-- **Security**: `SecurityConfig` grants every endpoint to exactly one role and refuses everything else (`denyAll`). Roles come from the JWT claim `realm_access.roles`. The resource server picks the validator by the token's `iss` (D7, `SecurityConfig`): Keycloak (`KeycloakJwtConfig`, RS256 with the JWKS, mandatory properties outside `dev`) in every profile, and `barkito-dev` (`DevJwtConfig`, HS256 with `barkito.dev.jwt-secret`) only in `dev`. Any other issuer is 401. See [Identity](#identity).
+- **Security**: `SecurityConfig` grants every endpoint to exactly one role and refuses everything else (`denyAll`). Roles come from the JWT claim `realm_access.roles`. The resource server picks the validator by the token's `iss` (`SecurityConfig`): Keycloak (`KeycloakJwtConfig`, RS256 with the JWKS, mandatory properties outside `dev`) in every profile, and `barkito-dev` (`DevJwtConfig`, HS256 with `barkito.dev.jwt-secret`) only in `dev`. Any other issuer is 401. See [Identity](#identity).
 - **Concurrency** is settled by the database, never by `synchronized` or an in-memory lock: `@Version` on `Boat` (optimistic lock, a boat is reserved once), unique indexes (one active reservation per customer, dock names ignoring case) and row locks for tickets (`TicketRepository.findLockedById`) for docks when berths are added (`DockRepository.findLockedById`) and for accounts when they change (`CustomerRepository.findLockedByIdpSubject`). An account is registered with `insert ... on conflict do nothing`, so two first requests of one user register it once. `BoatService.recordStatus` is `@Retryable`: a telemetry reading is retried, up to 3 attempts, when it hits an optimistic-lock conflict.
 - **Migrations**: the schema changes only through a new Flyway script (`V<n>__<module>.sql`); `spring.jpa.hibernate.ddl-auto=validate` makes the application refuse to start when an entity and the schema disagree.
 - **Dev profile**: `@Profile("dev")` beans seed data (`DevDockSeeder`, `DevBoatSeeder`, `DevTechnicianSeeder`, idempotent: they add only what is missing; `DevTripSeeder` puts the dev end user on a trip on `BK-T01`, moored in a free berth, until unlocking (US-12) exists, and only with the fake payment gateway) and configure the dev JWT decoder. Deployed environments must not run it.
@@ -86,7 +86,7 @@ Keycloak owns who people are; the database owns what they do in Barkito.
 4. The backend picks the validator by the token's `iss`, checks the signature and the issuer, and maps the roles (`SecurityConfig`, `RealmRolesConverter`).
 5. An end-user endpoint takes an `EndUserProfile` parameter. `EndUserProfileResolver` (`accounts/adapter/security`, the only place that reads an end user's token) builds it from the claims and calls `CustomerService.findOrRegister`, which creates the `Customer` on the first request and returns it afterwards. The controller never sees the token.
 
-### Trusted issuers (D7)
+### Trusted issuers
 
 | Profile | Keycloak (RS256, JWKS) | `barkito-dev` (HS256, `barkito.dev.jwt-secret`) |
 |---|---|---|
@@ -95,7 +95,7 @@ Keycloak owns who people are; the database owns what they do in Barkito.
 
 `JwtIssuerAuthenticationManagerResolver` holds one authentication manager per `TrustedIssuer`. A token whose `iss` is not in the map is 401.
 
-### Just-in-time provisioning (D8)
+### Just-in-time provisioning
 
 The account is born on the first authenticated end-user request. The alternatives were refused: a `/me` endpoint the web UI must call first (an end user who skips it, or a client that is not the web UI, would hit endpoints with no account), events from the identity provider (Keycloak needs a custom event listener for them, and a lost event leaves a user with no account), and SCIM (a protocol for syncing users from a directory, far more than this needs). Provisioning on the request needs nothing in Keycloak and cannot be skipped.
 
@@ -113,10 +113,10 @@ The `iss` of a token is the address the browser used to reach Keycloak, `http://
 
 How to deploy, open the demo and reach the admin console is in the [README](../README.md#deployment-environment-d4). The reasons behind the setup:
 
-- **Exposure (D15, D16).** nginx publishes only `/auth/realms/barkito/` and `/auth/resources/`; every other `/auth/` path is 404, so the admin console and the other realms are not public. Keycloak is published only on the VM's loopback.
-- **HTTPS (D20).** `keycloak-js` needs a secure context (WebCrypto for PKCE), which plain HTTP on a name other than `localhost` is not, so the VM serves HTTPS with a self-signed certificate.
+- **Exposure.** nginx publishes only `/auth/realms/barkito/` and `/auth/resources/`; every other `/auth/` path is 404, so the admin console and the other realms are not public. Keycloak is published only on the VM's loopback.
+- **HTTPS.** `keycloak-js` needs a secure context (WebCrypto for PKCE), which plain HTTP on a name other than `localhost` is not, so the VM serves HTTPS with a self-signed certificate.
 - **Hostname.** Keycloak runs with `KC_HOSTNAME_STRICT=false` and no fixed `KC_HOSTNAME`: a fixed hostname sent the admin console login, opened through the ssh tunnel, to the public address, where the master realm is closed. nginx instead sets the `X-Forwarded-*` headers to fixed values, so a client cannot change the issuer by sending its own.
-- **No persistence (D18).** Keycloak runs in `start` mode with `KC_DB=dev-file` and no volume: each deploy imports the realm again and registered accounts are lost, while `customer` rows stay in PostgreSQL keyed by `sub`. The real path is [BRK-1299](https://barkito-tqs.atlassian.net/browse/BRK-1299).
+- **No persistence.** Keycloak runs in `start` mode with `KC_DB=dev-file` and no volume: each deploy imports the realm again and registered accounts are lost, while `customer` rows stay in PostgreSQL keyed by `sub`. The real path is [BRK-1299](https://barkito-tqs.atlassian.net/browse/BRK-1299).
 
 ## Backend tests
 

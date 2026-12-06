@@ -127,7 +127,7 @@
 			<artifactId>testcontainers-junit-jupiter</artifactId>
 			<scope>test</scope>
 		</dependency>
-		<!-- KeycloakIT: the real Keycloak 26.8.2 with the committed realm (D11); 4.4.1 builds on Testcontainers 2.0.5 -->
+		<!-- KeycloakIT: the real Keycloak 26.8.2 with the committed realm; 4.4.1 builds on Testcontainers 2.0.5 -->
 		<dependency>
 			<groupId>com.github.dasniko</groupId>
 			<artifactId>testcontainers-keycloak</artifactId>

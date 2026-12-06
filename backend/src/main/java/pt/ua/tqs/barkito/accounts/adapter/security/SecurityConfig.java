@@ -78,16 +78,17 @@ class SecurityConfig {
   }
 
   /**
-   * Picks the validator by the {@code iss} of the token (D7). The issuers in the map are the only
-   * ones accepted; the resolver answers 401 for any other.
+   * Picks the validator by the {@code iss} of the token. The issuers in the map are the only ones
+   * accepted; the resolver answers 401 for any other.
    */
-  private static JwtIssuerAuthenticationManagerResolver issuerResolver(
-      List<TrustedIssuer> trustedIssuers) {
+  static JwtIssuerAuthenticationManagerResolver issuerResolver(List<TrustedIssuer> trustedIssuers) {
     Map<String, AuthenticationManager> managers = new HashMap<>();
     for (TrustedIssuer trusted : trustedIssuers) {
       JwtAuthenticationProvider provider = new JwtAuthenticationProvider(trusted.decoder());
       provider.setJwtAuthenticationConverter(roles());
-      managers.put(trusted.issuer(), provider::authenticate);
+      if (managers.put(trusted.issuer(), provider::authenticate) != null) {
+        throw new IllegalStateException("Two trusted issuers share the issuer " + trusted.issuer());
+      }
     }
     return new JwtIssuerAuthenticationManagerResolver(managers::get);
   }

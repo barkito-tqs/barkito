@@ -18,8 +18,8 @@ import pt.ua.tqs.barkito.accounts.models.IncompleteProfileException;
 /**
  * The only place that reads an end user's token. It turns the claims {@code sub}, {@code name},
  * {@code email} and {@code birthdate} into an {@link EndUserProfile} and makes sure the account
- * exists, so the account is born on the first authenticated request (D8). Only end-user endpoints
- * take an {@code EndUserProfile}, and they are already limited to the END_USER role (D3).
+ * exists, so the account is born on the first authenticated request. Only end-user endpoints take
+ * an {@code EndUserProfile}, and they are already limited to the END_USER role.
  */
 @Component
 class EndUserProfileResolver implements HandlerMethodArgumentResolver {
@@ -27,6 +27,8 @@ class EndUserProfileResolver implements HandlerMethodArgumentResolver {
   private static final String NAME = "name";
   private static final String EMAIL = "email";
   private static final String BIRTHDATE = "birthdate";
+  private static final String INVALID_BIRTHDATE =
+      "The token has no valid birthdate claim (yyyy-MM-dd).";
 
   private final CustomerService customers;
 
@@ -63,10 +65,14 @@ class EndUserProfileResolver implements HandlerMethodArgumentResolver {
   }
 
   private static LocalDate birthDate(Jwt token) {
+    String value = token.getClaimAsString(BIRTHDATE);
     try {
-      return LocalDate.parse(token.getClaimAsString(BIRTHDATE));
-    } catch (DateTimeException | NullPointerException e) {
-      throw new IncompleteProfileException("The token has no valid birthdate claim (yyyy-MM-dd).");
+      if (value == null || value.isBlank()) {
+        throw new IncompleteProfileException(INVALID_BIRTHDATE);
+      }
+      return LocalDate.parse(value);
+    } catch (DateTimeException e) {
+      throw new IncompleteProfileException(INVALID_BIRTHDATE);
     }
   }
 }

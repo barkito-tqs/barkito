@@ -16,7 +16,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: barkito
       # US-16: Stripe test-mode key; empty means the fake payment gateway (dev profile only)
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
-      # D7: public issuer the browser's tokens carry, and the JWKS reached inside the network
+      # Public issuer the browser's tokens carry, and the JWKS reached inside the network
       BARKITO_SECURITY_KEYCLOAK_ISSUER: http://localhost:8180/auth/realms/barkito
       BARKITO_SECURITY_KEYCLOAK_JWKSETURI: http://keycloak:8080/auth/realms/barkito/protocol/openid-connect/certs
     depends_on:

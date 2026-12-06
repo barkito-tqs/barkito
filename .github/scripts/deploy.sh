@@ -21,7 +21,7 @@ https_port=${BARKITO_HTTPS_PORT:-443}
 tls_dir=${BARKITO_TLS_DIR:-/opt/barkito/tls}
 export BARKITO_PUBLIC_URL=$public_url BARKITO_TLS_DIR=$tls_dir
 
-# D20: the web serves HTTPS with a self-signed certificate. It is made the first time and kept in
+# The web serves HTTPS with a self-signed certificate. It is made the first time and kept in
 # tls_dir, outside the checkout, so the browser's warning does not come back with every deploy. It
 # is made again only if it does not match the host of the public address any more.
 public_hostport=${public_url#*://}

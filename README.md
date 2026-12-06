@@ -108,4 +108,4 @@ All members are developers.
 - API documentation: Swagger UI at `/swagger-ui.html` on the running backend (locally <http://localhost:8080/swagger-ui.html>); OpenAPI document at `/v3/api-docs`
 - Static analysis dashboard: TBD
 - Observability dashboard: TBD
-- Deployed application: <http://deti-tqs-03.ua.pt> (university network or UA VPN only; available after the first deploy)
+- Deployed application: <https://deti-tqs-03.ua.pt> (university network or UA VPN only; available after the first deploy)

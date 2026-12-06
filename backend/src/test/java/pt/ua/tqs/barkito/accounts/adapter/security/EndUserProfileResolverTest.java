@@ -22,7 +22,7 @@ import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.accounts.models.EndUserProfile;
 import pt.ua.tqs.barkito.accounts.models.Role;
 
-/** The end user's profile comes from the token and is registered on the first request (D5, D8). */
+/** The end user's profile comes from the token and is registered on the first request. */
 @WebMvcTest(EndUserProfileResolverTest.ProbeController.class)
 @Import({SecuredWebMvcTestConfig.class, EndUserProfileResolverTest.ProbeController.class})
 class EndUserProfileResolverTest {
@@ -102,5 +102,42 @@ class EndUserProfileResolverTest {
     mockMvc.perform(get(PATH).with(endUserToken("1990-02-30"))).andExpect(status().isForbidden());
 
     verifyNoInteractions(customers);
+  }
+
+  @Test
+  void aTokenWithoutNameIsForbiddenAndRegistersNothing() throws Exception {
+    mockMvc
+        .perform(get(PATH).with(tokenWithout("name")))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.detail").value("The token has no name claim."));
+
+    verifyNoInteractions(customers);
+  }
+
+  @Test
+  void aTokenWithoutEmailIsForbiddenAndRegistersNothing() throws Exception {
+    mockMvc
+        .perform(get(PATH).with(tokenWithout("email")))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.detail").value("The token has no email claim."));
+
+    verifyNoInteractions(customers);
+  }
+
+  private static RequestPostProcessor tokenWithout(String missingClaim) {
+    return jwt()
+        .jwt(
+            token -> {
+              token
+                  .subject("92d0b955-6ff9-4b4e-b3de-84cd90a0fa73")
+                  .claim("birthdate", "1990-05-15");
+              if (!"name".equals(missingClaim)) {
+                token.claim("name", "Ana Silva");
+              }
+              if (!"email".equals(missingClaim)) {
+                token.claim("email", "ana@barkito.test");
+              }
+            })
+        .authorities(new SimpleGrantedAuthority("ROLE_" + Role.END_USER.name()));
   }
 }

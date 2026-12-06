@@ -5,9 +5,7 @@ import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.trips.models.CustomerProfile;
 import pt.ua.tqs.barkito.trips.port.CustomerProfiles;
 
-/**
- * Serves the profile from the account stored for the end user, with the birth date of the token.
- */
+/** Serves the profile from the account stored for the end user. */
 @Component
 public class AccountsCustomerProfiles implements CustomerProfiles {
 

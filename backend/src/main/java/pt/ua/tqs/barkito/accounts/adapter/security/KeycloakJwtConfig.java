@@ -9,10 +9,10 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 
 /**
- * Trusts the tokens of Keycloak (D7): RS256, with the keys read from the JWKS endpoint and the
- * public {@code iss} checked on every token. It does not use the issuer's discovery document,
- * because the browser-facing address of Keycloak does not resolve from inside the backend's
- * container, so the JWKS address is configured on its own.
+ * Trusts the tokens of Keycloak: RS256, with the keys read from the JWKS endpoint and the public
+ * {@code iss} checked on every token. It does not use the issuer's discovery document, because the
+ * browser-facing address of Keycloak does not resolve from inside the backend's container, so the
+ * JWKS address is configured on its own.
  *
  * <p>Outside {@code dev} both properties are mandatory: without them startup fails. In {@code dev}
  * they are optional, since the dev issuer alone is enough for running the backend from the IDE.

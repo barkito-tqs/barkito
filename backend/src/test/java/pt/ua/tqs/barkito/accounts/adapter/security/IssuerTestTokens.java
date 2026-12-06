@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.accounts.adapter.security;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.JWSSigner;
 import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jose.crypto.RSASSASigner;
 import com.nimbusds.jose.jwk.JWKSet;
@@ -65,8 +66,7 @@ final class IssuerTestTokens {
     }
   }
 
-  private static String sign(
-      com.nimbusds.jose.JWSSigner signer, JWSAlgorithm algorithm, String issuer, String role) {
+  private static String sign(JWSSigner signer, JWSAlgorithm algorithm, String issuer, String role) {
     JWTClaimsSet claims =
         new JWTClaimsSet.Builder()
             .subject("test-subject")

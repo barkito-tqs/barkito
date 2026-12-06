@@ -21,7 +21,7 @@ import pt.ua.tqs.barkito.accounts.repository.CustomerRepository;
 /**
  * Steps of register_and_sign_in.feature (US-01). The end user of each scenario has a subject of its
  * own, and the account the first request creates is removed afterwards. The first request goes to
- * an end-user endpoint, where the profile is created from the token (D8).
+ * an end-user endpoint, where the profile is created from the token.
  */
 public class RegisterAndSignInSteps {
 

@@ -26,12 +26,12 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 
 /**
- * The sign-in path end to end (D11): the real Keycloak 26.8.2 starts with the committed realm, and
- * the backend trusts its issuer and keys, as the Compose stack and the deploy configure it (D7).
- * The tokens are real: the web client has direct grants off in the realm, so the test turns them on
- * in the container only, never in the committed file. The application runs in a profile that is not
- * {@code dev}, so it has neither the {@code barkito-dev} issuer nor the sample data seeders: only
- * the Keycloak path is exercised, as in a deploy. The Stripe key and the dev signing secret are
+ * The sign-in path end to end: the real Keycloak 26.8.2 starts with the committed realm, and the
+ * backend trusts its issuer and keys, as the Compose stack and the deploy configure it. The tokens
+ * are real: the web client has direct grants off in the realm, so the test turns them on in the
+ * container only, never in the committed file. The application runs in a profile that is not {@code
+ * dev}, so it has neither the {@code barkito-dev} issuer nor the sample data seeders: only the
+ * Keycloak path is exercised, as in a deploy. The Stripe key and the dev signing secret are
  * placeholders, because the application and the shared token helper need a value, and this test
  * never calls Stripe nor signs a token.
  */

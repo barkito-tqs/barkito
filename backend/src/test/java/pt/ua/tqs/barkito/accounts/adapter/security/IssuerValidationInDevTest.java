@@ -18,7 +18,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.controller.DockController;
 
-/** In {@code dev}, with the Keycloak properties set, both issuers are trusted (D7). */
+/** In {@code dev}, with the Keycloak properties set, both issuers are trusted. */
 @WebMvcTest(DockController.class)
 @Import({SecurityConfig.class, KeycloakJwtConfig.class, DevJwtConfig.class})
 @ActiveProfiles("dev")

@@ -14,8 +14,8 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 
 /**
  * Trusts the issuer {@code barkito-dev}: HS256 tokens signed with the shared secret {@code
- * barkito.dev.jwt-secret}. Only the {@code dev} profile has it (D7); every other profile trusts
- * Keycloak alone.
+ * barkito.dev.jwt-secret}. Only the {@code dev} profile has it; every other profile trusts Keycloak
+ * alone.
  */
 @Configuration
 @Profile("dev")
