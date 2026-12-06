@@ -39,7 +39,8 @@ import pt.ua.tqs.barkito.maintenance.repository.TicketRepository;
  * US-21: opens a ticket whenever a boat enters a state that waits for a Field Technician, assigns
  * it (BR17) and gives it an SLA deadline (BR18). US-22: each technician works on their own tickets:
  * lists them, adds notes and closes them. US-24: a ticket past its SLA deadline is marked overdue
- * and the operator is alerted. Each use case is one transaction.
+ * and the operator is alerted. US-23: the operator reassigns an open ticket. Each use case is one
+ * transaction.
  */
 @Service
 @Transactional
@@ -269,6 +270,24 @@ public class TicketService {
     if (!wasOverdue && ticket.isOverdue()) {
       alertOverdue(ticket);
     }
+    return details(tickets.save(ticket), technician.name());
+  }
+
+  /**
+   * US-23: hands an open ticket to another technician, who then finds it in their list. The maximum
+   * of open tickets (BR17) does not apply: the operator decides. The ticket is read with a row
+   * lock, so a reassignment and a closing of the same ticket do not interleave.
+   */
+  public TicketDetails reassign(UUID ticketId, UUID technicianId) {
+    FieldTechnician technician =
+        technicians
+            .findById(technicianId)
+            .orElseThrow(() -> new FieldTechnicianNotFoundException(technicianId));
+    Ticket ticket =
+        tickets
+            .findLockedById(ticketId)
+            .orElseThrow(() -> TicketNotFoundException.noSuchTicket(ticketId));
+    ticket.reassignTo(technician.id());
     return details(tickets.save(ticket), technician.name());
   }
 

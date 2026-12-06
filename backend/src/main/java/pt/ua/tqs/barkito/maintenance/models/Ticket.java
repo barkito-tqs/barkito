@@ -147,6 +147,17 @@ public class Ticket {
   }
 
   /**
+   * US-23: the operator hands the open ticket to another technician, whatever their open tickets
+   * (BR17); its deadlines do not change. A closed ticket cannot be reassigned.
+   */
+  public void reassignTo(UUID newTechnicianId) {
+    if (!isOpen()) {
+      throw new TicketActionRefusedException("A closed ticket cannot be reassigned.");
+    }
+    assignTo(Objects.requireNonNull(newTechnicianId));
+  }
+
+  /**
    * BR18: marks the open ticket overdue when {@code at} is past its SLA deadline: closed at 2:00:00
    * of a 2-hour SLA it is met, at 2:00:01 breached. A ticket is marked once.
    *
