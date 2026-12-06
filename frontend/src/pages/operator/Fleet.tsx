@@ -93,71 +93,75 @@ export function Fleet() {
       {error && <Alert tone="danger">{error}</Alert>}
       {message && <Alert tone="ok">{message}</Alert>}
 
-      <div className="grid-2">
-        <section className="card stack" aria-labelledby="by-dock">
+      <div className="stack">
+        <section className="stack" aria-labelledby="by-dock">
           <h2 id="by-dock">Boats by Dock</h2>
-          <table className="table">
-            <thead>
-              <tr>
-                <th scope="col">Dock</th>
-                <th scope="col">Available</th>
-                <th scope="col">Charging</th>
-                <th scope="col">Need attention</th>
-                <th scope="col">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {fleetByDock(docks, boats).map((row) => (
-                <tr key={row.dock?.id ?? 'canal'}>
-                  <th scope="row">
-                    {row.dock ? (
-                      <Link to={`/docks/${row.dock.id}`}>{row.dock.name}</Link>
-                    ) : (
-                      'On the canal'
-                    )}
-                  </th>
-                  <td className="num">{row.available}</td>
-                  <td className="num">{row.charging}</td>
-                  <td className="num">{row.attention}</td>
-                  <td className="num">{row.total}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-
-        <section className="card stack" aria-labelledby="urgent-tickets">
-          <h2 id="urgent-tickets">Most Urgent Tickets</h2>
-          {urgent.length === 0 ? (
-            <p className="muted">No open tickets.</p>
-          ) : (
+          <div className="table-wrap">
             <table className="table">
               <thead>
                 <tr>
-                  <th scope="col">Boat</th>
-                  <th scope="col">Technician</th>
-                  <th scope="col">Deadline</th>
+                  <th scope="col">Dock</th>
+                  <th scope="col">Available</th>
+                  <th scope="col">Charging</th>
+                  <th scope="col">Need attention</th>
+                  <th scope="col">Total</th>
                 </tr>
               </thead>
               <tbody>
-                {urgent.map((t) => (
-                  <tr key={t.id} className={isOverdue(t, now) ? 'row-late' : undefined}>
+                {fleetByDock(docks, boats).map((row) => (
+                  <tr key={row.dock?.id ?? 'canal'}>
                     <th scope="row">
-                      <span className="cell-stack">
-                        <span className="code" translate="no">
-                          {t.boatCode ?? boats.find((b) => b.id === t.boatId)?.code}
-                        </span>
-                        <span className="small muted">{TICKET_LABEL[t.type]}</span>
-                      </span>
+                      {row.dock ? (
+                        <Link to={`/docks/${row.dock.id}`}>{row.dock.name}</Link>
+                      ) : (
+                        'On the canal'
+                      )}
                     </th>
-                    <td>{t.technicianName ?? 'Unassigned'}</td>
-                    <td>
-                      <TicketDeadline ticket={t} now={now} />
-                    </td>
+                    <td className="num">{row.available}</td>
+                    <td className="num">{row.charging}</td>
+                    <td className="num">{row.attention}</td>
+                    <td className="num">{row.total}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+          </div>
+        </section>
+
+        <section className="stack" aria-labelledby="urgent-tickets">
+          <h2 id="urgent-tickets">Most Urgent Tickets</h2>
+          {urgent.length === 0 ? (
+            <p className="card muted">No open tickets.</p>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">Boat</th>
+                    <th scope="col">Technician</th>
+                    <th scope="col">Deadline</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {urgent.map((t) => (
+                    <tr key={t.id} className={isOverdue(t, now) ? 'row-late' : undefined}>
+                      <th scope="row">
+                        <span className="cell-stack">
+                          <span className="code" translate="no">
+                            {t.boatCode ?? boats.find((b) => b.id === t.boatId)?.code}
+                          </span>
+                          <span className="small muted">{TICKET_LABEL[t.type]}</span>
+                        </span>
+                      </th>
+                      <td>{t.technicianName ?? 'Unassigned'}</td>
+                      <td>
+                        <TicketDeadline ticket={t} now={now} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
           <Link to="/tickets">All tickets</Link>
         </section>
