@@ -14,6 +14,7 @@ import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.ReservationExpiredException;
 import pt.ua.tqs.barkito.trips.models.ReservationStatus;
 import pt.ua.tqs.barkito.trips.models.TripPrice;
+import pt.ua.tqs.barkito.trips.models.TripRules;
 
 /**
  * Steps for trip_price.feature (US-18, BRK-56). They price trips and convert reservations directly,
@@ -40,7 +41,12 @@ public class TripPriceSteps {
 
   @When("a trip on a {word} boat lasts {word}")
   public void aTripLasts(String type, String lasted) {
-    price = TripPrice.of(BoatType.valueOf(type), minutesAndSeconds(lasted), TripPrice.NO_HOLD_FEE);
+    price =
+        TripPrice.of(
+            BoatType.valueOf(type),
+            minutesAndSeconds(lasted),
+            TripRules.DEFAULT.maxMinutes(),
+            TripPrice.NO_HOLD_FEE);
   }
 
   @Given("a {word} boat is reserved")
@@ -62,7 +68,11 @@ public class TripPriceSteps {
   @When("the trip on it lasts {word}")
   public void theTripOnItLasts(String lasted) {
     price =
-        TripPrice.of(reservation.boatType(), minutesAndSeconds(lasted), reservation.holdFeeCents());
+        TripPrice.of(
+            reservation.boatType(),
+            minutesAndSeconds(lasted),
+            TripRules.DEFAULT.maxMinutes(),
+            reservation.holdFeeCents());
   }
 
   @Then("the trip costs {bigdecimal} €")

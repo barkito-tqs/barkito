@@ -17,8 +17,10 @@ import pt.ua.tqs.barkito.fleet.models.BoatType;
 /**
  * The use of a boat from unlock to its end. The customer is the subject of their token. The end,
  * the berth it ended in and the price in cents are null while the trip is IN_PROGRESS (US-13). A
- * trip unlocked from a reservation keeps it, so its hold fee is added to the price (US-18, BR8).
- * {@code version} makes a stale copy refuse to overwrite a newer one, so a trip ends once.
+ * trip unlocked from a reservation keeps it, so its hold fee is added to the price (US-18, BR8). A
+ * trip keeps the maximum duration it started with (BR12), when the end user was warned of it, and
+ * the breakdown of its price once it ends. {@code version} makes a stale copy refuse to overwrite a
+ * newer one, so a trip ends once.
  */
 @Entity
 @Table(name = "trip")
@@ -55,12 +57,44 @@ public class Trip {
   @Column(name = "price_cents")
   private Integer priceCents;
 
+  @Column(name = "max_minutes", nullable = false)
+  private int maxMinutes;
+
+  @Column(name = "warned_approaching_at")
+  private Instant warnedApproachingAt;
+
+  @Column(name = "warned_limit_at")
+  private Instant warnedLimitAt;
+
+  @Column(name = "unlock_cents")
+  private Integer unlockCents;
+
+  @Column(name = "normal_minutes")
+  private Integer normalMinutes;
+
+  @Column(name = "minutes_cents")
+  private Integer minutesCents;
+
+  @Column(name = "overtime_minutes")
+  private Integer overtimeMinutes;
+
+  @Column(name = "overtime_cents")
+  private Integer overtimeCents;
+
+  @Column(name = "hold_fee_cents")
+  private Integer holdFeeCents;
+
   @Version private Long version;
 
   protected Trip() {}
 
   private Trip(
-      String customerId, UUID boatId, UUID reservationId, BoatType boatType, Instant startedAt) {
+      String customerId,
+      UUID boatId,
+      UUID reservationId,
+      BoatType boatType,
+      Instant startedAt,
+      int maxMinutes) {
     this.id = UUID.randomUUID();
     this.customerId = Objects.requireNonNull(customerId);
     this.boatId = Objects.requireNonNull(boatId);
@@ -68,26 +102,40 @@ public class Trip {
     this.boatType = Objects.requireNonNull(boatType);
     this.status = TripStatus.IN_PROGRESS;
     this.startedAt = Objects.requireNonNull(startedAt);
+    this.maxMinutes = maxMinutes;
   }
 
-  /** A trip that starts now, when the boat is unlocked (US-12). */
-  public static Trip start(String customerId, UUID boatId, BoatType boatType, Instant now) {
-    return new Trip(customerId, boatId, null, boatType, now);
+  /**
+   * A trip that starts now, when the boat is unlocked (US-12), with a maximum of {@code maxMinutes}
+   * before overtime (BR12).
+   */
+  public static Trip start(
+      String customerId, UUID boatId, BoatType boatType, Instant now, int maxMinutes) {
+    return new Trip(customerId, boatId, null, boatType, now, maxMinutes);
   }
 
-  /** A trip that starts now on the boat of {@code converted}, unlocked by its customer (US-18). */
-  public static Trip start(Reservation converted, Instant now) {
+  /**
+   * A trip that starts now on the boat of {@code converted}, unlocked by its customer (US-18), with
+   * a maximum of {@code maxMinutes} before overtime (BR12).
+   */
+  public static Trip start(Reservation converted, Instant now, int maxMinutes) {
     if (converted.status() != ReservationStatus.CONVERTED) {
       throw new IllegalStateException(
           "Reservation %s is %s, not CONVERTED".formatted(converted.id(), converted.status()));
     }
     return new Trip(
-        converted.customerId(), converted.boatId(), converted.id(), converted.boatType(), now);
+        converted.customerId(),
+        converted.boatId(),
+        converted.id(),
+        converted.boatType(),
+        now,
+        maxMinutes);
   }
 
   /**
-   * US-13: the trip ends in a berth now, and is charged its price (BR11) plus the hold fee of its
-   * reservation (BR8), {@link TripPrice#NO_HOLD_FEE} without one.
+   * US-13: the trip ends in a berth now, and is charged its price (BR11), its overtime (BR12) and
+   * the hold fee of its reservation (BR8), {@link TripPrice#NO_HOLD_FEE} without one. The trip
+   * keeps the breakdown of the price.
    */
   public void end(UUID berthId, Instant now, int holdFeeCents) {
     if (status != TripStatus.IN_PROGRESS) {
@@ -96,8 +144,15 @@ public class Trip {
     this.status = TripStatus.ENDED;
     this.endedAt = Objects.requireNonNull(now);
     this.endBerthId = Objects.requireNonNull(berthId);
-    this.priceCents =
-        TripPrice.of(boatType, Duration.between(startedAt, now), holdFeeCents).totalCents();
+    TripPrice price =
+        TripPrice.of(boatType, Duration.between(startedAt, now), maxMinutes, holdFeeCents);
+    this.unlockCents = price.unlockCents();
+    this.normalMinutes = price.normalMinutes();
+    this.minutesCents = price.minutesCents();
+    this.overtimeMinutes = price.overtimeMinutes();
+    this.overtimeCents = price.overtimeCents();
+    this.holdFeeCents = price.holdFeeCents();
+    this.priceCents = price.totalCents();
   }
 
   public UUID id() {
@@ -139,6 +194,26 @@ public class Trip {
 
   public Integer priceCents() {
     return priceCents;
+  }
+
+  /** BR12: the minutes the trip lasts before overtime. */
+  public int maxMinutes() {
+    return maxMinutes;
+  }
+
+  /** The breakdown of the price, empty while the trip is in progress or ended before BR12. */
+  public Optional<TripPrice> price() {
+    if (unlockCents == null) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        new TripPrice(
+            unlockCents,
+            normalMinutes,
+            minutesCents,
+            overtimeMinutes,
+            overtimeCents,
+            holdFeeCents));
   }
 
   @Override

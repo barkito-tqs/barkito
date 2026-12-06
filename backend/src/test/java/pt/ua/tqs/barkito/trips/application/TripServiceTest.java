@@ -35,6 +35,7 @@ import pt.ua.tqs.barkito.fleet.models.Position;
 import pt.ua.tqs.barkito.payments.application.DepositService;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.Trip;
+import pt.ua.tqs.barkito.trips.models.TripRules;
 import pt.ua.tqs.barkito.trips.models.TripStatus;
 import pt.ua.tqs.barkito.trips.port.BoatControl;
 import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
@@ -83,7 +84,9 @@ class TripServiceTest {
             UUID.randomUUID(),
             BoatState.IN_USE,
             moored);
-    trip = Trip.start(CUSTOMER, boat.id(), BoatType.STANDARD, UNLOCKED);
+    trip =
+        Trip.start(
+            CUSTOMER, boat.id(), BoatType.STANDARD, UNLOCKED, TripRules.DEFAULT.maxMinutes());
     lenient()
         .when(trips.findByCustomerIdAndStatus(CUSTOMER, TripStatus.IN_PROGRESS))
         .thenReturn(Optional.of(trip));
@@ -127,7 +130,7 @@ class TripServiceTest {
   void aTripFromAReservationSettlesItsPricePlusTheHoldFee() {
     Reservation reservation = Reservation.start(CUSTOMER, boat.id(), BoatType.STANDARD, UNLOCKED);
     reservation.convert(UNLOCKED.plusSeconds(260));
-    Trip fromReservation = Trip.start(reservation, UNLOCKED);
+    Trip fromReservation = Trip.start(reservation, UNLOCKED, TripRules.DEFAULT.maxMinutes());
     when(trips.findLockedByCustomerIdAndStatus(CUSTOMER, TripStatus.IN_PROGRESS))
         .thenReturn(Optional.of(fromReservation));
     when(reservations.findById(reservation.id())).thenReturn(Optional.of(reservation));

@@ -21,6 +21,7 @@ import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.Trip;
 import pt.ua.tqs.barkito.trips.models.TripPrice;
+import pt.ua.tqs.barkito.trips.models.TripRules;
 import pt.ua.tqs.barkito.trips.models.TripStatus;
 
 @DataJpaTest
@@ -51,7 +52,8 @@ class TripRepositoryIT {
   private Trip aTripOf(String customerId) {
     String code = "B-" + UUID.randomUUID().toString().substring(0, 6);
     Boat boat = boats.saveAndFlush(Boat.register(code, BoatType.STANDARD, dock.id()));
-    return Trip.start(customerId, boat.id(), BoatType.STANDARD, TEN_O_CLOCK);
+    return Trip.start(
+        customerId, boat.id(), BoatType.STANDARD, TEN_O_CLOCK, TripRules.DEFAULT.maxMinutes());
   }
 
   @Test
@@ -92,7 +94,9 @@ class TripRepositoryIT {
         Reservation.start(customer, boat.id(), BoatType.STANDARD, TEN_O_CLOCK);
     reservation.convert(TEN_O_CLOCK.plusSeconds(60));
     reservations.saveAndFlush(reservation);
-    Trip trip = trips.saveAndFlush(Trip.start(reservation, TEN_O_CLOCK.plusSeconds(60)));
+    Trip trip =
+        trips.saveAndFlush(
+            Trip.start(reservation, TEN_O_CLOCK.plusSeconds(60), TripRules.DEFAULT.maxMinutes()));
 
     assertThat(trips.findById(trip.id()).orElseThrow().reservationId()).contains(reservation.id());
   }
