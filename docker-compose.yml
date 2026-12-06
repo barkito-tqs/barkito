@@ -16,8 +16,13 @@ services:
       SPRING_DATASOURCE_PASSWORD: barkito
       # US-16: Stripe test-mode key; empty means the fake payment gateway (dev profile only)
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      # D7: public issuer the browser's tokens carry, and the JWKS reached inside the network
+      BARKITO_SECURITY_KEYCLOAK_ISSUER: http://localhost:8180/auth/realms/barkito
+      BARKITO_SECURITY_KEYCLOAK_JWKSETURI: http://keycloak:8080/auth/realms/barkito/protocol/openid-connect/certs
     depends_on:
       db:
+        condition: service_healthy
+      keycloak:
         condition: service_healthy
     ports:
       - "8080:8080"
@@ -46,6 +51,32 @@ services:
       timeout: 5s
       retries: 10
 
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm"]
+    environment:
+      # Dev-only bootstrap admin; the admin console is not exposed through the web
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HTTP_RELATIVE_PATH: /auth
+      # Public address of Keycloak; the backend reaches it as keycloak:8080 (backchannel)
+      KC_HOSTNAME: http://localhost:8180/auth
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ./keycloak/barkito-realm.json:/opt/keycloak/data/import/barkito-realm.json:ro
+    ports:
+      - "8180:8080"
+    restart: unless-stopped
+    healthcheck:
+      # The image has no curl: probe the management port (9000) with bash /dev/tcp
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/9000 && printf 'GET /auth/health/ready HTTP/1.0\r\n\r\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+
   web:
     build:
       context: ./frontend
@@ -56,7 +87,17 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+      keycloak:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
   barkito-db:
+
+# Fixed range so the network does not take 172.18.0.0/16, where the UA VPN gives the
+# host its address; with that overlap the VPN tunnel receives nothing.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.123.0.0/24
