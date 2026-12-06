@@ -12,10 +12,10 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * An end user's account, identified by the subject of their identity provider token. US-16 keeps
- * only what payments need: the payment gateway's customer, the saved payment method with its
- * expiry, and the debt. US-01 adds the profile (name, email, birth date) and the registration time,
- * all fixed when the account is registered.
+ * An end user's account, identified by the subject of their identity provider token. It holds what
+ * payments need (the payment gateway's customer, the saved payment method with its expiry, and the
+ * debt) and the profile (name, email, birth date) with the registration time, all fixed when the
+ * account is registered.
  */
 @Entity
 @Table(name = "customer")

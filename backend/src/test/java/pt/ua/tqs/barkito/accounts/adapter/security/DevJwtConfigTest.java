@@ -115,7 +115,7 @@ class DevJwtConfigTest {
           .withInitializer(new ConfigDataApplicationContextInitializer())
           .withConfiguration(AutoConfigurations.of(PropertyPlaceholderAutoConfiguration.class))
           .withUserConfiguration(DevJwtConfig.class)
-          .withPropertyValues("spring.profiles.active=demo", "BARKITO_DEMO_JWT_SECRET=" + SECRET);
+          .withPropertyValues("spring.profiles.active=demo");
 
   @Test
   void theDemoProfileHasNoDevIssuer() {

@@ -14,7 +14,7 @@ Needs Docker with the Compose plugin; no Java or Node installation.
 
 ```bash
 docker compose up --build -d   # build the images and start the system
-docker compose ps              # all three services should be running, the backend "healthy"
+docker compose ps              # all four services should be running, the backend "healthy"
 docker compose down            # stop and remove the containers
 ```
 
@@ -22,8 +22,24 @@ docker compose down            # stop and remove the containers
 |---|---|
 | Web UI | <http://localhost:3000> (calls to `/api` are proxied to the backend) |
 | Backend API | <http://localhost:8080> (Swagger UI at `/swagger-ui.html`, health at `/actuator/health`) |
+| Keycloak | <http://localhost:8180/auth> (the realm `barkito`; admin console at `/auth/admin`, user `admin`, password `admin`, development only) |
 
-`docker compose up` also starts PostgreSQL (the `db` service, port 5432). The backend creates its tables with Flyway migrations on start, and the data lives in the `barkito-db` volume, so it survives `docker compose restart` and `docker compose down`. `docker compose down -v` deletes the volume and with it all data.
+`docker compose up` also starts Keycloak (the `keycloak` service, port 8180) and PostgreSQL (the `db` service, port 5432). The backend creates its tables with Flyway migrations on start, and the data lives in the `barkito-db` volume, so it survives `docker compose restart` and `docker compose down`. `docker compose down -v` deletes the volume and with it all data.
+
+### Sign in and test users
+
+Users register and sign in through Keycloak, which imports the realm [`keycloak/barkito-realm.json`](keycloak/barkito-realm.json) on start. The web UI's buttons open Keycloak's pages; the backend trusts the tokens it issues. The realm has seven test users, each with the password `barkito-<username>`:
+
+| Username | Role | Note |
+|---|---|---|
+| `user` | End user | born 1990-05-15 |
+| `user-minor` | End user | born 2009-12-31, under the minimum age (BR1) |
+| `operator` | Operator | |
+| `technician`, `technician-rui` | Field Technician | |
+| `client-manager` | Client manager | |
+| `admin` | Administrator | |
+
+These passwords are not secrets: they are in the repository on purpose and only serve the local environment and the VM's demo. Never reuse them anywhere else. How the backend validates the tokens, and how it creates the account of a user on the first request, is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#identity). To call the API by hand, see [Calling the API locally](docs/qa/development-workflow.md#calling-the-api-locally).
 
 ### Payments (Stripe test mode)
 
@@ -43,7 +59,7 @@ The backend runs the `dev` profile by default, which also seeds the six docks th
 
 Every merge into `main` that passes CI is deployed to the university VM (`deti-tqs-03.ua.pt`): the last job of [CI](.github/workflows/ci.yml) on a push to `main` runs the [Deploy workflow](.github/workflows/deploy.yml). The VM is reachable only from the university network (on campus or through the UA VPN, `go.ua.pt`), so the workflow runs on a self-hosted GitHub Actions runner installed on the VM.
 
-- The backend runs the `demo` profile. It seeds the same docks, boats and Field Technicians as `dev`, uses Stripe test mode, and trusts the tokens of Keycloak alone. The committed dev tokens are refused.
+- The backend runs the `demo` profile. It seeds the same docks, boats and Field Technicians as `dev`, uses Stripe test mode, and trusts the tokens of Keycloak alone. Tokens of the `barkito-dev` issuer are refused.
 - Users register and sign in through Keycloak, which the web reaches at `/auth` on its own address. The deploy starts Keycloak with the `barkito` realm of [`keycloak/barkito-realm.json`](keycloak/barkito-realm.json) and the admin password from the secret `KEYCLOAK_ADMIN_PASSWORD`.
 - A failed deploy (build, health checks or smoke test) rolls back to the images that were running before, so the VM keeps serving the last good version.
 - Only the web UI is published: HTTPS on port 443, and HTTP on port 80 redirecting to it. The API is reached through it at `/api`, and only the `barkito` realm of Keycloak at `/auth`.

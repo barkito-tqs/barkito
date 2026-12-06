@@ -1,6 +1,6 @@
 # Barkito web UI
 
-React 18 + TypeScript + Vite. One web app with an area per role (US-02): end user, operator, Field Technician and client manager.
+React 19 + TypeScript + Vite. One web app with an area per role (US-02): end user, operator, Field Technician and client manager.
 
 ```bash
 npm install

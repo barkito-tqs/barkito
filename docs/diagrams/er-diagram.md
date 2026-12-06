@@ -69,8 +69,9 @@ The migrations follow the code, which reached some tables before the stories tha
 
 | Where | Now | Target | Why |
 |---|---|---|---|
-| `reservation.customer_id` | `varchar`, the subject of the token, no FK | `uuid` referencing `customer.id` | The reservation stores who holds the boat by token subject; the reference to `customer.id` comes with the profile (US-01). |
-| `customer.name`, `email`, `birth_date`, `created_at` | absent | in the DBML | Added with the profile (US-01); until then the birth date comes from a temporary adapter. |
+| `reservation.customer_id` | `varchar`, the subject of the token, no FK | `uuid` referencing `customer.id` | The reservation stores who holds the boat by token subject (`customer.idp_subject`); it was not changed when the profile columns arrived (US-01). |
+| `customer.email` | not unique | unique | The account is linked by `idp_subject`, never by email, so the database does not depend on emails being unique. |
+| `customer.name`, `email`, `birth_date`, `created_at` of accounts that existed before V10 | placeholders: `Unknown`, `<idp_subject>@invalid`, 1990-01-01, the migration time | the values of the token | V10 had no token to copy them from, and the stored profile is not refreshed from later tokens. |
 | `customer.payment_method_expiry` | the first day of the month | the month | A `date` column holds the expiry month (`YearMonthAsFirstDay`). |
 | `reservation.boat_type` | present, references `boat_type.code` | not in the first ER | The reservation records the type of the boat it held. |
 | `payment.trip_id` | no FK | references `trip.id` | The deposit tests hold deposits for trip ids with no `trip` row; the FK can come once unlocking (US-12) creates every trip. |
