@@ -744,6 +744,7 @@
       "protocol": "openid-connect",
       "attributes": {
         "logout.confirmation.enabled": "false",
+        "post.logout.redirect.uris": "+",
         "id.token.as.detached.signature": "false",
         "client.introspection.response.allow.jwt.claim.enabled": "false",
         "standard.token.exchange.enabled": "false",

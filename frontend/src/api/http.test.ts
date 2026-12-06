@@ -1,5 +1,7 @@
-import { setSessionRole } from './auth';
+import { fakeKeycloak, resetFakeKeycloak } from '../test/fakeKeycloak';
 import { ApiError, http } from './http';
+
+vi.mock('keycloak-js', async () => (await import('../test/fakeKeycloak')).keycloakJsMock());
 
 function reply(status: number, body: unknown) {
   return new Response(JSON.stringify(body), {
@@ -9,6 +11,7 @@ function reply(status: number, body: unknown) {
 }
 
 describe('REST client', () => {
+  beforeEach(resetFakeKeycloak);
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -25,17 +28,29 @@ describe('REST client', () => {
     });
   });
 
-  it('sends the dev token of the signed-in persona', async () => {
+  it('sends the Keycloak access token of the signed-in user', async () => {
     const fetchMock = vi.fn().mockResolvedValue(reply(200, []));
     vi.stubGlobal('fetch', fetchMock);
-    setSessionRole('OPERATOR');
+    fakeKeycloak.authenticated = true;
+    fakeKeycloak.token = 'access-token';
 
     await http.get('/docks');
 
-    expect(fetchMock.mock.calls[0][1].headers).toEqual({
-      Authorization: `Bearer ${__DEV_TOKENS__.OPERATOR}`,
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer access-token' });
+  });
+
+  it('answers 401 without calling the API when the token cannot be refreshed', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    fakeKeycloak.authenticated = true;
+    fakeKeycloak.token = 'expired';
+    fakeKeycloak.updateToken.mockRejectedValue(new Error('refresh token expired'));
+
+    await expect(http.get('/docks')).rejects.toMatchObject({
+      status: 401,
+      message: 'Sign in to continue.',
     });
-    setSessionRole(null);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it.each([409, 422])('throws the Problem Details detail of a %i', async (status) => {

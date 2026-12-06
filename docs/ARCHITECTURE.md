@@ -89,7 +89,7 @@ Tests mirror the main package. Each test runs at the narrowest level that proves
 ```
 frontend/src/
 ├── api/         http.ts (fetch wrapper, ApiError from Problem Details), store.ts (app state), mockData.ts
-├── auth/        session.tsx: dev sign-in by persona until OpenID Connect (US-01)
+├── auth/        keycloak.ts (keycloak-js, PKCE), identity.ts (user and role from the token), session.tsx
 ├── domain/      types.ts mirrors the API types; rules.ts and pricing.ts are client-side checks
 ├── pages/       one folder per role: user/, operator/, technician/, client/, admin/
 ├── components/  AppShell, RequireRole, nav, shared UI (ui.tsx)

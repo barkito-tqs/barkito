@@ -1,20 +1,40 @@
-import { authorizationHeader, setSessionRole } from './auth';
+import { fakeKeycloak, resetFakeKeycloak } from '../test/fakeKeycloak';
+import { authorizationHeader, SessionLostError, setSessionLostHandler } from './auth';
 
-describe('dev token of the signed-in persona (US-02)', () => {
-  afterEach(() => setSessionRole(null));
+vi.mock('keycloak-js', async () => (await import('../test/fakeKeycloak')).keycloakJsMock());
 
-  it('sends no token without a session', () => {
-    expect(authorizationHeader()).toEqual({});
+const SECONDS_BEFORE_EXPIRY = 30;
+
+describe('Keycloak token on API calls', () => {
+  beforeEach(resetFakeKeycloak);
+  afterEach(() => setSessionLostHandler(null));
+
+  it('sends no token without a session', async () => {
+    await expect(authorizationHeader()).resolves.toEqual({});
+    expect(fakeKeycloak.updateToken).not.toHaveBeenCalled();
   });
 
-  it("sends the dev token of the persona's role", () => {
-    setSessionRole('OPERATOR');
+  it('sends the access token as a bearer token, refreshed if it expires within 30 seconds', async () => {
+    fakeKeycloak.authenticated = true;
+    fakeKeycloak.token = 'access-1';
+    fakeKeycloak.updateToken.mockImplementation(async () => {
+      fakeKeycloak.token = 'access-2';
+      return true;
+    });
 
-    expect(authorizationHeader()).toEqual({ Authorization: `Bearer ${__DEV_TOKENS__.OPERATOR}` });
-    expect(__DEV_TOKENS__.OPERATOR).toBeTruthy();
+    await expect(authorizationHeader()).resolves.toEqual({ Authorization: 'Bearer access-2' });
+    expect(fakeKeycloak.updateToken).toHaveBeenCalledWith(SECONDS_BEFORE_EXPIRY);
   });
 
-  it('never sends the token that has every role', () => {
-    expect(Object.keys(__DEV_TOKENS__)).not.toContain('ALL');
+  it('ends the session and tells the app when the token cannot be refreshed', async () => {
+    const onLost = vi.fn();
+    setSessionLostHandler(onLost);
+    fakeKeycloak.authenticated = true;
+    fakeKeycloak.token = 'expired';
+    fakeKeycloak.updateToken.mockRejectedValue(new Error('refresh token expired'));
+
+    await expect(authorizationHeader()).rejects.toBeInstanceOf(SessionLostError);
+    expect(fakeKeycloak.clearToken).toHaveBeenCalled();
+    expect(onLost).toHaveBeenCalledTimes(1);
   });
 });

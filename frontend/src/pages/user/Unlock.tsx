@@ -295,7 +295,7 @@ export function Unlock() {
             are charged as overtime. The deposit is released when you end the trip, minus what you
             owe.
           </p>
-          {(import.meta.env.DEV || __DEMO_BUILD__) && <DemoCodes />}
+          <DemoCodes />
         </aside>
       </div>
     </>
