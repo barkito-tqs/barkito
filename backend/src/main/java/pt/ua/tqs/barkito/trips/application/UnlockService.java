@@ -1,0 +1,232 @@
+package pt.ua.tqs.barkito.trips.application;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.Optional;
+import java.util.UUID;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import pt.ua.tqs.barkito.accounts.application.CustomerService;
+import pt.ua.tqs.barkito.accounts.models.ReserveOrUnlockRefusedException;
+import pt.ua.tqs.barkito.fleet.application.BoatService;
+import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatState;
+import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.maintenance.models.OperatingHours;
+import pt.ua.tqs.barkito.payments.application.DepositService;
+import pt.ua.tqs.barkito.trips.models.Reservation;
+import pt.ua.tqs.barkito.trips.models.ReservationExpiredException;
+import pt.ua.tqs.barkito.trips.models.ReservationStatus;
+import pt.ua.tqs.barkito.trips.models.Trip;
+import pt.ua.tqs.barkito.trips.models.TripRules;
+import pt.ua.tqs.barkito.trips.models.TripStatus;
+import pt.ua.tqs.barkito.trips.port.BoatControl;
+import pt.ua.tqs.barkito.trips.port.CustomerProfiles;
+import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
+import pt.ua.tqs.barkito.trips.repository.TripRepository;
+
+/**
+ * US-12: an end user at the boat unlocks it with the code below its QR code, which starts a trip.
+ * The boat is either the one they reserved, whose hold fee is added to the trip (BR8), or a
+ * bookable boat, for which BR1, BR2, BR3, BR5 and BR6 apply. Checks run first, the current state
+ * (409) before the rules (422); then the deposit is held (BR13) and the boat is unlocked through
+ * {@link BoatControl}, addressed by its boat code. Everything runs in one transaction: when the
+ * boat does not open, the deposit is released and nothing else is kept.
+ */
+@Service
+public class UnlockService {
+
+  /** The unique index that holds one trip in progress per customer (BR3). */
+  static final String ONE_TRIP_IN_PROGRESS_PER_CUSTOMER = "trip_one_in_progress_per_customer";
+
+  /** BR6: the boats operate 08:00 to 22:00 until the client sets other hours (US-26). */
+  private static final OperatingHours HOURS = OperatingHours.DEFAULT;
+
+  /** Releases the whole deposit of a trip that never started. */
+  private static final int NOTHING_DUE = 0;
+
+  private final BoatService boats;
+  private final ReservationRepository reservations;
+  private final ReservationService reservationService;
+  private final TripRepository trips;
+  private final CustomerService customers;
+  private final CustomerProfiles profiles;
+  private final DepositService deposits;
+  private final BoatControl boatControl;
+  private final TripRules rules;
+  private final Clock clock;
+
+  @SuppressWarnings("java:S107") // one collaborator per step of the unlock, as the steps need
+  public UnlockService(
+      BoatService boats,
+      ReservationRepository reservations,
+      ReservationService reservationService,
+      TripRepository trips,
+      CustomerService customers,
+      CustomerProfiles profiles,
+      DepositService deposits,
+      BoatControl boatControl,
+      TripRules rules,
+      Clock clock) {
+    this.boats = boats;
+    this.reservations = reservations;
+    this.reservationService = reservationService;
+    this.trips = trips;
+    this.customers = customers;
+    this.profiles = profiles;
+    this.deposits = deposits;
+    this.boatControl = boatControl;
+    this.rules = rules;
+    this.clock = clock;
+  }
+
+  /**
+   * Unlocks the boat with this unlock code for the customer, with this many people on board.
+   *
+   * <p>A reservation found expired here is expired and kept, so the transaction does not roll back
+   * on {@link ReservationExpiredException} (BR8).
+   *
+   * @throws UnknownUnlockCodeException when no boat has the code (404)
+   * @throws BoatReservedException when another user reserved the boat (409)
+   * @throws ReservationExpiredException when the customer's reservation of it just expired (409)
+   * @throws BoatNotBookableException when the boat is neither theirs nor bookable (409)
+   * @throws ActiveBoatExistsException when the customer already has a boat (BR3, 409)
+   * @throws UnlockRefusedException when a rule refuses it (BR1, BR2, BR4, BR6; 422)
+   */
+  @Transactional(noRollbackFor = ReservationExpiredException.class)
+  public TripDetails unlock(String customerId, String unlockCode, int passengers) {
+    Boat boat =
+        boats.findByUnlockCode(unlockCode.trim()).orElseThrow(UnknownUnlockCodeException::new);
+    customers.lockAccount(customerId);
+    Instant now = clock.instant();
+    Optional<Reservation> own = ownReservation(customerId, boat, now);
+    if (own.isEmpty()) {
+      requireNoActiveBoat(customerId, boat);
+    }
+    checkRules(customerId, boat.type(), passengers, own.isPresent(), now);
+
+    own.ifPresent(reservation -> convert(reservation, now));
+    Boat unlocked = boats.unlock(boat.id());
+    Trip trip = startTrip(customerId, unlocked, own, now, passengers);
+    deposits.hold(customerId, trip.id(), unlocked.type());
+    sendUnlock(trip, unlocked.code());
+    return new TripDetails(trip, unlocked);
+  }
+
+  /**
+   * The customer's active reservation of this boat, if the boat is RESERVED for them. A boat
+   * reserved by someone else is refused; the customer's reservation whose hold is over expires now
+   * (BR8) and the unlock is refused.
+   */
+  private Optional<Reservation> ownReservation(String customerId, Boat boat, Instant now) {
+    if (boat.state() != BoatState.RESERVED) {
+      return Optional.empty();
+    }
+    Reservation reservation =
+        reservations.findByBoatIdAndStatus(boat.id(), ReservationStatus.ACTIVE).stream()
+            .findFirst()
+            .orElseThrow(() -> new BoatNotBookableException(boat.code(), "unlock"));
+    if (!reservation.customerId().equals(customerId)) {
+      throw new BoatReservedException(boat.code());
+    }
+    if (reservation.isDue(now)) {
+      reservationService.expire(reservation.id());
+      throw new ReservationExpiredException(reservation.id());
+    }
+    return Optional.of(reservation);
+  }
+
+  /** BR5 and BR3: a bookable boat, and no other reservation or trip of the customer. */
+  private void requireNoActiveBoat(String customerId, Boat boat) {
+    if (!boat.isBookable()) {
+      throw new BoatNotBookableException(boat.code(), "unlock");
+    }
+    if (reservations.findByCustomerIdAndStatus(customerId, ReservationStatus.ACTIVE).isPresent()
+        || trips.findByCustomerIdAndStatus(customerId, TripStatus.IN_PROGRESS).isPresent()) {
+      throw new ActiveBoatExistsException();
+    }
+  }
+
+  /** BR2, BR4 and BR6 always; BR1 only without a reservation, as reserving checked it. */
+  private void checkRules(
+      String customerId, BoatType type, int passengers, boolean reserved, Instant now) {
+    try {
+      customers.requireCanReserveOrUnlock(customerId);
+    } catch (ReserveOrUnlockRefusedException e) {
+      throw new UnlockRefusedException("BR2", e.getMessage());
+    }
+    ZonedDateTime localNow = now.atZone(clock.getZone());
+    if (!reserved
+        && profiles.profileOf(customerId).ageOn(localNow.toLocalDate()) < type.minimumAge()) {
+      throw new UnlockRefusedException(
+          "BR1",
+          "You must be at least %d to unlock a %s boat.".formatted(type.minimumAge(), type.name()));
+    }
+    if (passengers > type.capacity()) {
+      throw new UnlockRefusedException(
+          "BR4", "A %s boat carries at most %d people.".formatted(type.name(), type.capacity()));
+    }
+    LocalTime minute = localNow.toLocalTime().truncatedTo(ChronoUnit.MINUTES);
+    if (minute.isBefore(HOURS.opensAt()) || !minute.isBefore(HOURS.closesAt())) {
+      throw new UnlockRefusedException(
+          "BR6",
+          "Boats are unlocked from %s until %s.".formatted(HOURS.opensAt(), HOURS.closesAt()));
+    }
+  }
+
+  /** BR8: the reservation becomes the trip, and its hold fee is charged with the trip. */
+  private void convert(Reservation reservation, Instant now) {
+    reservation.convert(now);
+    reservations.saveAndFlush(reservation);
+  }
+
+  private Trip startTrip(
+      String customerId, Boat boat, Optional<Reservation> own, Instant now, int passengers) {
+    Trip trip =
+        own.map(reservation -> Trip.start(reservation, now, rules.maxMinutes(), passengers))
+            .orElseGet(
+                () ->
+                    Trip.start(
+                        customerId, boat.id(), boat.type(), now, rules.maxMinutes(), passengers));
+    try {
+      return trips.saveAndFlush(trip);
+    } catch (DataIntegrityViolationException e) {
+      if (violatesOneTripInProgress(e)) {
+        throw new ActiveBoatExistsException();
+      }
+      throw e;
+    }
+  }
+
+  /**
+   * Sends the unlock command. A boat that does not open, refusing or not answering, starts no trip:
+   * its deposit is released before the transaction rolls back, so nothing is charged.
+   */
+  private void sendUnlock(Trip trip, String boatCode) {
+    try {
+      boatControl.unlock(boatCode);
+    } catch (RuntimeException notUnlocked) {
+      UUID tripId = trip.id();
+      try {
+        deposits.settle(tripId, NOTHING_DUE);
+      } catch (RuntimeException releaseFailed) {
+        notUnlocked.addSuppressed(releaseFailed);
+      }
+      throw notUnlocked;
+    }
+  }
+
+  private static boolean violatesOneTripInProgress(DataIntegrityViolationException e) {
+    for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+      if (cause instanceof ConstraintViolationException violation) {
+        return ONE_TRIP_IN_PROGRESS_PER_CUSTOMER.equals(violation.getConstraintName());
+      }
+    }
+    return false;
+  }
+}
