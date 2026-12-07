@@ -41,7 +41,7 @@ The code painted on the hull that identifies a boat.
 _Avoid_: Boat id, plate, name
 
 **Unlock code**:
-The code under a boat's QR code that an end user scans or types to unlock it. It is not the boat code.
+Six digits printed under a boat's QR code, which holds the same digits, that an end user scans or types to unlock it. It is not the boat code: the boat is still addressed by its boat code once unlocked. Only the operator sees it in the app.
 _Avoid_: QR id, PIN
 
 **Boat type**:

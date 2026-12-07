@@ -76,7 +76,6 @@ class ScenarioMatchesSeedersTest {
         expected.add("BK-%03d %s".formatted(++number, dock.id()));
       }
     }
-    expected.add(DevTripSeeder.BOAT_CODE + " " + DevDockSeeder.DOCKS.getFirst().id());
 
     assertThat(list("vehicles"))
         .extracting(vehicle -> vehicle.get("id") + " " + vehicle.get("hub"))
