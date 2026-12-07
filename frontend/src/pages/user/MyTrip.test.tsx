@@ -1,9 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { SessionProvider } from '../../auth/session';
+import { SignedInAs } from '../../test/session';
 import { MyTrip } from './MyTrip';
 
-const SESSION_KEY = 'barkito.session.userId';
 const FRANCISCA_ID = 'u-francisca';
 const SEEN_KEY = 'barkito.seenReservationNotices';
 
@@ -89,12 +88,11 @@ function theApi({
 }
 
 function openMyTrip() {
-  window.localStorage.setItem(SESSION_KEY, FRANCISCA_ID);
   return render(
     <MemoryRouter initialEntries={['/trip']}>
-      <SessionProvider>
+      <SignedInAs userId={FRANCISCA_ID}>
         <MyTrip />
-      </SessionProvider>
+      </SignedInAs>
     </MemoryRouter>,
   );
 }

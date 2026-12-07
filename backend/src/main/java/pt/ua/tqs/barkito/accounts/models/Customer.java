@@ -5,14 +5,17 @@ import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.Objects;
 import java.util.UUID;
 
 /**
- * An end user's account, identified by the subject of their identity provider token. US-16 keeps
- * only what payments need: the payment gateway's customer, the saved payment method with its
- * expiry, and the debt. US-01 adds the profile (name, email, birth date).
+ * An end user's account, identified by the subject of their identity provider token. It holds what
+ * payments need (the payment gateway's customer, the saved payment method with its expiry, and the
+ * debt) and the profile (name, email, birth date) with the registration time, all fixed when the
+ * account is registered.
  */
 @Entity
 @Table(name = "customer")
@@ -25,6 +28,18 @@ public class Customer {
 
   @Column(name = "idp_subject", nullable = false, unique = true)
   private String idpSubject;
+
+  @Column(nullable = false)
+  private String name;
+
+  @Column(nullable = false)
+  private String email;
+
+  @Column(name = "birth_date", nullable = false)
+  private LocalDate birthDate;
+
+  @Column(name = "created_at", nullable = false)
+  private Instant createdAt;
 
   @Column(name = "gateway_customer_id")
   private String gatewayCustomerId;
@@ -45,6 +60,10 @@ public class Customer {
   private Customer(
       UUID id,
       String idpSubject,
+      String name,
+      String email,
+      LocalDate birthDate,
+      Instant createdAt,
       String gatewayCustomerId,
       String paymentMethodId,
       YearMonth paymentMethodExpiry,
@@ -54,6 +73,10 @@ public class Customer {
     }
     this.id = Objects.requireNonNull(id);
     this.idpSubject = Objects.requireNonNull(idpSubject);
+    this.name = Objects.requireNonNull(name);
+    this.email = Objects.requireNonNull(email);
+    this.birthDate = Objects.requireNonNull(birthDate);
+    this.createdAt = Objects.requireNonNull(createdAt);
     this.gatewayCustomerId = gatewayCustomerId;
     this.paymentMethodId = paymentMethodId;
     this.paymentMethodExpiry = paymentMethodExpiry;
@@ -61,20 +84,35 @@ public class Customer {
   }
 
   /** A new account with no payment method and no debt. */
-  public static Customer register(String idpSubject) {
-    return new Customer(UUID.randomUUID(), idpSubject, null, null, null, 0);
+  public static Customer register(
+      String idpSubject, String name, String email, LocalDate birthDate, Instant createdAt) {
+    return new Customer(
+        UUID.randomUUID(), idpSubject, name, email, birthDate, createdAt, null, null, null, 0);
   }
 
   /** Rebuilds an account in a known state, for persistence and tests. */
   public static Customer restore(
       UUID id,
       String idpSubject,
+      String name,
+      String email,
+      LocalDate birthDate,
+      Instant createdAt,
       String gatewayCustomerId,
       String paymentMethodId,
       YearMonth paymentMethodExpiry,
       int debtCents) {
     return new Customer(
-        id, idpSubject, gatewayCustomerId, paymentMethodId, paymentMethodExpiry, debtCents);
+        id,
+        idpSubject,
+        name,
+        email,
+        birthDate,
+        createdAt,
+        gatewayCustomerId,
+        paymentMethodId,
+        paymentMethodExpiry,
+        debtCents);
   }
 
   /** Links the account to its customer at the payment gateway, created on the first card setup. */
@@ -140,6 +178,22 @@ public class Customer {
 
   public String idpSubject() {
     return idpSubject;
+  }
+
+  public String name() {
+    return name;
+  }
+
+  public String email() {
+    return email;
+  }
+
+  public LocalDate birthDate() {
+    return birthDate;
+  }
+
+  public Instant createdAt() {
+    return createdAt;
   }
 
   public String gatewayCustomerId() {

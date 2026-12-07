@@ -15,6 +15,7 @@ import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.context.PropertyPlaceholderAutoConfiguration;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.ApplicationContext;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.JwsHeader;
@@ -58,9 +59,20 @@ class DevJwtConfigTest {
     return token(secret, Instant.now().plus(LONG_AGO));
   }
 
+  private static JwtDecoder devDecoder(ApplicationContext context) {
+    return context.getBean(TrustedIssuer.class).decoder();
+  }
+
   @Test
-  void thereIsNoDevDecoderOutsideTheDevProfile() {
-    runner.run(context -> assertThat(context).doesNotHaveBean(JwtDecoder.class));
+  void thereIsNoDevIssuerOutsideTheDevProfile() {
+    runner.run(context -> assertThat(context).doesNotHaveBean(TrustedIssuer.class));
+  }
+
+  @Test
+  void theDevProfileTrustsTheBarkitoDevIssuer() {
+    devRunner.run(
+        context ->
+            assertThat(context.getBean(TrustedIssuer.class).issuer()).isEqualTo("barkito-dev"));
   }
 
   @Test
@@ -68,7 +80,7 @@ class DevJwtConfigTest {
     devRunner.run(
         context -> {
           Map<String, Object> realmAccess =
-              context.getBean(JwtDecoder.class).decode(validToken(SECRET)).getClaim("realm_access");
+              devDecoder(context).decode(validToken(SECRET)).getClaim("realm_access");
 
           assertThat(realmAccess).containsEntry("roles", List.of("OPERATOR"));
         });
@@ -78,7 +90,7 @@ class DevJwtConfigTest {
   void aTokenSignedWithAnotherSecretIsRejected() {
     devRunner.run(
         context -> {
-          JwtDecoder decoder = context.getBean(JwtDecoder.class);
+          JwtDecoder decoder = devDecoder(context);
 
           assertThatThrownBy(() -> decoder.decode(validToken(OTHER_SECRET)))
               .isInstanceOf(BadJwtException.class);
@@ -89,7 +101,7 @@ class DevJwtConfigTest {
   void anExpiredTokenIsRejected() {
     devRunner.run(
         context -> {
-          JwtDecoder decoder = context.getBean(JwtDecoder.class);
+          JwtDecoder decoder = devDecoder(context);
           String expired = token(SECRET, Instant.now().minus(LONG_AGO));
 
           assertThatThrownBy(() -> decoder.decode(expired))
@@ -97,10 +109,7 @@ class DevJwtConfigTest {
         });
   }
 
-  /**
-   * Loads the real application.properties and application-demo.properties, and resolves
-   * placeholders strictly, as the application does.
-   */
+  /** Loads the real application.properties and application-demo.properties. */
   private final ApplicationContextRunner demoRunner =
       new ApplicationContextRunner()
           .withInitializer(new ConfigDataApplicationContextInitializer())
@@ -109,30 +118,8 @@ class DevJwtConfigTest {
           .withPropertyValues("spring.profiles.active=demo");
 
   @Test
-  void theDemoProfileDecodesATokenSignedWithItsSecret() {
-    demoRunner
-        .withPropertyValues("BARKITO_DEMO_JWT_SECRET=" + SECRET)
-        .run(
-            context -> {
-              Map<String, Object> realmAccess =
-                  context
-                      .getBean(JwtDecoder.class)
-                      .decode(validToken(SECRET))
-                      .getClaim("realm_access");
-
-              assertThat(realmAccess).containsEntry("roles", List.of("OPERATOR"));
-            });
-  }
-
-  @Test
-  void theDemoProfileWithoutASecretStopsTheApplication() {
-    demoRunner.run(
-        context ->
-            assertThat(context)
-                .hasFailed()
-                .getFailure()
-                .rootCause()
-                .hasMessageContaining("BARKITO_DEMO_JWT_SECRET"));
+  void theDemoProfileHasNoDevIssuer() {
+    demoRunner.run(context -> assertThat(context).doesNotHaveBean(TrustedIssuer.class));
   }
 
   @Test

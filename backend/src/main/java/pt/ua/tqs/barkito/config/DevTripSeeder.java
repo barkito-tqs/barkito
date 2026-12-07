@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.config;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.UUID;
@@ -14,6 +15,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
+import pt.ua.tqs.barkito.accounts.models.EndUserProfile;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
@@ -39,8 +41,8 @@ import pt.ua.tqs.barkito.trips.repository.TripRepository;
 @Order(DevDockSeeder.ORDER + 2)
 public class DevTripSeeder implements ApplicationRunner {
 
-  /** The subject of the dev end user's token in {@code dev-tokens.env}. */
-  static final String DEV_END_USER = "dev-end_user";
+  /** The id of the Keycloak user {@code user} (Ana Silva) in barkito-realm.json. */
+  static final String DEV_END_USER = "92d0b955-6ff9-4b4e-b3de-84cd90a0fa73";
 
   static final String BOAT_CODE = "BK-T01";
 
@@ -52,6 +54,8 @@ public class DevTripSeeder implements ApplicationRunner {
   private static final Duration ON_THE_WATER_FOR = Duration.ofMinutes(10);
   private static final String ACCEPTING_CARD = "pm_fake_accept";
   private static final YearMonth CARD_EXPIRY = YearMonth.of(2034, 12);
+  private static final EndUserProfile DEV_PROFILE =
+      new EndUserProfile(DEV_END_USER, "Ana Silva", "user@barkito.test", LocalDate.of(1990, 5, 15));
 
   private final BoatRepository boats;
   private final TripRepository trips;
@@ -99,7 +103,7 @@ public class DevTripSeeder implements ApplicationRunner {
                 OLD_MARKET,
                 BoatState.IN_USE,
                 atOldMarket));
-    customers.findOrRegister(DEV_END_USER);
+    customers.findOrRegister(DEV_PROFILE);
     customers.linkGatewayCustomer(DEV_END_USER, "cus_dev_" + DEV_END_USER);
     customers.savePaymentMethod(DEV_END_USER, ACCEPTING_CARD, CARD_EXPIRY);
     Trip trip =
