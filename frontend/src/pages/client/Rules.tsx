@@ -34,6 +34,9 @@ export function Rules() {
   const settings = useStore((s) => s.settings);
   const loadError = useStore((s) => s.rulesOfUseError);
   const saved = rulesOfUseOf(settings);
+  // The results live here: saving changes the saved values, which remounts the form.
+  const [tripsResult, setTripsResult] = useState<Result>(null);
+  const [slaResult, setSlaResult] = useState<Result>(null);
 
   useEffect(() => {
     void loadRulesOfUse();
@@ -50,17 +53,32 @@ export function Rules() {
 
       <div className="grid-2">
         {/* A new form whenever the saved rules change, so the draft starts from them. */}
-        <TripsForm key={JSON.stringify(saved)} saved={saved} />
-        <SlaForm key={JSON.stringify(settings.slaHours)} saved={settings.slaHours} />
+        <TripsForm
+          key={JSON.stringify(saved)}
+          saved={saved}
+          result={tripsResult}
+          onResult={setTripsResult}
+        />
+        <SlaForm
+          key={JSON.stringify(settings.slaHours)}
+          saved={settings.slaHours}
+          result={slaResult}
+          onResult={setSlaResult}
+        />
       </div>
     </div>
   );
 }
 
 /** US-26: the maximum trip duration, the operating hours and the minimum ages, saved to the API. */
-function TripsForm({ saved }: { saved: RulesOfUse }) {
+interface FormProps<T> {
+  saved: T;
+  result: Result;
+  onResult: (result: Result) => void;
+}
+
+function TripsForm({ saved, result, onResult: setResult }: FormProps<RulesOfUse>) {
   const [draft, setDraft] = useState<RulesOfUse>(saved);
-  const [result, setResult] = useState<Result>(null);
   const [saving, setSaving] = useState(false);
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
 
@@ -179,9 +197,8 @@ function TripsForm({ saved }: { saved: RulesOfUse }) {
 }
 
 /** US-28 (mock until it is built): the SLA deadline of each ticket type. */
-function SlaForm({ saved }: { saved: Record<TicketType, number> }) {
+function SlaForm({ saved, result, onResult: setResult }: FormProps<Record<TicketType, number>>) {
   const [draft, setDraft] = useState(saved);
-  const [result, setResult] = useState<Result>(null);
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
 
   function submit(event: FormEvent) {
