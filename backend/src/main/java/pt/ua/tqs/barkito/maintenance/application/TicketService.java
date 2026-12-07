@@ -91,11 +91,12 @@ public class TicketService {
   @EventListener
   public void onBoatStateChanged(BoatStateChanged event) {
     Boat boat = event.boat();
+    if (boat.state() == BoatState.RETIRED) {
+      // Not caught below: a boat is retired only together with the closing of its tickets.
+      closeTicketsOfRetired(boat);
+      return;
+    }
     try {
-      if (boat.state() == BoatState.RETIRED) {
-        closeTicketsOfRetired(boat);
-        return;
-      }
       TicketType.forState(boat.state())
           .filter(
               type -> !tickets.existsByBoatIdAndTypeAndStatus(boat.id(), type, TicketStatus.OPEN))
@@ -110,7 +111,8 @@ public class TicketService {
   /**
    * US-06: a retired boat leaves the fleet, so its open tickets are closed at once; they leave the
    * technicians' lists and no longer count towards their maximum (BR17). The tickets are read with
-   * a row lock, so a technician closing one at the same time does not interleave.
+   * a row lock, so a technician closing one at the same time does not interleave. Any failure is
+   * thrown, so the boat stays in its state when its tickets cannot be closed.
    */
   private void closeTicketsOfRetired(Boat boat) {
     for (Ticket ticket : tickets.findLockedByBoatIdAndStatus(boat.id(), TicketStatus.OPEN)) {
