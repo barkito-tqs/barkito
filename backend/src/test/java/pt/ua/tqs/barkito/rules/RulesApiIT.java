@@ -1,10 +1,17 @@
 package pt.ua.tqs.barkito.rules;
 
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.not;
 
+import java.util.HashMap;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import pt.ua.tqs.barkito.ApiIntegrationTest;
 import pt.ua.tqs.barkito.accounts.models.Role;
 
@@ -78,5 +85,33 @@ class RulesApiIT extends ApiIntegrationTest {
         .then()
         .statusCode(200)
         .body("maxTripMinutes", equalTo(90));
+  }
+
+  static Stream<Arguments> malformedBodies() {
+    Map<String, Object> missingClosing = new HashMap<>(rules(90, "08:00", "22:00", 18, 21));
+    missingClosing.remove("closesAt");
+    Map<String, Object> unknownType = new HashMap<>(rules(90, "08:00", "22:00", 18, 21));
+    unknownType.put("minDriverAge", Map.of("STANDARD", 18, "XL", 21, "JET", 30));
+    return Stream.of(
+        Arguments.of("a missing field", missingClosing),
+        Arguments.of("an unknown boat type", unknownType),
+        Arguments.of("a time not in HH:mm", rules(90, "8:00", "22:00", 18, 21)));
+  }
+
+  @ParameterizedTest(name = "{0} -> 400 with the reason")
+  @MethodSource("malformedBodies")
+  void aMalformedBodyIsRefusedWith400AndItsReason(String why, Map<String, Object> body) {
+    as(Role.CLIENT_MANAGER)
+        .body(body)
+        .put("/api/v1/rules-of-use")
+        .then()
+        .statusCode(400)
+        .body("detail", not(emptyOrNullString()));
+
+    as(Role.CLIENT_MANAGER)
+        .get("/api/v1/rules-of-use")
+        .then()
+        .statusCode(200)
+        .body("closesAt", equalTo("22:00"));
   }
 }
