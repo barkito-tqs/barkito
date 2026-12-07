@@ -24,6 +24,7 @@ const INACTIVE: BoatResponse = {
   state: 'INACTIVE',
   homeDockId: DOCK_ID,
   berthId: null,
+  retirementReason: null,
   status: {
     batteryPercent: 80,
     dockId: DOCK_ID,

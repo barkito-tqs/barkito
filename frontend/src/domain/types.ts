@@ -31,6 +31,9 @@ export interface Dock {
   berthsInService: number;
 }
 
+/** US-06: why the operator retired a boat. */
+export type RetirementReason = 'IRREPARABLE' | 'LOST' | 'SUNK' | 'STOLEN';
+
 export interface Boat {
   id: string;
   code: string;
