@@ -110,6 +110,15 @@ export function getState(): State {
   return state;
 }
 
+/**
+ * Makes the account of the signed-in user known to the mock store, which keys reservations, trips
+ * and the wallet flag by user id, until the API serves them. Accounts already there are kept.
+ */
+export function adoptUser(user: User) {
+  if (state.users.some((u) => u.id === user.id)) return;
+  set({ users: [...state.users, user] });
+}
+
 export function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);

@@ -1,10 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { SessionProvider } from '../../auth/session';
+import { SignedInAs } from '../../test/session';
 import { formatCents } from '../../domain/pricing';
 import { MyTrip } from './MyTrip';
 
-const SESSION_KEY = 'barkito.session.userId';
 const FRANCISCA_ID = 'u-francisca';
 
 function reply(status: number, body: unknown) {
@@ -72,12 +71,11 @@ function theApi({ trip = aTrip(), freeBerths = [], ended, endStatus = 200 }: Api
 }
 
 function openMyTrip() {
-  window.localStorage.setItem(SESSION_KEY, FRANCISCA_ID);
   return render(
     <MemoryRouter initialEntries={['/trip']}>
-      <SessionProvider>
+      <SignedInAs userId={FRANCISCA_ID}>
         <MyTrip />
-      </SessionProvider>
+      </SignedInAs>
     </MemoryRouter>,
   );
 }
@@ -85,7 +83,6 @@ function openMyTrip() {
 describe('the trip in progress in My Trip (US-13)', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
-    window.localStorage.clear();
   });
 
   it('shows the trip from the server', async () => {

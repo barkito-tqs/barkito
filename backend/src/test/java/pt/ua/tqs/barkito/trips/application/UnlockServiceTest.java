@@ -75,7 +75,9 @@ class UnlockServiceTest {
 
   @BeforeEach
   void anEligibleAdultAndNoActiveBoat() {
-    lenient().when(profiles.profileOf(CUSTOMER)).thenReturn(CustomerProfile.eligibleAdult());
+    lenient()
+        .when(profiles.profileOf(CUSTOMER))
+        .thenReturn(new CustomerProfile(LocalDate.of(1990, 1, 1)));
     lenient().when(trips.saveAndFlush(any(Trip.class))).thenAnswer(call -> call.getArgument(0));
     lenient()
         .when(reservations.saveAndFlush(any(Reservation.class)))

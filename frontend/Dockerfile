@@ -8,11 +8,14 @@ COPY . .
 # US-16: the Stripe publishable key is built into the bundle; empty means FAKE mode only
 ARG VITE_STRIPE_PUBLISHABLE_KEY=
 ENV VITE_STRIPE_PUBLISHABLE_KEY=$VITE_STRIPE_PUBLISHABLE_KEY
-# D4: demo tokens by role (see demoTokens in vite.config.ts); empty for every other build.
-ARG BARKITO_DEMO_TOKENS=
-RUN BARKITO_DEMO_TOKENS="$BARKITO_DEMO_TOKENS" npm run build
+# Keycloak base URL built into the bundle; empty means the local one (http://localhost:8180/auth)
+ARG VITE_KEYCLOAK_URL=
+ENV VITE_KEYCLOAK_URL=$VITE_KEYCLOAK_URL
+RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# Owned by the nginx user: the deployment environment replaces it at start-up from a template
+# (docker-compose.deploy.yml), and the image's entrypoint needs to be able to write it.
+COPY --chown=nginx:nginx nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080

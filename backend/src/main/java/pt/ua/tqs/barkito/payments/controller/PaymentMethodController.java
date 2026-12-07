@@ -5,8 +5,6 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -15,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import pt.ua.tqs.barkito.accounts.models.EndUserProfile;
 import pt.ua.tqs.barkito.payments.application.PaymentMethodService;
 
 /** US-16: the end user's saved card. The account is the subject of the caller's token. */
@@ -39,8 +38,8 @@ public class PaymentMethodController {
   @ApiResponse(responseCode = "502", description = "The payment gateway failed")
   @PostMapping("/setup-intent")
   @ResponseStatus(HttpStatus.CREATED)
-  public CardSetupResponse startCardSetup(@AuthenticationPrincipal Jwt user) {
-    return CardSetupResponse.from(paymentMethods.startCardSetup(user.getSubject()));
+  public CardSetupResponse startCardSetup(EndUserProfile user) {
+    return CardSetupResponse.from(paymentMethods.startCardSetup(user.idpSubject()));
   }
 
   @Operation(
@@ -54,9 +53,8 @@ public class PaymentMethodController {
       description = "The card setup did not succeed or belongs to another user")
   @ApiResponse(responseCode = "502", description = "The payment gateway failed")
   @PutMapping
-  public CardResponse save(
-      @AuthenticationPrincipal Jwt user, @Valid @RequestBody SaveCardRequest request) {
-    return CardResponse.from(paymentMethods.save(user.getSubject(), request.setupId()));
+  public CardResponse save(EndUserProfile user, @Valid @RequestBody SaveCardRequest request) {
+    return CardResponse.from(paymentMethods.save(user.idpSubject(), request.setupId()));
   }
 
   @Operation(
@@ -65,9 +63,9 @@ public class PaymentMethodController {
   @ApiResponse(responseCode = "200", description = "The saved card, or a null card if none")
   @ApiResponse(responseCode = "502", description = "The payment gateway failed")
   @GetMapping
-  public PaymentMethodResponse get(@AuthenticationPrincipal Jwt user) {
+  public PaymentMethodResponse get(EndUserProfile user) {
     return new PaymentMethodResponse(
-        paymentMethods.current(user.getSubject()).map(CardResponse::from).orElse(null));
+        paymentMethods.current(user.idpSubject()).map(CardResponse::from).orElse(null));
   }
 
   @Operation(summary = "Remove the saved card")
@@ -75,7 +73,7 @@ public class PaymentMethodController {
   @ApiResponse(responseCode = "502", description = "The payment gateway failed")
   @DeleteMapping
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  public void remove(@AuthenticationPrincipal Jwt user) {
-    paymentMethods.remove(user.getSubject());
+  public void remove(EndUserProfile user) {
+    paymentMethods.remove(user.idpSubject());
   }
 }

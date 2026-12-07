@@ -1,8 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { SessionProvider } from '../../auth/session';
+import { SignedInAs } from '../../test/session';
 import { Wallet } from './Wallet';
 
-const SESSION_KEY = 'barkito.session.userId';
 const FRANCISCA_ID = 'u-francisca';
 const TEST_CARD = { brand: 'visa', last4: '4242', expiryMonth: 12, expiryYear: 2034 };
 
@@ -30,17 +29,15 @@ function fakeBackend() {
 describe('saving a payment method (US-16)', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
-    window.localStorage.clear();
   });
 
   it('saves a test card when the backend runs without Stripe', async () => {
     const fetch = fakeBackend();
     vi.stubGlobal('fetch', fetch);
-    window.localStorage.setItem(SESSION_KEY, FRANCISCA_ID);
     render(
-      <SessionProvider>
+      <SignedInAs userId={FRANCISCA_ID}>
         <Wallet />
-      </SessionProvider>,
+      </SignedInAs>,
     );
 
     fireEvent.click(await screen.findByRole('button', { name: 'Add Card' }));

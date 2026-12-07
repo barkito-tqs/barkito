@@ -27,6 +27,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import pt.ua.tqs.barkito.PostgresTestcontainer;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
+import pt.ua.tqs.barkito.bdd.DevTokens;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.application.DockDetails;
 import pt.ua.tqs.barkito.fleet.application.DockService;
@@ -116,6 +117,7 @@ class UnlockConcurrencyIT {
   private String aCustomerWhoCanPay() {
     String subject = "unlock-user-" + UUID.randomUUID();
     createdSubjects.add(subject);
+    customers.findOrRegister(DevTokens.profileOf(subject));
     customers.linkGatewayCustomer(subject, "cus_test");
     customers.savePaymentMethod(subject, "pm_test", YearMonth.of(2034, 12));
     return subject;

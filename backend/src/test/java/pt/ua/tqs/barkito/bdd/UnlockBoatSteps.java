@@ -11,6 +11,8 @@ import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -46,6 +48,9 @@ public class UnlockBoatSteps {
   private static final YearMonth CARD_EXPIRY = YearMonth.of(2034, 12);
 
   private static final BigDecimal CENTS_PER_EURO = BigDecimal.valueOf(100);
+
+  /** Old enough for any boat type (BR1). */
+  private static final LocalDate ADULT_BIRTH_DATE = LocalDate.of(1990, 1, 1);
 
   @Autowired private MockMvc mockMvc;
 
@@ -98,8 +103,18 @@ public class UnlockBoatSteps {
   @Given("another user has reserved the boat {string}")
   public void anotherUserHasReservedTheBoat(String boat) throws Exception {
     String someone = "user-" + UUID.randomUUID();
-    Customer account = Customer.register(someone);
-    customers.save(Customer.restore(account.id(), someone, "cus_test", "pm_test", CARD_EXPIRY, 0));
+    customers.save(
+        Customer.restore(
+            UUID.randomUUID(),
+            someone,
+            "Other User",
+            "other@barkito.test",
+            ADULT_BIRTH_DATE,
+            Instant.now(),
+            "cus_test",
+            "pm_test",
+            CARD_EXPIRY,
+            0));
     mockMvc
         .perform(
             post("/api/v1/reservations")

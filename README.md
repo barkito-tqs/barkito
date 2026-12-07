@@ -14,7 +14,7 @@ Needs Docker with the Compose plugin; no Java or Node installation.
 
 ```bash
 docker compose up --build -d   # build the images and start the system
-docker compose ps              # all five services should be running, the backend "healthy"
+docker compose ps              # all six services should be running, the backend "healthy"
 docker compose down            # stop and remove the containers
 ```
 
@@ -22,8 +22,24 @@ docker compose down            # stop and remove the containers
 |---|---|
 | Web UI | <http://localhost:3000> (calls to `/api` are proxied to the backend) |
 | Backend API | <http://localhost:8080> (Swagger UI at `/swagger-ui.html`, health at `/actuator/health`) |
+| Keycloak | <http://localhost:8180/auth> (the realm `barkito`; admin console at `/auth/admin`, user `admin`, password `admin`, development only) |
 
-`docker compose up` also starts PostgreSQL (the `db` service, port 5432). The backend creates its tables with Flyway migrations on start, and the data lives in the `barkito-db` volume, so it survives `docker compose restart` and `docker compose down`. `docker compose down -v` deletes the volume and with it all data.
+`docker compose up` also starts Keycloak (the `keycloak` service, port 8180) and PostgreSQL (the `db` service, port 5432). The backend creates its tables with Flyway migrations on start, and the data lives in the `barkito-db` volume, so it survives `docker compose restart` and `docker compose down`. `docker compose down -v` deletes the volume and with it all data.
+
+### Sign in and test users
+
+Users register and sign in through Keycloak, which imports the realm [`keycloak/barkito-realm.json`](keycloak/barkito-realm.json) on start. The web UI's buttons open Keycloak's pages; the backend trusts the tokens it issues. The realm has seven test users. The two end users have the password `barkito-<username>`; the five staff users (operator, technicians, client manager and admin) share the password `barkito-staff` locally, set by `BARKITO_STAFF_PASSWORD` in `docker-compose.yml` and read by the placeholders of the realm file:
+
+| Username | Role | Note |
+|---|---|---|
+| `user` | End user | born 1990-05-15 |
+| `user-minor` | End user | born 2009-12-31, under the minimum age (BR1) |
+| `operator` | Operator | |
+| `technician`, `technician-rui` | Field Technician | |
+| `client-manager` | Client manager | |
+| `admin` | Administrator | |
+
+These passwords are not secrets: they are in the repository on purpose and only serve the local environment. Never reuse them anywhere else. The deployed realm is public, so there the staff users take their password from the secret `BARKITO_STAFF_PASSWORD` (the committed one does not work); the two end users keep theirs, since an end user reaches no staff area. How the backend validates the tokens, and how it creates the account of a user on the first request, is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#identity). To call the API by hand, see [Calling the API locally](docs/qa/development-workflow.md#calling-the-api-locally).
 
 ### Fleet telemetry simulator
 
@@ -62,11 +78,28 @@ The backend runs the `dev` profile by default, which also seeds the six docks th
 
 Every merge into `main` that passes CI is deployed to the university VM (`deti-tqs-03.ua.pt`): the last job of [CI](.github/workflows/ci.yml) on a push to `main` runs the [Deploy workflow](.github/workflows/deploy.yml). The VM is reachable only from the university network (on campus or through the UA VPN, `go.ua.pt`), so the workflow runs on a self-hosted GitHub Actions runner installed on the VM.
 
-- The backend runs the `demo` profile. It seeds the same docks, boats and Field Technicians as `dev`, uses Stripe test mode, and accepts only tokens signed with the environment's own secret. The committed dev tokens are refused.
-- Until sign-in with the identity provider (US-01), the deploy mints one token per role and builds them into the web UI. Anyone who can open the deployed web UI can act as every persona, which is acceptable only because the VM is not reachable from the internet. The tokens last 60 days; run the Deploy workflow by hand (*Run workflow* on `main`) to renew them; it deploys only a commit whose build and tests passed on `main`.
+- The backend runs the `demo` profile. It seeds the same docks, boats and Field Technicians as `dev`, uses Stripe test mode, and trusts the tokens of Keycloak alone. Tokens of the `barkito-dev` issuer are refused.
+- Users register and sign in through Keycloak, which the web reaches at `/auth` on its own address. The deploy starts Keycloak with the `barkito` realm of [`keycloak/barkito-realm.json`](keycloak/barkito-realm.json) and the admin password from the secret `KEYCLOAK_ADMIN_PASSWORD`.
 - A failed deploy (build, health checks or smoke test) rolls back to the images that were running before, so the VM keeps serving the last good version.
-- Only the web UI is published, on port 80 by default. The API is reached through it at `/api`.
+- Only the web UI is published: HTTPS on port 443, and HTTP on port 80 redirecting to it. The API is reached through it at `/api`, and only the `barkito` realm of Keycloak at `/auth`.
 - Settings and secrets live in the GitHub environment `deployment` and are listed in [`deploy.env.example`](deploy.env.example).
+
+### Opening the demo
+
+Open <https://deti-tqs-03.ua.pt> (from the university network or the UA VPN). The web serves HTTPS with a self-signed certificate, which the first deploy makes on the VM and the next ones reuse, so the browser warns that the connection is not private: accept it once (*Advanced*, then *Proceed*). The sign-in does not start without HTTPS.
+
+### Keycloak admin console
+
+The admin console is not public. It listens only on the VM's loopback, so open an ssh tunnel to the VM and use the console in your browser:
+
+```bash
+ssh -L 8180:localhost:8180 <user>@deti-tqs-03.ua.pt
+# then open http://localhost:8180/auth/admin (user admin, password: the secret KEYCLOAK_ADMIN_PASSWORD)
+```
+
+### Known limitation: no persistence in Keycloak
+
+The deployment's Keycloak has no volume: each deploy recreates it and imports the realm from the JSON again. The accounts people register in the demo are lost with every deploy; the test users of the realm are always back, the staff ones with the password of the secret `BARKITO_STAFF_PASSWORD`. Persisting them (Keycloak on PostgreSQL, with the realm applied by keycloak-config-cli) is planned in [BRK-1299](https://barkito-tqs.atlassian.net/browse/BRK-1299).
 
 On the VM, the runner is installed in `/opt/barkito/actions-runner` (a systemd service; its workspace, `_work`, holds the checkout) and the settings of a manual deploy are in `/opt/barkito/deploy.env` (mode 600). To deploy by hand on the VM, from a checkout of `main`:
 
@@ -94,4 +127,4 @@ All members are developers.
 - API documentation: Swagger UI at `/swagger-ui.html` on the running backend (locally <http://localhost:8080/swagger-ui.html>); OpenAPI document at `/v3/api-docs`
 - Static analysis dashboard: TBD
 - Observability dashboard: TBD
-- Deployed application: <http://deti-tqs-03.ua.pt> (university network or UA VPN only; available after the first deploy)
+- Deployed application: <https://deti-tqs-03.ua.pt> (university network or UA VPN only; available after the first deploy)

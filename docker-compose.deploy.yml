@@ -1,12 +1,16 @@
 # D4: the deployment environment, on top of docker-compose.yml. Run by .github/scripts/deploy.sh
 # (see deploy.env.example).
+#
+# BARKITO_PUBLIC_URL is the address people open (no trailing slash, port included when it is not
+# the HTTPS default). It decides the address nginx tells Keycloak it is served at, the issuer the
+# backend expects in the tokens and the Keycloak address built into the web UI.
 services:
   backend:
     environment:
       SPRING_PROFILES_ACTIVE: demo
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the deployment env file}
-      BARKITO_DEMO_JWT_SECRET: ${BARKITO_DEMO_JWT_SECRET:?set BARKITO_DEMO_JWT_SECRET in the deployment env file}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:?set STRIPE_SECRET_KEY in the deployment env file}
+      BARKITO_SECURITY_KEYCLOAK_ISSUER: ${BARKITO_PUBLIC_URL:-https://deti-tqs-03.ua.pt}/auth/realms/barkito
     ports: !reset []
 
   broker:
@@ -18,10 +22,48 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the deployment env file}
     ports: !reset []
 
+  # No volume and no external database. Each deploy recreates the container, which imports
+  # the realm from the JSON again, so the registered accounts do not survive a deploy (BRK-1299).
+  keycloak:
+    # Production mode: the dev mode is not meant for anything reachable by other people. It runs
+    # the embedded H2 database, which is enough while nothing has to persist.
+    command: ["start", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in the deployment env file}
+      # The staff test users of the realm (operator, technician, client-manager, admin) are
+      # reachable at the public address, so their password is a secret, never the committed one.
+      BARKITO_STAFF_PASSWORD: ${BARKITO_STAFF_PASSWORD:?set BARKITO_STAFF_PASSWORD in the deployment env file}
+      # The admin console is not public: it opens at http://localhost:8180/auth/admin through
+      # an ssh tunnel to the VM. The master realm's login pages take the address from the request,
+      # so Keycloak does not fix its hostname: through the web's nginx it is the public address
+      # (the X-Forwarded-* headers nginx sets), through the tunnel it is localhost:8180. With a
+      # fixed KC_HOSTNAME the admin login would send the browser to the public address, where the
+      # master realm is closed.
+      KC_HOSTNAME: !reset null
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: !reset null
+      KC_HOSTNAME_STRICT: "false"
+      KC_DB: dev-file
+      # TLS ends at the web's nginx; nginx talks plain HTTP to Keycloak inside the network.
+      KC_HTTP_ENABLED: "true"
+    # SECURITY-CRITICAL: keep the loopback binding. The admin console must not be reachable from
+    # outside the VM; it is opened through an ssh tunnel.
+    ports: !override
+      - "127.0.0.1:8180:8080"
+
   web:
     build:
       args:
         VITE_STRIPE_PUBLISHABLE_KEY: ${VITE_STRIPE_PUBLISHABLE_KEY:?set VITE_STRIPE_PUBLISHABLE_KEY in the deployment env file}
-        BARKITO_DEMO_TOKENS: ${BARKITO_DEMO_TOKENS:?minted by .github/scripts/deploy.sh}
+        VITE_KEYCLOAK_URL: ${BARKITO_PUBLIC_URL:-https://deti-tqs-03.ua.pt}/auth
+    environment:
+      # Read by the nginx template: the HTTP port redirects to this address, and Keycloak is told it.
+      BARKITO_PUBLIC_URL: ${BARKITO_PUBLIC_URL:-https://deti-tqs-03.ua.pt}
+      BARKITO_PUBLIC_HOSTPORT: ${BARKITO_PUBLIC_HOSTPORT:?set by .github/scripts/deploy.sh}
+      BARKITO_PUBLIC_PORT: ${BARKITO_PUBLIC_PORT:?set by .github/scripts/deploy.sh}
+    volumes:
+      # HTTPS with a self-signed certificate, made by deploy.sh in BARKITO_TLS_DIR.
+      - ./frontend/nginx.deploy.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${BARKITO_TLS_DIR:-/opt/barkito/tls}:/etc/nginx/tls:ro
     ports: !override
-      - "${BARKITO_WEB_PORT:-80}:8080"
+      - "${BARKITO_HTTP_PORT:-80}:8080"
+      - "${BARKITO_HTTPS_PORT:-443}:8443"

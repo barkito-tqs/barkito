@@ -42,8 +42,8 @@ export function connectNotices(): () => void {
     brokerURL: brokerUrl(),
     reconnectDelay: RECONNECT_MS,
     // Read on every attempt, so a reconnect sends the current token, not the first one.
-    beforeConnect: () => {
-      client.connectHeaders = authorizationHeader();
+    beforeConnect: async () => {
+      client.connectHeaders = await authorizationHeader();
     },
     onConnect: () => {
       client.subscribe(NOTICES, (frame) => show(JSON.parse(frame.body) as OvertimeWarningNotice));

@@ -6,14 +6,13 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import pt.ua.tqs.barkito.accounts.models.EndUserProfile;
 import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
@@ -66,19 +65,18 @@ public class TripController {
       description = "The boat did not answer; the deposit was released, try again")
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
-  public TripResponse unlock(
-      @Valid @RequestBody UnlockRequest request, @AuthenticationPrincipal Jwt user) {
+  public TripResponse unlock(@Valid @RequestBody UnlockRequest request, EndUserProfile user) {
     return TripResponse.from(
-        unlocks.unlock(user.getSubject(), request.unlockCode(), request.passengers()));
+        unlocks.unlock(user.idpSubject(), request.unlockCode(), request.passengers()));
   }
 
   @Operation(summary = "The user's trip in progress")
   @ApiResponse(responseCode = "200", description = "The trip in progress")
   @ApiResponse(responseCode = "404", description = "The user has no trip in progress")
   @GetMapping("/current")
-  public TripResponse current(@AuthenticationPrincipal Jwt user) {
+  public TripResponse current(EndUserProfile user) {
     return trips
-        .currentTrip(user.getSubject())
+        .currentTrip(user.idpSubject())
         .map(details -> TripResponse.from(details, freeBerthsWhereTheBoatIs(details)))
         .orElseThrow(NoTripInProgressException::new);
   }
@@ -112,8 +110,7 @@ public class TripController {
       responseCode = "504",
       description = "The boat did not answer the lock command; the trip goes on, try again")
   @PostMapping("/current/end")
-  public TripResponse end(
-      @Valid @RequestBody EndTripRequest request, @AuthenticationPrincipal Jwt user) {
-    return TripResponse.from(trips.endCurrentTrip(user.getSubject(), request.berthId()));
+  public TripResponse end(@Valid @RequestBody EndTripRequest request, EndUserProfile user) {
+    return TripResponse.from(trips.endCurrentTrip(user.idpSubject(), request.berthId()));
   }
 }

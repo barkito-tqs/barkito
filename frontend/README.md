@@ -1,6 +1,6 @@
 # Barkito web UI
 
-React 18 + TypeScript + Vite. One web app with an area per role (US-02): end user, operator, Field Technician and client manager.
+React 19 + TypeScript + Vite. One web app with an area per role (US-02): end user, operator, Field Technician and client manager.
 
 ```bash
 npm install
@@ -11,9 +11,9 @@ npm run build   # type-check and production build
 
 ## Mock API
 
-Docks come from the REST API (`src/api/http.ts`, US-04): an operator's session loads the list and registers new docks with `POST /api/v1/docks`. On the dev server (`npm run dev`), each request carries the dev token of the persona picked on the sign-in page, read from `dev-tokens.env` (`src/api/auth.ts`); a production build has no tokens until real sign-in (US-01). For everything else, `src/api/store.ts` still stands in for the REST API and the WebSocket push. Each action matches a future endpoint and throws `ApiError` with the status code the API will return (400, 403, 404, 409, 422). If the backend cannot be reached, the docks page warns and keeps the seed docks, which have the same ids as the backend's `dev` seed. A telemetry simulator drains the battery of boats on a trip and charges plugged-in boats, so the low-battery alerts (BR7) and live fleet updates can be seen. State lives in memory and resets on reload.
+Docks come from the REST API (`src/api/http.ts`, US-04): an operator's session loads the list and registers new docks with `POST /api/v1/docks`. Each request carries the Keycloak access token of the signed-in user, refreshed before it expires (`src/api/auth.ts`). For everything else, `src/api/store.ts` still stands in for the REST API and the WebSocket push. Each action matches a future endpoint and throws `ApiError` with the status code the API will return (400, 403, 404, 409, 422). If the backend cannot be reached, the docks page warns and keeps the seed docks, which have the same ids as the backend's `dev` seed. A telemetry simulator drains the battery of boats on a trip and charges plugged-in boats, so the low-battery alerts (BR7) and live fleet updates can be seen. State lives in memory and resets on reload.
 
-Until sign-in arrives (US-01, I3), the sign-in page lets you pick one of the persona accounts from the Product Specification. In development, the Unlock page lists the codes printed below each boat's QR code.
+Sign-in and registration go through Keycloak (`keycloak-js`, authorization code with PKCE, client `barkito-web` of the realm `barkito`). Both buttons of the entry screen open the Keycloak pages and bring the browser back to the app. The user id, the name and the role come from the access token; the role decides which area is shown (US-02). The Keycloak URL is the build-time variable `VITE_KEYCLOAK_URL`, which defaults to the local one, `http://localhost:8180/auth` (start it with `docker compose up -d keycloak`; `keycloak/barkito-realm.json` has the test accounts). Accounts created by registering only exist in Keycloak; the mock store adopts them on sign-in for the data it still serves. The Unlock page lists the codes printed below each boat's QR code.
 
 ## Structure
 

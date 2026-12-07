@@ -76,7 +76,9 @@ class ReservationServiceTest {
   @BeforeEach
   void anEligibleAdultAndAnAvailableBoat() {
     standard = boatIn(BoatType.STANDARD, BoatState.AVAILABLE, 80);
-    lenient().when(profiles.profileOf(CUSTOMER)).thenReturn(CustomerProfile.eligibleAdult());
+    lenient()
+        .when(profiles.profileOf(CUSTOMER))
+        .thenReturn(new CustomerProfile(LocalDate.of(1990, 1, 1)));
     lenient().when(reservations.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
   }
 
@@ -366,7 +368,7 @@ class ReservationServiceTest {
   @Test
   void aCustomerWhoTurns18TodayCanReserveAStandardBoat() {
     boatExists(standard);
-    customerIs(new CustomerProfile(TODAY.minusYears(18)));
+    customerIs(new CustomerProfile(LocalDate.of(2008, 11, 29)));
 
     assertThat(serviceAt("10:00").reserve(CUSTOMER, standard.id())).isNotNull();
   }
@@ -374,7 +376,7 @@ class ReservationServiceTest {
   @Test
   void aCustomerWhoTurns18TomorrowCannotReserveAStandardBoat() {
     boatExists(standard);
-    customerIs(new CustomerProfile(TODAY.minusYears(18).plusDays(1)));
+    customerIs(new CustomerProfile(LocalDate.of(2008, 11, 30)));
 
     assertRefusedBy(serviceAt("10:00"), standard, "BR1");
   }

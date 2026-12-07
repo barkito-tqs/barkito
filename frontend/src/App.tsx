@@ -26,7 +26,8 @@ import { Unlock } from './pages/user/Unlock';
 import { Wallet } from './pages/user/Wallet';
 
 function Home() {
-  const { user } = useSession();
+  const { status, user } = useSession();
+  if (status !== 'ready') return <SignIn />;
   return <Navigate to={user ? HOME_BY_ROLE[user.role] : '/sign-in'} replace />;
 }
 
