@@ -20,6 +20,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import pt.ua.tqs.barkito.accounts.adapter.security.SecuredWebMvcTestConfig;
+import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.accounts.models.Role;
 import pt.ua.tqs.barkito.payments.application.PaymentMethodService;
 import pt.ua.tqs.barkito.payments.models.CardSetup;
@@ -38,6 +39,9 @@ class PaymentMethodControllerTest {
   private static final CardSummary CARD = new CardSummary("visa", "4242", 12, 2034);
 
   @Autowired private MockMvc mockMvc;
+
+  /** Resolves the end user of the token; the controller tests do not reach the database. */
+  @MockitoBean private CustomerService customers;
 
   @MockitoBean private PaymentMethodService paymentMethods;
 

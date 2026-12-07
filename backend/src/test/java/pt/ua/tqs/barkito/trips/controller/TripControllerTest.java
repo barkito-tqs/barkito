@@ -3,11 +3,11 @@ package pt.ua.tqs.barkito.trips.controller;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static pt.ua.tqs.barkito.accounts.adapter.security.TestRoles.as;
 
 import java.time.Instant;
 import java.util.List;
@@ -19,11 +19,12 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import pt.ua.tqs.barkito.accounts.adapter.security.SecuredWebMvcTestConfig;
+import pt.ua.tqs.barkito.accounts.application.CustomerService;
+import pt.ua.tqs.barkito.accounts.models.Role;
 import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Boat;
@@ -47,6 +48,9 @@ class TripControllerTest {
   private static final UUID BERTH = UUID.fromString("0f8fad5b-d9cb-469f-a165-70867728950e");
 
   @Autowired private MockMvc mockMvc;
+
+  /** Resolves the end user of the token; the controller tests do not reach the database. */
+  @MockitoBean private CustomerService customers;
 
   @MockitoBean private TripService trips;
 
@@ -118,10 +122,7 @@ class TripControllerTest {
     return post("/api/v1/trips/current/end")
         .contentType(MediaType.APPLICATION_JSON)
         .content(body)
-        .with(
-            jwt()
-                .jwt(token -> token.subject(CUSTOMER))
-                .authorities(new SimpleGrantedAuthority("ROLE_END_USER")));
+        .with(as(Role.END_USER, CUSTOMER));
   }
 
   /**
@@ -145,12 +146,7 @@ class TripControllerTest {
     when(docks.freeBerthsAt(dock)).thenReturn(List.of(new Berth(BERTH, dock, 2, true)));
 
     mockMvc
-        .perform(
-            get("/api/v1/trips/current")
-                .with(
-                    jwt()
-                        .jwt(token -> token.subject(CUSTOMER))
-                        .authorities(new SimpleGrantedAuthority("ROLE_END_USER"))))
+        .perform(get("/api/v1/trips/current").with(as(Role.END_USER, CUSTOMER)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.dockId").value(dock.toString()))
         .andExpect(jsonPath("$.freeBerths[0].id").value(BERTH.toString()))
@@ -173,12 +169,7 @@ class TripControllerTest {
     when(trips.currentTrip(CUSTOMER)).thenReturn(Optional.of(new TripDetails(trip, boat)));
 
     mockMvc
-        .perform(
-            get("/api/v1/trips/current")
-                .with(
-                    jwt()
-                        .jwt(token -> token.subject(CUSTOMER))
-                        .authorities(new SimpleGrantedAuthority("ROLE_END_USER"))))
+        .perform(get("/api/v1/trips/current").with(as(Role.END_USER, CUSTOMER)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.dockId").doesNotExist())
         .andExpect(jsonPath("$.freeBerths").isEmpty());

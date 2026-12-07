@@ -45,9 +45,9 @@ Because `main` is updated once per iteration, continuous delivery (D4) deploys o
 - **Trigger:** on a push to `main`, that is on every merge from `develop`, the last job of [CI](../../.github/workflows/ci.yml) runs the reusable [Deploy workflow](../../.github/workflows/deploy.yml) once the build and the tests pass, so it deploys the commit CI tested. On `main` a newer push waits for the running CI instead of cancelling it. The Deploy workflow can also be run by hand on `main`; it then deploys only if the build and the tests passed on a push of that commit.
 - **Environment:** the university VM `deti-tqs-03.ua.pt`, reachable only from the university network. The job runs on a self-hosted runner on the VM (labels `self-hosted`, `barkito-vm`; installed in `/opt/barkito/actions-runner` as a systemd service), which builds the images with `docker-compose.yml` plus `docker-compose.deploy.yml` and restarts the system with [`.github/scripts/deploy.sh`](../../.github/scripts/deploy.sh). The deploy succeeds only if every container is healthy and the API answers through the web UI with the seeded docks.
 - **Rollback:** before building, `deploy.sh` tags the images that are running as `:previous`. If the build, the health checks or the smoke test fail, it puts those images back and restarts the system, so the VM keeps serving the last good version and the workflow fails. The database is not rolled back: migrations the failed version applied stay applied, so migrations must stay backward compatible (additive).
-- **Representative data:** the backend runs the `demo` profile, which seeds the docks, boats and Field Technicians of the `dev` profile into PostgreSQL (once per database), uses Stripe test mode, and accepts only tokens signed with `BARKITO_DEMO_JWT_SECRET`.
-- **Secrets:** stored in the GitHub environment `deployment` (`POSTGRES_PASSWORD`, `BARKITO_DEMO_JWT_SECRET`, `STRIPE_SECRET_KEY`, `VITE_STRIPE_PUBLISHABLE_KEY`; variable `BARKITO_WEB_PORT`), never in the repository. The workflow writes them to a temporary env file outside the workspace and removes it afterwards.
-- **Known limitation until US-01:** the web UI of the deployment environment has one token per role built in, so anyone who opens it can act as every persona. This is accepted because the VM is not reachable from the internet.
+- **Representative data:** the backend runs the `demo` profile, which seeds the docks, boats and Field Technicians of the `dev` profile into PostgreSQL (once per database), uses Stripe test mode, and trusts the tokens of the deployment's Keycloak alone (the `barkito-dev` issuer is not defined outside the `dev` profile).
+- **Secrets:** stored in the GitHub environment `deployment` (`POSTGRES_PASSWORD`, `KEYCLOAK_ADMIN_PASSWORD`, `BARKITO_STAFF_PASSWORD`, `STRIPE_SECRET_KEY`, `VITE_STRIPE_PUBLISHABLE_KEY`; settings such as `BARKITO_PUBLIC_URL` are listed in [`deploy.env.example`](../../deploy.env.example)), never in the repository. The workflow writes them to a temporary env file outside the workspace and removes it afterwards.
+- **Sign-in:** people sign in to the web UI through the deployment's Keycloak, over HTTPS with a self-signed certificate (see the README). The test users of the realm are recreated by every deploy, the staff ones with the password of the secret `BARKITO_STAFF_PASSWORD`; the accounts people register are not kept (BRK-1299).
 
 ### Definition of Done (per story)
 
@@ -73,19 +73,20 @@ Reviewers use the checklist in [`CONTRIBUTING.md`](../../CONTRIBUTING.md). AI-as
 
 ### Calling the API locally
 
-The `dev` profile is the default, so a backend started with `cd backend && ./mvnw spring-boot:run` accepts the dev tokens. `./mvnw` needs JDK 21.
+The `dev` profile is the default, so a backend started with `cd backend && ./mvnw spring-boot:run` runs without Keycloak and accepts tokens of the `barkito-dev` issuer. `./mvnw` needs JDK 21.
 
-The endpoints require a JWT. The repository root has `dev-tokens.env`, with one ready-made token per role (`TOKEN_END_USER`, `TOKEN_OPERATOR`, `TOKEN_TECHNICIAN`, `TOKEN_CLIENT_MANAGER`, `TOKEN_ADMIN`) and `TOKEN_ALL`, which has every role:
+The endpoints require a JWT. To get one for manual testing:
+
+1. **A real token from Keycloak (works with the Compose stack).** Start the stack (`docker compose up -d`), open <http://localhost:3000>, sign in as a test user of [`keycloak/barkito-realm.json`](../../keycloak/barkito-realm.json) (password `barkito-<username>` for the end users, `barkito-staff` for the staff users, for example `operator` / `barkito-staff`), and copy the access token from the browser's devtools (*Network*, any `/api` request, the `Authorization` header without `Bearer`). It expires after a few minutes; sign in again or reload for a new one.
+2. **A dev token (backend in the `dev` profile only).** Direct access grants are off in Keycloak, so a password cannot be exchanged for a token with `curl`. The `dev` profile instead trusts HS256 tokens signed with `barkito.dev.jwt-secret` (`application-dev.properties`): any HS256 JWT with `iss` `barkito-dev`, a `sub`, an `exp` and `realm_access.roles` (for example `["OPERATOR"]`) signed with that secret is accepted. For an end-user endpoint the token also needs the claims `name`, `email` and `birthdate` (`yyyy-MM-dd`), or the request is refused with 403. No such token is committed; the tests sign them in `DevTokens` (`backend/src/test/java/pt/ua/tqs/barkito/bdd/`), which is a good model.
 
 ```bash
-source dev-tokens.env
-curl -H "Authorization: Bearer $TOKEN_OPERATOR" http://localhost:8080/api/v1/boats
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/v1/boats
 ```
 
 - In Swagger UI (`/swagger-ui.html`), click *Authorize* and paste the token value, without `Bearer`.
-- Use a one-role token to check that a request is refused with 403 for the other roles. Use `TOKEN_ALL` only to explore, because it passes every role check.
-- The tokens are signed with the dev secret in `application-dev.properties`, so they are not secrets and are committed on purpose. They expire one year after generation.
-- Deployed environments must never use the `dev` profile: the deployment environment sets `SPRING_PROFILES_ACTIVE=demo` in `docker-compose.deploy.yml`. With any other profile these tokens are worthless.
+- Use the token of one role to check that a request is refused with 403 for the other roles.
+- Deployed environments must never use the `dev` profile: the deployment environment sets `SPRING_PROFILES_ACTIVE=demo` in `docker-compose.deploy.yml`. With any other profile the `barkito-dev` issuer does not exist, so dev tokens are refused with 401.
 
 ---
 

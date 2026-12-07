@@ -1,31 +1,25 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { SessionProvider } from '../auth/session';
+import { SignedInAs } from '../test/session';
 import { RequireRole } from './RequireRole';
 
-const SESSION_KEY = 'barkito.session.userId';
 const ADMIN_ID = 'u-admin';
 const OPERATOR_ID = 'u-armando';
 
 function openOperatorAreaAs(userId: string) {
-  window.localStorage.setItem(SESSION_KEY, userId);
   render(
     <MemoryRouter>
-      <SessionProvider>
+      <SignedInAs userId={userId}>
         <RequireRole role="OPERATOR">
           <p>Fleet page</p>
         </RequireRole>
-      </SessionProvider>
+      </SignedInAs>
     </MemoryRouter>,
   );
 }
 
 /** US-02: the web UI shows only the pages of the user's role. */
 describe('RequireRole (US-02)', () => {
-  afterEach(() => {
-    window.localStorage.clear();
-  });
-
   it('refuses an operator area to another role and points to the own area', () => {
     openOperatorAreaAs(ADMIN_ID);
 

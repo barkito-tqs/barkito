@@ -39,9 +39,9 @@ export function listenToOperator(handlers: {
   const client = new Client({
     brokerURL: brokerUrl(),
     reconnectDelay: RECONNECT_MS,
-    // Read on every attempt, so a reconnect sends the current token, not the first one.
-    beforeConnect: () => {
-      client.connectHeaders = authorizationHeader();
+    // Read on every attempt, so a reconnect sends the current token (refreshed if about to expire).
+    beforeConnect: async () => {
+      client.connectHeaders = await authorizationHeader();
     },
     onConnect: () => {
       client.subscribe(OPERATOR_ALERTS, (frame) =>

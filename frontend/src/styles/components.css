@@ -1527,6 +1527,8 @@
   display: grid;
 }
 .signin-hero {
+  position: relative;
+  overflow: hidden;
   display: grid;
   align-content: center;
   justify-items: start;
@@ -1564,57 +1566,9 @@
   display: grid;
   gap: var(--space-3);
 }
-.persona-list {
-  list-style: none;
-  margin: var(--space-2) 0 0;
-  padding: 0;
-  display: grid;
-  gap: var(--space-2);
-}
-.persona {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color 0.15s,
-    transform 0.15s var(--ease-out),
-    box-shadow 0.15s;
-}
-.persona:hover {
-  border-color: var(--navy-800);
-  box-shadow: var(--shadow-1);
-  transform: translateY(-2px);
-}
-.persona:active {
-  transform: none;
-}
-.persona-text {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-}
-.persona > svg {
-  width: 20px;
-  height: 20px;
-  color: var(--muted);
-  transition:
-    transform 0.15s var(--ease-out),
-    color 0.15s;
-}
-.persona:hover > svg {
-  transform: translateX(3px);
-  color: var(--navy-800);
-}
 @media (min-width: 960px) {
   .signin {
-    grid-template-columns: 1.1fr 1fr;
+    grid-template-columns: 1fr 2fr;
   }
   .signin-hero {
     padding: var(--space-12);
@@ -1622,6 +1576,139 @@
   .signin-hero img {
     width: 168px;
   }
+}
+
+/* Wake line under the hero: the one slow motion on the entry screen. */
+.wake {
+  position: absolute;
+  inset: auto -10% 0 -10%;
+  height: 120px;
+  pointer-events: none;
+  opacity: 0.5;
+}
+.wake path {
+  fill: none;
+  stroke: var(--sky-500);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 6 14;
+  animation: wake-drift 18s linear infinite;
+}
+.wake path + path {
+  stroke: var(--teal-500);
+  opacity: 0.6;
+  animation-duration: 26s;
+}
+@keyframes wake-drift {
+  to {
+    stroke-dashoffset: -400;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wake path {
+    animation: none;
+  }
+}
+
+.entry {
+  gap: var(--space-5);
+}
+.entry h2 {
+  font-size: var(--text-3xl);
+  letter-spacing: -0.01em;
+}
+.entry-lead {
+  color: var(--ink-2);
+  font-size: var(--text-lg);
+  max-width: 36ch;
+}
+.entry-actions {
+  display: grid;
+  gap: var(--space-3);
+}
+.entry-actions .btn {
+  min-height: 52px;
+  font-size: var(--text-md);
+}
+.entry-actions .btn-secondary {
+  color: var(--navy-900);
+}
+.divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--hairline);
+}
+.entry-facts {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-3);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.entry-facts li {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: var(--space-3);
+  align-items: start;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+.entry-facts svg {
+  width: 20px;
+  height: 20px;
+  color: var(--sky-600);
+}
+.entry-foot {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.redirect {
+  justify-items: start;
+  gap: var(--space-4);
+}
+.spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid var(--navy-100);
+  border-top-color: var(--navy-800);
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.notice {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.notice svg {
+  width: 22px;
+  height: 22px;
+}
+.notice p {
+  color: var(--ink-2);
+  margin: 0;
 }
 .problem legend {
   float: left;
