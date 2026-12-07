@@ -4,7 +4,8 @@ Feature: Retire a boat
   so that boats that are lost or beyond repair leave the fleet for good.
 
   A boat is retired from INACTIVE for any reason, from REPAIR_REQUIRED as IRREPARABLE, from
-  TOW_REQUIRED as LOST or SUNK, and from RETURN_REQUIRED as LOST or STOLEN.
+  TOW_REQUIRED as LOST or SUNK, and from RETURN_REQUIRED as LOST or STOLEN. "I" am the Field
+  Technician of the dev technician token.
 
   Scenario: A boat beyond repair leaves the fleet for good
     Given the boat "B-85" is in the state "REPAIR_REQUIRED"
@@ -16,3 +17,9 @@ Feature: Retire a boat
     When the operator retires the boat "B-86" as LOST
     Then the operator's request is refused with the status 409
     And the boat "B-86" is now in the state "AVAILABLE"
+
+  Scenario: The open ticket of a retired boat leaves its technician's list
+    Given I have a REPAIR ticket for the boat "B-87" due in 20 hours
+    When the operator retires the boat "B-87" as IRREPARABLE
+    And I open my tickets
+    Then I do not see the ticket of "B-87"
