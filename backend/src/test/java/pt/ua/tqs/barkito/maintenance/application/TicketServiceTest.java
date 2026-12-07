@@ -284,6 +284,23 @@ class TicketServiceTest {
     assertThat(ticket.dueAt()).isEqualTo(Instant.parse("2026-11-26T12:00:00Z"));
   }
 
+  /**
+   * US-06: unlike opening a ticket, closing the tickets of a retired boat is not best effort; a
+   * failure is thrown, so the boat is not retired with its tickets still open.
+   */
+  @Test
+  void aFailureWhileClosingTheTicketsOfARetiredBoatFailsTheRetirement() {
+    Boat retired = boat(BoatState.RETIRED, mooredAt(MARKET_BERTH));
+    when(tickets.findLockedByBoatIdAndStatus(retired.id(), TicketStatus.OPEN))
+        .thenThrow(new IllegalStateException("store is down"));
+
+    assertThatThrownBy(
+            () ->
+                service.onBoatStateChanged(
+                    new BoatStateChanged(retired, BoatState.REPAIR_REQUIRED)))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
   /** The fleet's state change succeeds even when maintenance fails while handling it. */
   @Test
   void aTelemetryReadingIsStoredEvenWhenTheTicketCannotBeOpened() {

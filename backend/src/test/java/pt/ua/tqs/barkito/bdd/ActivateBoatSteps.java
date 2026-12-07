@@ -132,6 +132,17 @@ public class ActivateBoatSteps {
                 .header(HttpHeaders.AUTHORIZATION, devTokens.bearer(Role.OPERATOR)));
   }
 
+  /** US-06: retires the boat for good, for the reason given. */
+  @When("the operator retires the boat {string} as {word}")
+  public void theOperatorRetiresTheBoat(String code, String reason) throws Exception {
+    response =
+        mockMvc.perform(
+            post("/api/v1/boats/{id}/retirement", idOf(code))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"%s\"}".formatted(reason))
+                .header(HttpHeaders.AUTHORIZATION, devTokens.bearer(Role.OPERATOR)));
+  }
+
   @When("the operator activates a boat that does not exist")
   public void theOperatorActivatesABoatThatDoesNotExist() throws Exception {
     response =

@@ -37,4 +37,10 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
    */
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   Optional<Ticket> findLockedById(UUID id);
+
+  /**
+   * US-06: the tickets of a boat in a status, with their rows locked until the transaction ends.
+   */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  List<Ticket> findLockedByBoatIdAndStatus(UUID boatId, TicketStatus status);
 }

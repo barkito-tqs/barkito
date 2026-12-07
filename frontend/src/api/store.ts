@@ -13,6 +13,7 @@ import type {
   CardSummary,
   Dock,
   Reservation,
+  RetirementReason,
   Technician,
   TechnicianTicket,
   Ticket,
@@ -170,12 +171,6 @@ export function dismissNotice(id: number) {
   set({ notices: state.notices.filter((n) => n.id !== id) });
 }
 
-function findBoat(boatId: string): Boat {
-  const boat = state.boats.find((b) => b.id === boatId);
-  if (!boat) throw new ApiError(404, 'This boat does not exist.');
-  return boat;
-}
-
 function findUser(userId: string): User {
   const user = state.users.find((u) => u.id === userId);
   if (!user) throw new ApiError(404, 'Unknown account.');
@@ -321,6 +316,8 @@ export interface BoatResponse {
   homeDockId: string;
   /** The berth a person chose for the boat, null while it is not moored. */
   berthId: string | null;
+  /** US-06: why the boat was retired, null unless it is RETIRED. */
+  retirementReason: RetirementReason | null;
   status: BoatStatusResponse | null;
 }
 
@@ -513,22 +510,14 @@ export async function deactivateBoat(boatId: string): Promise<Boat> {
   return boat;
 }
 
-const RETIRABLE: Boat['state'][] = [
-  'INACTIVE',
-  'REPAIR_REQUIRED',
-  'TOW_REQUIRED',
-  'RETURN_REQUIRED',
-];
-
-export function retireBoat(boatId: string) {
-  const boat = findBoat(boatId);
-  if (!RETIRABLE.includes(boat.state)) {
-    throw new ApiError(
-      409,
-      `${boat.code} cannot be retired while ${boat.state.toLowerCase().replace('_', ' ')}.`,
-    );
-  }
-  set({ boats: patchBoat(boatId, { state: 'RETIRED', dockId: null, berth: null }) });
+/**
+ * US-06: retires a boat for good, for a reason that fits its state. A boat in another state, or a
+ * reason that does not fit, comes back as a 409 ApiError.
+ */
+export async function retireBoat(boatId: string, reason: RetirementReason): Promise<Boat> {
+  const boat = toBoat(await http.post<BoatResponse>(`/boats/${boatId}/retirement`, { reason }));
+  set({ boats: withBoat(boat) });
+  return boat;
 }
 
 /**

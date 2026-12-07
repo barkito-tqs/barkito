@@ -87,6 +87,23 @@ public class BoatController {
     return BoatResponse.from(boatService.deactivate(id));
   }
 
+  @Operation(
+      summary = "Retire a boat",
+      description =
+          "US-06: the boat leaves the fleet for good and its berth is freed. INACTIVE for any"
+              + " reason, REPAIR_REQUIRED as IRREPARABLE, TOW_REQUIRED as LOST or SUNK,"
+              + " RETURN_REQUIRED as LOST or STOLEN.")
+  @ApiResponse(responseCode = "200", description = "The boat, now RETIRED")
+  @ApiResponse(responseCode = "400", description = "No reason, or an unknown one")
+  @ApiResponse(responseCode = "404", description = "No boat with this id")
+  @ApiResponse(
+      responseCode = "409",
+      description = "The boat is in another state, or the reason does not fit its state")
+  @PostMapping("/{id}/retirement")
+  public BoatResponse retire(@PathVariable UUID id, @Valid @RequestBody RetireBoatRequest request) {
+    return BoatResponse.from(boatService.retire(id, request.reason()));
+  }
+
   @Operation(summary = "Get a boat")
   @ApiResponse(responseCode = "200", description = "The boat")
   @ApiResponse(responseCode = "404", description = "No boat with this id")
