@@ -2837,7 +2837,7 @@
       "credentials": [
         {
           "type": "password",
-          "value": "barkito-operator",
+          "value": "${BARKITO_STAFF_PASSWORD}",
           "temporary": false
         }
       ],
@@ -2861,7 +2861,7 @@
       "credentials": [
         {
           "type": "password",
-          "value": "barkito-technician",
+          "value": "${BARKITO_STAFF_PASSWORD}",
           "temporary": false
         }
       ],
@@ -2885,7 +2885,7 @@
       "credentials": [
         {
           "type": "password",
-          "value": "barkito-technician-rui",
+          "value": "${BARKITO_STAFF_PASSWORD}",
           "temporary": false
         }
       ],
@@ -2909,7 +2909,7 @@
       "credentials": [
         {
           "type": "password",
-          "value": "barkito-client-manager",
+          "value": "${BARKITO_STAFF_PASSWORD}",
           "temporary": false
         }
       ],
@@ -2933,7 +2933,7 @@
       "credentials": [
         {
           "type": "password",
-          "value": "barkito-admin",
+          "value": "${BARKITO_STAFF_PASSWORD}",
           "temporary": false
         }
       ],

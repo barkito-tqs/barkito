@@ -30,6 +30,9 @@ services:
     command: ["start", "--import-realm"]
     environment:
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in the deployment env file}
+      # The staff test users of the realm (operator, technician, client-manager, admin) are
+      # reachable at the public address, so their password is a secret, never the committed one.
+      BARKITO_STAFF_PASSWORD: ${BARKITO_STAFF_PASSWORD:?set BARKITO_STAFF_PASSWORD in the deployment env file}
       # The admin console is not public: it opens at http://localhost:8180/auth/admin through
       # an ssh tunnel to the VM. The master realm's login pages take the address from the request,
       # so Keycloak does not fix its hostname: through the web's nginx it is the public address

@@ -94,6 +94,10 @@ services:
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_PROXY_HEADERS: xforwarded
       KC_HEALTH_ENABLED: "true"
+      # Password of the staff test users (operator, technician, client-manager, admin) in the realm
+      # file, read by its ${BARKITO_STAFF_PASSWORD} placeholders. Development only: the deploy sets
+      # its own, from the deployment env file.
+      BARKITO_STAFF_PASSWORD: ${BARKITO_STAFF_PASSWORD:-barkito-staff}
     volumes:
       - ./keycloak/barkito-realm.json:/opt/keycloak/data/import/barkito-realm.json:ro
     ports:

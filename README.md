@@ -28,7 +28,7 @@ docker compose down            # stop and remove the containers
 
 ### Sign in and test users
 
-Users register and sign in through Keycloak, which imports the realm [`keycloak/barkito-realm.json`](keycloak/barkito-realm.json) on start. The web UI's buttons open Keycloak's pages; the backend trusts the tokens it issues. The realm has seven test users, each with the password `barkito-<username>`:
+Users register and sign in through Keycloak, which imports the realm [`keycloak/barkito-realm.json`](keycloak/barkito-realm.json) on start. The web UI's buttons open Keycloak's pages; the backend trusts the tokens it issues. The realm has seven test users. The two end users have the password `barkito-<username>`; the five staff users (operator, technicians, client manager and admin) share the password `barkito-staff` locally, set by `BARKITO_STAFF_PASSWORD` in `docker-compose.yml` and read by the placeholders of the realm file:
 
 | Username | Role | Note |
 |---|---|---|
@@ -39,7 +39,7 @@ Users register and sign in through Keycloak, which imports the realm [`keycloak/
 | `client-manager` | Client manager | |
 | `admin` | Administrator | |
 
-These passwords are not secrets: they are in the repository on purpose and only serve the local environment and the VM's demo. Never reuse them anywhere else. How the backend validates the tokens, and how it creates the account of a user on the first request, is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#identity). To call the API by hand, see [Calling the API locally](docs/qa/development-workflow.md#calling-the-api-locally).
+These passwords are not secrets: they are in the repository on purpose and only serve the local environment. Never reuse them anywhere else. The deployed realm is public, so there the staff users take their password from the secret `BARKITO_STAFF_PASSWORD` (the committed one does not work); the two end users keep theirs, since an end user reaches no staff area. How the backend validates the tokens, and how it creates the account of a user on the first request, is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#identity). To call the API by hand, see [Calling the API locally](docs/qa/development-workflow.md#calling-the-api-locally).
 
 ### Fleet telemetry simulator
 
@@ -99,7 +99,7 @@ ssh -L 8180:localhost:8180 <user>@deti-tqs-03.ua.pt
 
 ### Known limitation: no persistence in Keycloak
 
-The deployment's Keycloak has no volume: each deploy recreates it and imports the realm from the JSON again. The accounts people register in the demo are lost with every deploy; the test users of the realm are always back. Persisting them (Keycloak on PostgreSQL, with the realm applied by keycloak-config-cli) is planned in [BRK-1299](https://barkito-tqs.atlassian.net/browse/BRK-1299).
+The deployment's Keycloak has no volume: each deploy recreates it and imports the realm from the JSON again. The accounts people register in the demo are lost with every deploy; the test users of the realm are always back, the staff ones with the password of the secret `BARKITO_STAFF_PASSWORD`. Persisting them (Keycloak on PostgreSQL, with the realm applied by keycloak-config-cli) is planned in [BRK-1299](https://barkito-tqs.atlassian.net/browse/BRK-1299).
 
 On the VM, the runner is installed in `/opt/barkito/actions-runner` (a systemd service; its workspace, `_work`, holds the checkout) and the settings of a manual deploy are in `/opt/barkito/deploy.env` (mode 600). To deploy by hand on the VM, from a checkout of `main`:
 

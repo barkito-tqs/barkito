@@ -1,6 +1,7 @@
 package pt.ua.tqs.barkito;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.JWTParser;
@@ -50,6 +51,10 @@ class KeycloakIT extends ApiIntegrationTest {
   private static final String REALM_FILE = "barkito-realm.json";
   private static final String ANA_SUBJECT = "92d0b955-6ff9-4b4e-b3de-84cd90a0fa73";
   private static final String MINOR_SUBJECT = "cb39b149-a1b7-4766-94e9-4b005fac57fd";
+
+  /** What the realm file's {@code ${BARKITO_STAFF_PASSWORD}} placeholders resolve to here. */
+  private static final String STAFF_PASSWORD = "staff-password-of-this-test";
+
   private static final String END_USER_ENDPOINT = "/api/v1/payment-method";
 
   private static final KeycloakContainer KEYCLOAK = startKeycloak();
@@ -107,7 +112,7 @@ class KeycloakIT extends ApiIntegrationTest {
 
   @Test
   void theOperatorHasNoEndUserRoleAndCreatesNoProfile() throws ParseException {
-    String operatorToken = token("operator");
+    String operatorToken = token("operator", STAFF_PASSWORD);
 
     @SuppressWarnings("unchecked")
     Map<String, List<String>> realmAccess =
@@ -124,6 +129,19 @@ class KeycloakIT extends ApiIntegrationTest {
     assertThat(count("select count(*) from customer")).isEqualTo(customersBefore);
   }
 
+  /**
+   * The realm is public on the deployment: no staff user may keep a password from the repository.
+   */
+  @Test
+  void theStaffUsersTakeTheirPasswordFromTheEnvironmentNotFromTheRealmFile() {
+    for (String staff :
+        List.of("operator", "technician", "technician-rui", "client-manager", "admin")) {
+      assertThat(token(staff, STAFF_PASSWORD)).isNotBlank();
+      assertThatThrownBy(() -> token(staff, "barkito-" + staff))
+          .isInstanceOf(RuntimeException.class);
+    }
+  }
+
   @Test
   void aRequestWithoutATokenIsRefused() {
     anonymous().get(END_USER_ENDPOINT).then().statusCode(401);
@@ -137,9 +155,16 @@ class KeycloakIT extends ApiIntegrationTest {
     return "Bearer " + token(username);
   }
 
-  /** A real access token of a realm user, by the password of the realm file (barkito-USERNAME). */
+  /**
+   * A real access token of an end user of the realm, by the password of the realm file
+   * (barkito-USERNAME).
+   */
   private static String token(String username) {
-    return KEYCLOAK.getAccessToken(REALM, WEB_CLIENT, username, "barkito-" + username);
+    return token(username, "barkito-" + username);
+  }
+
+  private static String token(String username, String password) {
+    return KEYCLOAK.getAccessToken(REALM, WEB_CLIENT, username, password);
   }
 
   /**
@@ -155,7 +180,9 @@ class KeycloakIT extends ApiIntegrationTest {
       throw new UncheckedIOException(e);
     }
     KeycloakContainer keycloak =
-        new KeycloakContainer("quay.io/keycloak/keycloak:26.8.2").withRealmImportFile(REALM_FILE);
+        new KeycloakContainer("quay.io/keycloak/keycloak:26.8.2")
+            .withRealmImportFile(REALM_FILE)
+            .withEnv("BARKITO_STAFF_PASSWORD", STAFF_PASSWORD);
     keycloak.start();
     return keycloak;
   }
