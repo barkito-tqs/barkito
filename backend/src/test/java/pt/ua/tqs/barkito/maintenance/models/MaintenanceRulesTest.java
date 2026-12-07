@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.EnumMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import pt.ua.tqs.barkito.rules.models.OperatingHours;
 
 class MaintenanceRulesTest {
 

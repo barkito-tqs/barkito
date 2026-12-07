@@ -6,6 +6,7 @@ import java.time.ZoneId;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import pt.ua.tqs.barkito.rules.models.OperatingHours;
 
 /**
  * BR18: how long a Field Technician has to close a ticket of each type. The clock runs only within

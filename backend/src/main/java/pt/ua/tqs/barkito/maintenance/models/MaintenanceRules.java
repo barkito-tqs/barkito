@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.maintenance.models;
 
 import java.util.Map;
 import java.util.Objects;
+import pt.ua.tqs.barkito.rules.models.OperatingHours;
 
 /**
  * The rule parameters maintenance works with: the maximum of open tickets per technician, set by

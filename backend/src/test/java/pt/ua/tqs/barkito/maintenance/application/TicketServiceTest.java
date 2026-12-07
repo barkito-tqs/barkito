@@ -45,7 +45,6 @@ import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
 import pt.ua.tqs.barkito.maintenance.models.MaintenanceRules;
-import pt.ua.tqs.barkito.maintenance.models.OperatingHours;
 import pt.ua.tqs.barkito.maintenance.models.SlaPolicy;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
 import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
@@ -53,6 +52,7 @@ import pt.ua.tqs.barkito.maintenance.models.TicketType;
 import pt.ua.tqs.barkito.maintenance.repository.FieldTechnicianRepository;
 import pt.ua.tqs.barkito.maintenance.repository.TicketNoteRepository;
 import pt.ua.tqs.barkito.maintenance.repository.TicketRepository;
+import pt.ua.tqs.barkito.rules.models.OperatingHours;
 
 /** US-21: a ticket is opened, assigned (BR17) and given a deadline (BR18) when a boat needs one. */
 @ExtendWith(MockitoExtension.class)
