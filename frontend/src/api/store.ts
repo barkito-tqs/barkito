@@ -702,7 +702,7 @@ export async function loadRulesOfUse(): Promise<void> {
  */
 export async function changeRulesOfUse(next: RulesOfUse): Promise<void> {
   const rules = await saveRulesOfUse(next);
-  set({ settings: withRulesOfUse(rules) });
+  set({ settings: withRulesOfUse(rules), rulesOfUseError: null });
 }
 
 /** US-28 (mock until it is built): the SLA deadline of each ticket type, in hours. */

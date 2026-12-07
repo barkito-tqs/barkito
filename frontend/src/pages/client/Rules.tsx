@@ -14,7 +14,9 @@ import { TICKET_LABEL } from '../../lib/format';
 
 type Result = { tone: 'ok' | 'danger'; text: string } | null;
 
+/** The time `minutes` before `hhmm`, or a dash while the time is empty or incomplete. */
 function minusMinutes(hhmm: string, minutes: number): string {
+  if (!/^\d{2}:\d{2}$/.test(hhmm)) return '—';
   const [h, m] = hhmm.split(':').map(Number);
   const total = h * 60 + m - minutes;
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
