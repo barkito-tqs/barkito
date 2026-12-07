@@ -1,5 +1,13 @@
 export type BoatType = 'STANDARD' | 'XL';
 
+/** US-26: the rules of use the client manager sets; times are "HH:mm". */
+export interface RulesOfUse {
+  maxTripMinutes: number;
+  opensAt: string;
+  closesAt: string;
+  minDriverAge: Record<BoatType, number>;
+}
+
 /** Boat lifecycle states (Product Specification 3.3). */
 export type BoatState =
   | 'INACTIVE'

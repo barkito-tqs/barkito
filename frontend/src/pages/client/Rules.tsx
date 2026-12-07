@@ -1,9 +1,18 @@
-import { useState, type FormEvent } from 'react';
-import { ApiError, updateSettings, useStore, type Settings } from '../../api/store';
+import { useEffect, useState, type FormEvent } from 'react';
+import {
+  ApiError,
+  changeRulesOfUse,
+  loadRulesOfUse,
+  updateSlaHours,
+  useStore,
+  type Settings,
+} from '../../api/store';
 import { Alert, PageHead } from '../../components/ui';
-import { RULES } from '../../domain/rules';
-import type { TicketType } from '../../domain/types';
+import { RULES, RULES_OF_USE_LIMITS, rulesOfUseProblem } from '../../domain/rules';
+import type { RulesOfUse, TicketType } from '../../domain/types';
 import { TICKET_LABEL } from '../../lib/format';
+
+type Result = { tone: 'ok' | 'danger'; text: string } | null;
 
 function minusMinutes(hhmm: string, minutes: number): string {
   const [h, m] = hhmm.split(':').map(Number);
@@ -11,17 +20,60 @@ function minusMinutes(hhmm: string, minutes: number): string {
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 
+function rulesOfUseOf(settings: Settings): RulesOfUse {
+  return {
+    maxTripMinutes: settings.maxTripMinutes,
+    opensAt: settings.opensAt,
+    closesAt: settings.closesAt,
+    minDriverAge: { ...settings.minAge },
+  };
+}
+
 /** US-26 + US-28: rules of use and SLA deadlines. New values apply to the next trips and tickets. */
 export function Rules() {
-  const saved = useStore((s) => s.settings);
-  const [draft, setDraft] = useState<Settings>(saved);
-  const [result, setResult] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
+  const settings = useStore((s) => s.settings);
+  const loadError = useStore((s) => s.rulesOfUseError);
+  const saved = rulesOfUseOf(settings);
+
+  useEffect(() => {
+    void loadRulesOfUse();
+  }, []);
+
+  return (
+    <div className="stack">
+      <PageHead
+        eyebrow="Client backoffice"
+        title="Rules of Use"
+        lead="The rules the city sets for the service. Barkito enforces them on every reservation, unlock and ticket."
+      />
+      {loadError && <Alert tone="danger">{loadError}</Alert>}
+
+      <div className="grid-2">
+        {/* A new form whenever the saved rules change, so the draft starts from them. */}
+        <TripsForm key={JSON.stringify(saved)} saved={saved} />
+        <SlaForm key={JSON.stringify(settings.slaHours)} saved={settings.slaHours} />
+      </div>
+    </div>
+  );
+}
+
+/** US-26: the maximum trip duration, the operating hours and the minimum ages, saved to the API. */
+function TripsForm({ saved }: { saved: RulesOfUse }) {
+  const [draft, setDraft] = useState<RulesOfUse>(saved);
+  const [result, setResult] = useState<Result>(null);
+  const [saving, setSaving] = useState(false);
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
+    const problem = rulesOfUseProblem(draft);
+    if (problem) {
+      setResult({ tone: 'danger', text: problem });
+      return;
+    }
+    setSaving(true);
     try {
-      updateSettings(draft);
+      await changeRulesOfUse(draft);
       setResult({
         tone: 'ok',
         text: 'Saved. The new rules apply to the next trips; trips in progress keep their rules.',
@@ -31,141 +83,146 @@ export function Rules() {
         tone: 'danger',
         text: e instanceof ApiError ? e.message : 'Something went wrong.',
       });
+    } finally {
+      setSaving(false);
     }
   }
 
-  const sla = (type: TicketType, hours: number) =>
-    setDraft({ ...draft, slaHours: { ...draft.slaHours, [type]: hours } });
+  const age = (type: keyof RulesOfUse['minDriverAge'], value: number) =>
+    setDraft({ ...draft, minDriverAge: { ...draft.minDriverAge, [type]: value } });
 
   return (
-    <form className="stack" onSubmit={submit} noValidate>
-      <PageHead
-        eyebrow="Client backoffice"
-        title="Rules of Use"
-        lead="The rules the city sets for the service. Barkito enforces them on every reservation, unlock and ticket."
-        actions={
-          <button type="submit" className="btn btn-primary" disabled={!dirty}>
-            Save Rules
-          </button>
-        }
-      />
+    <form className="card stack" aria-labelledby="trips-rules" onSubmit={submit} noValidate>
+      <h2 id="trips-rules">Trips</h2>
       {result && <Alert tone={result.tone}>{result.text}</Alert>}
+      <div className="field">
+        <label htmlFor="max-trip">Maximum trip duration (minutes)</label>
+        <input
+          id="max-trip"
+          name="maxTripMinutes"
+          className="input"
+          type="number"
+          inputMode="numeric"
+          min={RULES_OF_USE_LIMITS.maxTripMinutesFloor + 1}
+          value={draft.maxTripMinutes}
+          onChange={(e) => setDraft({ ...draft, maxTripMinutes: Number(e.target.value) })}
+        />
+        <p className="help">
+          Users are warned 10 minutes before and at the limit; later minutes are overtime. Default{' '}
+          {RULES.maxTripMinutes}.
+        </p>
+      </div>
+      <div className="form-grid cols-2">
+        <div className="field">
+          <label htmlFor="opens">Opens at</label>
+          <input
+            id="opens"
+            name="opensAt"
+            className="input"
+            type="time"
+            value={draft.opensAt}
+            onChange={(e) => setDraft({ ...draft, opensAt: e.target.value })}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="closes">Closes at</label>
+          <input
+            id="closes"
+            name="closesAt"
+            className="input"
+            type="time"
+            value={draft.closesAt}
+            onChange={(e) => setDraft({ ...draft, closesAt: e.target.value })}
+          />
+        </div>
+      </div>
+      <p className="help">
+        Reservations close one hold ({RULES.holdMinutes} min) before closing: last reservation at{' '}
+        <strong className="num">{minusMinutes(draft.closesAt, RULES.holdMinutes)}</strong>, last
+        unlock at <strong className="num">{minusMinutes(draft.closesAt, 1)}</strong>.
+      </p>
+      <div className="form-grid cols-2">
+        <div className="field">
+          <label htmlFor="age-standard">Minimum age, Standard</label>
+          <input
+            id="age-standard"
+            name="minAgeStandard"
+            className="input"
+            type="number"
+            inputMode="numeric"
+            min={RULES_OF_USE_LIMITS.minDriverAgeFloor}
+            value={draft.minDriverAge.STANDARD}
+            onChange={(e) => age('STANDARD', Number(e.target.value))}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="age-xl">Minimum age, XL</label>
+          <input
+            id="age-xl"
+            name="minAgeXl"
+            className="input"
+            type="number"
+            inputMode="numeric"
+            min={RULES_OF_USE_LIMITS.minDriverAgeFloor}
+            value={draft.minDriverAge.XL}
+            onChange={(e) => age('XL', Number(e.target.value))}
+          />
+        </div>
+      </div>
+      <div>
+        <button type="submit" className="btn btn-primary" disabled={!dirty || saving}>
+          Save Trip Rules
+        </button>
+      </div>
+    </form>
+  );
+}
 
-      <div className="grid-2">
-        <section className="card stack" aria-labelledby="trips-rules">
-          <h2 id="trips-rules">Trips</h2>
-          <div className="field">
-            <label htmlFor="max-trip">Maximum trip duration (minutes)</label>
+/** US-28 (mock until it is built): the SLA deadline of each ticket type. */
+function SlaForm({ saved }: { saved: Record<TicketType, number> }) {
+  const [draft, setDraft] = useState(saved);
+  const [result, setResult] = useState<Result>(null);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    updateSlaHours(draft);
+    setResult({ tone: 'ok', text: 'Saved. The new deadlines apply to the next tickets.' });
+  }
+
+  return (
+    <form className="card stack" aria-labelledby="sla-rules" onSubmit={submit} noValidate>
+      <h2 id="sla-rules">SLA Deadlines</h2>
+      {result && <Alert tone={result.tone}>{result.text}</Alert>}
+      <p className="small muted">
+        Time to close each ticket type. The clock runs within operating hours, except for towing.
+      </p>
+      <div className="form-grid cols-2">
+        {(Object.keys(draft) as TicketType[]).map((type) => (
+          <div className="field" key={type}>
+            <label htmlFor={`sla-${type}`}>{TICKET_LABEL[type]} (hours)</label>
             <input
-              id="max-trip"
-              name="maxTripMinutes"
+              id={`sla-${type}`}
+              name={`sla${type}`}
               className="input"
               type="number"
-              inputMode="numeric"
-              min={15}
-              value={draft.maxTripMinutes}
-              onChange={(e) => setDraft({ ...draft, maxTripMinutes: Number(e.target.value) })}
+              inputMode="decimal"
+              min={0.5}
+              step={0.5}
+              value={draft[type]}
+              onChange={(e) => setDraft({ ...draft, [type]: Number(e.target.value) })}
             />
-            <p className="help">
-              Users are warned 10 minutes before and at the limit; later minutes are overtime.
-              Default {RULES.maxTripMinutes}.
-            </p>
           </div>
-          <div className="form-grid cols-2">
-            <div className="field">
-              <label htmlFor="opens">Opens at</label>
-              <input
-                id="opens"
-                name="opensAt"
-                className="input"
-                type="time"
-                value={draft.opensAt}
-                onChange={(e) => setDraft({ ...draft, opensAt: e.target.value })}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="closes">Closes at</label>
-              <input
-                id="closes"
-                name="closesAt"
-                className="input"
-                type="time"
-                value={draft.closesAt}
-                onChange={(e) => setDraft({ ...draft, closesAt: e.target.value })}
-              />
-            </div>
-          </div>
-          <p className="help">
-            Reservations close one hold ({RULES.holdMinutes} min) before closing: last reservation
-            at <strong className="num">{minusMinutes(draft.closesAt, RULES.holdMinutes)}</strong>,
-            last unlock at <strong className="num">{minusMinutes(draft.closesAt, 1)}</strong>.
-          </p>
-          <div className="form-grid cols-2">
-            <div className="field">
-              <label htmlFor="age-standard">Minimum age, Standard</label>
-              <input
-                id="age-standard"
-                name="minAgeStandard"
-                className="input"
-                type="number"
-                inputMode="numeric"
-                min={16}
-                value={draft.minAge.STANDARD}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    minAge: { ...draft.minAge, STANDARD: Number(e.target.value) },
-                  })
-                }
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="age-xl">Minimum age, XL</label>
-              <input
-                id="age-xl"
-                name="minAgeXl"
-                className="input"
-                type="number"
-                inputMode="numeric"
-                min={16}
-                value={draft.minAge.XL}
-                onChange={(e) =>
-                  setDraft({ ...draft, minAge: { ...draft.minAge, XL: Number(e.target.value) } })
-                }
-              />
-            </div>
-          </div>
-        </section>
-
-        <section className="card stack" aria-labelledby="sla-rules">
-          <h2 id="sla-rules">SLA Deadlines</h2>
-          <p className="small muted">
-            Time to close each ticket type. The clock runs within operating hours, except for
-            towing.
-          </p>
-          <div className="form-grid cols-2">
-            {(Object.keys(draft.slaHours) as TicketType[]).map((type) => (
-              <div className="field" key={type}>
-                <label htmlFor={`sla-${type}`}>{TICKET_LABEL[type]} (hours)</label>
-                <input
-                  id={`sla-${type}`}
-                  name={`sla${type}`}
-                  className="input"
-                  type="number"
-                  inputMode="decimal"
-                  min={0.5}
-                  step={0.5}
-                  value={draft.slaHours[type]}
-                  onChange={(e) => sla(type, Number(e.target.value))}
-                />
-              </div>
-            ))}
-          </div>
-          <p className="help">
-            Towing also needs a technician on site within 30 minutes. New deadlines apply to tickets
-            opened afterwards.
-          </p>
-        </section>
+        ))}
+      </div>
+      <p className="help">
+        Towing also needs a technician on site within 30 minutes. New deadlines apply to tickets
+        opened afterwards.
+      </p>
+      <div>
+        <button type="submit" className="btn btn-primary" disabled={!dirty}>
+          Save SLA Deadlines
+        </button>
       </div>
     </form>
   );
