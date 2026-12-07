@@ -8,7 +8,7 @@ Feature: Set the rules of use
     And the boat "R-01" of type "STANDARD" is AVAILABLE at the dock "Old Market" with 80 % battery
     And the user has a saved payment method
 
-  @BR6
+  @BR6 @BRK-1478
   Scenario Outline: Reservations close one hold before the closing time the client set
     Given the client manager sets the operating hours to 08:00–20:00
     And it is <time>
