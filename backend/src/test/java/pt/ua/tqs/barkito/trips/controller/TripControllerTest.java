@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -29,9 +31,19 @@ import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
+import pt.ua.tqs.barkito.fleet.models.BoatTransitionRefusedException;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.payments.models.DepositDeclinedException;
+import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
+import pt.ua.tqs.barkito.trips.application.ActiveBoatExistsException;
+import pt.ua.tqs.barkito.trips.application.BoatNotBookableException;
+import pt.ua.tqs.barkito.trips.application.BoatReservedException;
 import pt.ua.tqs.barkito.trips.application.TripDetails;
 import pt.ua.tqs.barkito.trips.application.TripService;
+import pt.ua.tqs.barkito.trips.application.UnknownUnlockCodeException;
+import pt.ua.tqs.barkito.trips.application.UnlockRefusedException;
+import pt.ua.tqs.barkito.trips.application.UnlockService;
+import pt.ua.tqs.barkito.trips.models.ReservationExpiredException;
 import pt.ua.tqs.barkito.trips.models.Trip;
 import pt.ua.tqs.barkito.trips.models.TripRules;
 import pt.ua.tqs.barkito.trips.port.BoatCommandRejectedException;
@@ -51,6 +63,8 @@ class TripControllerTest {
   @MockitoBean private TripService trips;
 
   @MockitoBean private DockService docks;
+
+  @MockitoBean private UnlockService unlocks;
 
   /**
    * A telemetry reading changed the boat while its trip was ending, so nothing was ended; the user
@@ -89,8 +103,7 @@ class TripControllerTest {
     mockMvc
         .perform(endTrip("{\"berthId\":\"%s\"}".formatted(BERTH)))
         .andExpect(status().isGatewayTimeout())
-        .andExpect(
-            jsonPath("$.detail").value("The boat did not answer. Try ending the trip again."));
+        .andExpect(jsonPath("$.detail").value("The boat did not answer. Try again."));
   }
 
   /** BR14: the end user chooses the berth the trip ends in. */
@@ -218,5 +231,180 @@ class TripControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.dockId").doesNotExist())
         .andExpect(jsonPath("$.freeBerths").isEmpty());
+  }
+
+  // --- US-12: unlock a boat with the code below its QR code ---
+
+  private static MockHttpServletRequestBuilder unlock(String body) {
+    return post("/api/v1/trips")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(body)
+        .with(
+            jwt()
+                .jwt(token -> token.subject(CUSTOMER))
+                .authorities(new SimpleGrantedAuthority("ROLE_END_USER")));
+  }
+
+  private static String unlockBody(String code, int passengers) {
+    return "{\"unlockCode\":\"%s\",\"passengers\":%d}".formatted(code, passengers);
+  }
+
+  private void unlockingThrows(RuntimeException e) {
+    when(unlocks.unlock(CUSTOMER, "722692", 2)).thenThrow(e);
+  }
+
+  @Test
+  void unlockingABoatStartsATripAndAnswers201() throws Exception {
+    Boat boat = Boat.register("T-01", BoatType.STANDARD, UUID.randomUUID());
+    Trip trip =
+        Trip.start(
+            CUSTOMER,
+            boat.id(),
+            BoatType.STANDARD,
+            Instant.EPOCH,
+            TripRules.DEFAULT.maxMinutes(),
+            2);
+    when(unlocks.unlock(CUSTOMER, "722692", 2)).thenReturn(new TripDetails(trip, boat));
+
+    mockMvc
+        .perform(unlock(unlockBody("722692", 2)))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.id").value(trip.id().toString()))
+        .andExpect(jsonPath("$.passengers").value(2))
+        .andExpect(jsonPath("$.unlockCode").doesNotExist());
+  }
+
+  @Test
+  void spacesAroundTheCodeAreIgnored() throws Exception {
+    Boat boat = Boat.register("T-01", BoatType.STANDARD, UUID.randomUUID());
+    Trip trip =
+        Trip.start(
+            CUSTOMER,
+            boat.id(),
+            BoatType.STANDARD,
+            Instant.EPOCH,
+            TripRules.DEFAULT.maxMinutes(),
+            2);
+    when(unlocks.unlock(CUSTOMER, "722692", 2)).thenReturn(new TripDetails(trip, boat));
+
+    mockMvc.perform(unlock(unlockBody(" 722692 ", 2))).andExpect(status().isCreated());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"722-692", "72269", "7226921", "abcdef", ""})
+  void aCodeThatIsNotSixDigitsIsRefusedWith400(String code) throws Exception {
+    mockMvc.perform(unlock(unlockBody(code, 2))).andExpect(status().isBadRequest());
+
+    verifyNoInteractions(unlocks);
+  }
+
+  @Test
+  void aMissingCodeIsRefusedWith400() throws Exception {
+    mockMvc.perform(unlock("{\"passengers\":2}")).andExpect(status().isBadRequest());
+
+    verifyNoInteractions(unlocks);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {"{\"unlockCode\":\"722692\",\"passengers\":0}", "{\"unlockCode\":\"722692\"}"})
+  void unlockingWithoutPassengersIsRefusedWith400(String body) throws Exception {
+    mockMvc.perform(unlock(body)).andExpect(status().isBadRequest());
+
+    verifyNoInteractions(unlocks);
+  }
+
+  @Test
+  void anUnknownCodeIs404() throws Exception {
+    unlockingThrows(new UnknownUnlockCodeException());
+
+    mockMvc.perform(unlock(unlockBody("722692", 2))).andExpect(status().isNotFound());
+  }
+
+  @Test
+  void aBoatReservedByAnotherUserIs409() throws Exception {
+    unlockingThrows(new BoatReservedException("T-01"));
+
+    mockMvc
+        .perform(unlock(unlockBody("722692", 2)))
+        .andExpect(status().isConflict())
+        .andExpect(
+            jsonPath("$.detail").value("T-01 is reserved by another user; pick another boat."));
+  }
+
+  @Test
+  void aBoatThatIsNotAvailableIs409() throws Exception {
+    unlockingThrows(new BoatNotBookableException("T-01", "unlock"));
+
+    mockMvc.perform(unlock(unlockBody("722692", 2))).andExpect(status().isConflict());
+  }
+
+  @Test
+  void aUserWhoAlreadyHasABoatIs409() throws Exception {
+    unlockingThrows(new ActiveBoatExistsException());
+
+    mockMvc.perform(unlock(unlockBody("722692", 2))).andExpect(status().isConflict());
+  }
+
+  @Test
+  void aReservationThatJustExpiredIs409() throws Exception {
+    unlockingThrows(new ReservationExpiredException(UUID.randomUUID()));
+
+    mockMvc.perform(unlock(unlockBody("722692", 2))).andExpect(status().isConflict());
+  }
+
+  @Test
+  void aBoatTakenAtTheSameTimeIs409() throws Exception {
+    unlockingThrows(new BoatTransitionRefusedException("T-01 was just taken by someone else."));
+
+    mockMvc.perform(unlock(unlockBody("722692", 2))).andExpect(status().isConflict());
+  }
+
+  @Test
+  void aBrokenRuleIs422WithTheRule() throws Exception {
+    unlockingThrows(new UnlockRefusedException("BR4", "A STANDARD boat carries at most 5 people."));
+
+    mockMvc
+        .perform(unlock(unlockBody("722692", 2)))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.rule").value("BR4"))
+        .andExpect(jsonPath("$.detail").value("A STANDARD boat carries at most 5 people."));
+  }
+
+  @Test
+  void aDeclinedDepositIs422() throws Exception {
+    unlockingThrows(new DepositDeclinedException("Your card declined the deposit."));
+
+    mockMvc.perform(unlock(unlockBody("722692", 2))).andExpect(status().isUnprocessableContent());
+  }
+
+  @Test
+  void aFailedPaymentGatewayIs502() throws Exception {
+    unlockingThrows(new PaymentGatewayException("down", null));
+
+    mockMvc
+        .perform(unlock(unlockBody("722692", 2)))
+        .andExpect(status().isBadGateway())
+        .andExpect(jsonPath("$.detail").value("The payment could not be completed. Try again."));
+  }
+
+  @Test
+  void aBoatThatRefusesTheUnlockIs409() throws Exception {
+    unlockingThrows(new BoatCommandRejectedException("T-01", "unlock", "LOW_BATTERY"));
+
+    mockMvc
+        .perform(unlock(unlockBody("722692", 2)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.reason").value("LOW_BATTERY"));
+  }
+
+  @Test
+  void aBoatThatDoesNotAnswerTheUnlockIs504() throws Exception {
+    unlockingThrows(new BoatCommandTimeoutException("T-01", "unlock"));
+
+    mockMvc
+        .perform(unlock(unlockBody("722692", 2)))
+        .andExpect(status().isGatewayTimeout())
+        .andExpect(jsonPath("$.detail").value("The boat did not answer. Try again."));
   }
 }

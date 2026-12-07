@@ -5,9 +5,17 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import pt.ua.tqs.barkito.fleet.models.BoatTransitionRefusedException;
+import pt.ua.tqs.barkito.payments.models.DepositDeclinedException;
 import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
+import pt.ua.tqs.barkito.trips.application.ActiveBoatExistsException;
+import pt.ua.tqs.barkito.trips.application.BoatNotBookableException;
+import pt.ua.tqs.barkito.trips.application.BoatReservedException;
 import pt.ua.tqs.barkito.trips.application.NoTripInProgressException;
 import pt.ua.tqs.barkito.trips.application.TripEndRefusedException;
+import pt.ua.tqs.barkito.trips.application.UnknownUnlockCodeException;
+import pt.ua.tqs.barkito.trips.application.UnlockRefusedException;
+import pt.ua.tqs.barkito.trips.models.ReservationExpiredException;
 import pt.ua.tqs.barkito.trips.port.BoatCommandRejectedException;
 import pt.ua.tqs.barkito.trips.port.BoatCommandTimeoutException;
 
@@ -41,14 +49,14 @@ public class TripExceptionHandler {
         HttpStatus.CONFLICT, "The boat changed while the trip was ending. Try again.");
   }
 
-  /** The trip did not end, so the user can try again. */
+  /** Nothing was charged or changed, so the user can try again. */
   @ExceptionHandler(PaymentGatewayException.class)
   ProblemDetail paymentGatewayFailed(PaymentGatewayException e) {
     return ProblemDetail.forStatusAndDetail(
-        HttpStatus.BAD_GATEWAY, "The payment could not be settled. Try ending the trip again.");
+        HttpStatus.BAD_GATEWAY, "The payment could not be completed. Try again.");
   }
 
-  /** The boat refused the lock, so the trip did not end; the body has the boat's reason. */
+  /** The boat refused the command, so nothing changed; the body has the boat's reason. */
   @ExceptionHandler(BoatCommandRejectedException.class)
   ProblemDetail boatRefused(BoatCommandRejectedException e) {
     ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
@@ -56,10 +64,46 @@ public class TripExceptionHandler {
     return problem;
   }
 
-  /** The boat did not answer the lock, so the trip did not end and the user can try again. */
+  /** The boat did not answer the command, so nothing changed and the user can try again. */
   @ExceptionHandler(BoatCommandTimeoutException.class)
   ProblemDetail boatSilent(BoatCommandTimeoutException e) {
     return ProblemDetail.forStatusAndDetail(
-        HttpStatus.GATEWAY_TIMEOUT, "The boat did not answer. Try ending the trip again.");
+        HttpStatus.GATEWAY_TIMEOUT, "The boat did not answer. Try again.");
+  }
+
+  /** US-12: no boat has this unlock code. */
+  @ExceptionHandler(UnknownUnlockCodeException.class)
+  ProblemDetail unknownCode(UnknownUnlockCodeException e) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+  }
+
+  /**
+   * US-12: the boat is reserved by another user, is not available, or was just taken; the user
+   * already has a boat (BR3); or their reservation just expired (BR8).
+   */
+  @ExceptionHandler({
+    BoatReservedException.class,
+    BoatNotBookableException.class,
+    BoatTransitionRefusedException.class,
+    ActiveBoatExistsException.class,
+    ReservationExpiredException.class
+  })
+  ProblemDetail unlockConflict(RuntimeException e) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+  }
+
+  /** US-12: a rule refused the unlock; the body names it. */
+  @ExceptionHandler(UnlockRefusedException.class)
+  ProblemDetail unlockRefused(UnlockRefusedException e) {
+    ProblemDetail problem =
+        ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
+    problem.setProperty("rule", e.rule());
+    return problem;
+  }
+
+  /** BR13: the card declined the deposit, so the boat was not unlocked. */
+  @ExceptionHandler(DepositDeclinedException.class)
+  ProblemDetail depositDeclined(DepositDeclinedException e) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
   }
 }

@@ -5,12 +5,14 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.Berth;
@@ -18,9 +20,11 @@ import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.trips.application.NoTripInProgressException;
 import pt.ua.tqs.barkito.trips.application.TripDetails;
 import pt.ua.tqs.barkito.trips.application.TripService;
+import pt.ua.tqs.barkito.trips.application.UnlockService;
 
 /**
- * End-user endpoints for the trip in progress (US-13). The customer is the subject of the token.
+ * End-user endpoints to unlock a boat (US-12) and for the trip in progress (US-13). The customer is
+ * the subject of the token.
  */
 @RestController
 @RequestMapping("/api/v1/trips")
@@ -29,10 +33,43 @@ public class TripController {
 
   private final TripService trips;
   private final DockService docks;
+  private final UnlockService unlocks;
 
-  public TripController(TripService trips, DockService docks) {
+  public TripController(TripService trips, DockService docks, UnlockService unlocks) {
     this.trips = trips;
     this.docks = docks;
+    this.unlocks = unlocks;
+  }
+
+  @Operation(
+      summary = "Unlock a boat and start a trip",
+      description =
+          "US-12: the end user at the boat scans its QR code or types the code below it. Their"
+              + " reservation of the boat becomes the trip and its hold fee is added to it (BR8);"
+              + " without one, BR1, BR2, BR3, BR5 and BR6 apply. BR4 limits the passengers. The"
+              + " deposit is held (BR13) before the boat is unlocked.")
+  @ApiResponse(responseCode = "201", description = "The boat is unlocked and the trip started")
+  @ApiResponse(responseCode = "400", description = "The code is not 6 digits, or no passengers")
+  @ApiResponse(responseCode = "404", description = "No boat has this code; nothing was sent")
+  @ApiResponse(
+      responseCode = "409",
+      description =
+          "The boat is reserved by another user, not available, or was just taken; the user"
+              + " already has a boat (BR3); their reservation expired (BR8); or the boat refused"
+              + " the unlock, with the boat's reason")
+  @ApiResponse(
+      responseCode = "422",
+      description = "A rule refused it (BR1, BR2, BR4, BR6), named in rule; or the card declined")
+  @ApiResponse(responseCode = "502", description = "The payment gateway failed; try again")
+  @ApiResponse(
+      responseCode = "504",
+      description = "The boat did not answer; the deposit was released, try again")
+  @PostMapping
+  @ResponseStatus(HttpStatus.CREATED)
+  public TripResponse unlock(
+      @Valid @RequestBody UnlockRequest request, @AuthenticationPrincipal Jwt user) {
+    return TripResponse.from(
+        unlocks.unlock(user.getSubject(), request.unlockCode(), request.passengers()));
   }
 
   @Operation(summary = "The user's trip in progress")
