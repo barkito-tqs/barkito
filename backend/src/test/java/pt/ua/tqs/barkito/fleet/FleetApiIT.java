@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.fleet;
 
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.nullValue;
 
 import java.util.Map;
 import java.util.UUID;
@@ -42,6 +43,27 @@ class FleetApiIT extends ApiIntegrationTest {
         .statusCode(200)
         .body("state", equalTo("AVAILABLE"))
         .body("berthId", equalTo(berth.toString()));
+  }
+
+  /** US-06: retired for a reason, the boat leaves its berth, and both are stored. */
+  @Test
+  void aRetiredBoatLeavesItsBerthAndKeepsItsReason() {
+    UUID boat = availableBoat();
+    as(Role.OPERATOR).post("/api/v1/boats/{id}/deactivation", boat).then().statusCode(200);
+
+    as(Role.OPERATOR)
+        .body(Map.of("reason", "LOST"))
+        .post("/api/v1/boats/{id}/retirement", boat)
+        .then()
+        .statusCode(200);
+
+    as(Role.OPERATOR)
+        .get("/api/v1/boats/{id}", boat)
+        .then()
+        .statusCode(200)
+        .body("state", equalTo("RETIRED"))
+        .body("retirementReason", equalTo("LOST"))
+        .body("berthId", nullValue());
   }
 
   @Test

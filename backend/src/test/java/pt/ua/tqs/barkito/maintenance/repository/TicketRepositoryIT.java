@@ -161,6 +161,20 @@ class TicketRepositoryIT {
     assertThat(found).contains(breached).doesNotContain(dueNow, closed, marked);
   }
 
+  /** US-06: the open tickets of a retired boat, and only those, are closed. */
+  @Test
+  void findsTheOpenTicketsOfOneBoat() {
+    Boat boat = aBoat();
+    Ticket repair = aTicket(boat, TicketType.REPAIR, TicketStatus.OPEN, tiago.id(), 10);
+    Ticket tow = aTicket(boat, TicketType.TOW, TicketStatus.OPEN, null, 30);
+    Ticket closed = aTicket(boat, TicketType.CHARGE, TicketStatus.CLOSED, tiago.id(), 5);
+    Ticket otherBoat = aTicket(aBoat(), TicketType.REPAIR, TicketStatus.OPEN, rui.id(), 10);
+
+    List<Ticket> found = tickets.findLockedByBoatIdAndStatus(boat.id(), TicketStatus.OPEN);
+
+    assertThat(found).containsExactlyInAnyOrder(repair, tow).doesNotContain(closed, otherBoat);
+  }
+
   @Test
   void tellsWhetherABoatHasAnOpenTicketOfAType() {
     Boat boat = aBoat();
