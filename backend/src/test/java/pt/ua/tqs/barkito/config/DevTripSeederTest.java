@@ -11,7 +11,7 @@ import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.payments.application.DepositService;
 import pt.ua.tqs.barkito.payments.port.PaymentGateway;
-import pt.ua.tqs.barkito.trips.models.TripRules;
+import pt.ua.tqs.barkito.rules.application.RulesService;
 import pt.ua.tqs.barkito.trips.repository.TripRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -28,11 +28,12 @@ class DevTripSeederTest {
   /** Not the fake: Stripe, because the dev profile runs with STRIPE_SECRET_KEY set. */
   @Mock private PaymentGateway stripe;
 
+  @Mock private RulesService rulesOfUse;
+
   @Test
   void seedsNothingWhenTheDepositWouldGoToARealGateway() {
     DevTripSeeder seeder =
-        new DevTripSeeder(
-            boats, trips, customers, deposits, stripe, Clock.systemUTC(), TripRules.DEFAULT);
+        new DevTripSeeder(boats, trips, customers, deposits, stripe, Clock.systemUTC(), rulesOfUse);
 
     seeder.run(null);
 

@@ -35,6 +35,7 @@ import pt.ua.tqs.barkito.maintenance.models.TicketType;
 import pt.ua.tqs.barkito.maintenance.repository.FieldTechnicianRepository;
 import pt.ua.tqs.barkito.maintenance.repository.TicketNoteRepository;
 import pt.ua.tqs.barkito.maintenance.repository.TicketRepository;
+import pt.ua.tqs.barkito.rules.application.RulesService;
 
 /**
  * US-21: opens a ticket whenever a boat enters a state that waits for a Field Technician, assigns
@@ -55,6 +56,7 @@ public class TicketService {
   private final DockService docks;
   private final BoatService boats;
   private final MaintenanceRules rules;
+  private final RulesService rulesOfUse;
   private final Clock clock;
   private final ApplicationEventPublisher events;
 
@@ -65,6 +67,7 @@ public class TicketService {
       DockService docks,
       BoatService boats,
       MaintenanceRules rules,
+      RulesService rulesOfUse,
       Clock clock,
       ApplicationEventPublisher events) {
     this.tickets = tickets;
@@ -73,6 +76,7 @@ public class TicketService {
     this.docks = docks;
     this.boats = boats;
     this.rules = rules;
+    this.rulesOfUse = rulesOfUse;
     this.clock = clock;
     this.events = events;
   }
@@ -130,7 +134,7 @@ public class TicketService {
             technician.map(FieldTechnician::id).orElse(null),
             clock.instant(),
             rules.slaPolicyFor(type),
-            rules.operatingHours(),
+            rulesOfUse.current().operatingHours(),
             clock.getZone()));
   }
 

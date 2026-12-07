@@ -17,6 +17,7 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.hibernate.exception.ConstraintViolationException;
@@ -38,6 +39,8 @@ import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.payments.application.HoldFeeService;
+import pt.ua.tqs.barkito.rules.application.RulesService;
+import pt.ua.tqs.barkito.rules.models.RulesOfUse;
 import pt.ua.tqs.barkito.trips.models.CustomerProfile;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.ReservationStatus;
@@ -63,6 +66,8 @@ class ReservationServiceTest {
 
   @Mock private ApplicationEventPublisher events;
 
+  @Mock private RulesService rulesOfUse;
+
   private Boat standard;
 
   @BeforeEach
@@ -70,6 +75,7 @@ class ReservationServiceTest {
     standard = boatIn(BoatType.STANDARD, BoatState.AVAILABLE, 80);
     lenient().when(profiles.profileOf(CUSTOMER)).thenReturn(CustomerProfile.eligibleAdult());
     lenient().when(reservations.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
+    lenient().when(rulesOfUse.current()).thenReturn(RulesOfUse.DEFAULT);
   }
 
   private static Boat boatIn(BoatType type, BoatState state, int batteryPercent) {
@@ -87,7 +93,8 @@ class ReservationServiceTest {
         customers,
         holdFees,
         Clock.fixed(now.toInstant(), LISBON),
-        events);
+        events,
+        rulesOfUse);
   }
 
   private void boatExists(Boat boat) {
@@ -307,6 +314,41 @@ class ReservationServiceTest {
     } else {
       assertRefusedBy(service, standard, "BR6");
     }
+  }
+
+  @ParameterizedTest(name = "closing 20:00, at {0} -> accepted {1}")
+  @CsvSource({"19:45, true", "19:46, false"})
+  void reservationsCloseOneHoldBeforeTheClosingTheClientSet(String time, boolean accepted) {
+    when(rulesOfUse.current())
+        .thenReturn(
+            RulesOfUse.of(
+                90,
+                LocalTime.of(8, 0),
+                LocalTime.of(20, 0),
+                Map.of(BoatType.STANDARD, 18, BoatType.XL, 21)));
+    boatExists(standard);
+    ReservationService service = serviceAt(time);
+
+    if (accepted) {
+      assertThat(service.reserve(CUSTOMER, standard.id())).isNotNull();
+    } else {
+      assertRefusedBy(service, standard, "BR6");
+    }
+  }
+
+  @Test
+  void theMinimumAgeIsTheOneTheClientSet() {
+    when(rulesOfUse.current())
+        .thenReturn(
+            RulesOfUse.of(
+                90,
+                LocalTime.of(8, 0),
+                LocalTime.of(22, 0),
+                Map.of(BoatType.STANDARD, 20, BoatType.XL, 21)));
+    boatExists(standard);
+    customerIs(aged(19));
+
+    assertRefusedBy(serviceAt("10:00"), standard, "BR1");
   }
 
   @ParameterizedTest(name = "{0} aged {1} -> accepted {2}")

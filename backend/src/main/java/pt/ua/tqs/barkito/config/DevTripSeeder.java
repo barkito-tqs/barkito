@@ -22,8 +22,8 @@ import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.payments.adapter.fake.FakePaymentGateway;
 import pt.ua.tqs.barkito.payments.application.DepositService;
 import pt.ua.tqs.barkito.payments.port.PaymentGateway;
+import pt.ua.tqs.barkito.rules.application.RulesService;
 import pt.ua.tqs.barkito.trips.models.Trip;
-import pt.ua.tqs.barkito.trips.models.TripRules;
 import pt.ua.tqs.barkito.trips.repository.TripRepository;
 
 /**
@@ -59,7 +59,7 @@ public class DevTripSeeder implements ApplicationRunner {
   private final DepositService deposits;
   private final PaymentGateway gateway;
   private final Clock clock;
-  private final TripRules rules;
+  private final RulesService rulesOfUse;
 
   public DevTripSeeder(
       BoatRepository boats,
@@ -68,14 +68,14 @@ public class DevTripSeeder implements ApplicationRunner {
       DepositService deposits,
       PaymentGateway gateway,
       Clock clock,
-      TripRules rules) {
+      RulesService rulesOfUse) {
     this.boats = boats;
     this.trips = trips;
     this.customers = customers;
     this.deposits = deposits;
     this.gateway = gateway;
     this.clock = clock;
-    this.rules = rules;
+    this.rulesOfUse = rulesOfUse;
   }
 
   @Override
@@ -109,7 +109,7 @@ public class DevTripSeeder implements ApplicationRunner {
                 boat.id(),
                 BoatType.STANDARD,
                 clock.instant().minus(ON_THE_WATER_FOR),
-                rules.maxMinutes()));
+                rulesOfUse.current().maxTripMinutes()));
     deposits.hold(DEV_END_USER, trip.id(), BoatType.STANDARD);
   }
 }

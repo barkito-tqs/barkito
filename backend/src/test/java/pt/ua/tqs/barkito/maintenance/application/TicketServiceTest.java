@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.EnumMap;
 import java.util.List;
@@ -52,7 +53,8 @@ import pt.ua.tqs.barkito.maintenance.models.TicketType;
 import pt.ua.tqs.barkito.maintenance.repository.FieldTechnicianRepository;
 import pt.ua.tqs.barkito.maintenance.repository.TicketNoteRepository;
 import pt.ua.tqs.barkito.maintenance.repository.TicketRepository;
-import pt.ua.tqs.barkito.rules.models.OperatingHours;
+import pt.ua.tqs.barkito.rules.application.RulesService;
+import pt.ua.tqs.barkito.rules.models.RulesOfUse;
 
 /** US-21: a ticket is opened, assigned (BR17) and given a deadline (BR18) when a boat needs one. */
 @ExtendWith(MockitoExtension.class)
@@ -84,10 +86,13 @@ class TicketServiceTest {
 
   @Mock private BoatService boats;
 
+  @Mock private RulesService rulesOfUse;
+
   private TicketService service;
 
   @BeforeEach
   void setUp() {
+    when(rulesOfUse.current()).thenReturn(RulesOfUse.DEFAULT);
     service = serviceWith(MaintenanceRules.DEFAULT);
     when(docks.findAll())
         .thenReturn(
@@ -100,6 +105,10 @@ class TicketServiceTest {
   }
 
   private TicketService serviceWith(MaintenanceRules rules) {
+    return serviceAt(TEN_AM, rules);
+  }
+
+  private TicketService serviceAt(Instant now, MaintenanceRules rules) {
     return new TicketService(
         tickets,
         notes,
@@ -107,7 +116,8 @@ class TicketServiceTest {
         docks,
         boats,
         rules,
-        Clock.fixed(TEN_AM, ZONE),
+        rulesOfUse,
+        Clock.fixed(now, ZONE),
         mock(ApplicationEventPublisher.class));
   }
 
@@ -221,12 +231,33 @@ class TicketServiceTest {
         null);
   }
 
+  /** US-26: a new ticket counts its SLA within the hours in force; 19:00 is 19:00Z in winter. */
+  @Test
+  void aNewTicketUsesTheHoursInForce() {
+    when(rulesOfUse.current())
+        .thenReturn(
+            RulesOfUse.of(
+                90,
+                LocalTime.of(8, 0),
+                LocalTime.of(20, 0),
+                Map.of(BoatType.STANDARD, 18, BoatType.XL, 21)));
+    Boat boat = boat(BoatState.CHARGE_REQUIRED, mooredAt(MARKET_BERTH));
+
+    serviceAt(Instant.parse("2026-11-26T19:00:00Z"), MaintenanceRules.DEFAULT)
+        .onBoatStateChanged(new BoatStateChanged(boat, BoatState.AVAILABLE));
+
+    // BR18: CHARGE 2 h within 08:00-20:00 -> 1 h today, 1 h tomorrow from 08:00
+    Ticket ticket = openedTicket();
+    assertThat(ticket.type()).isEqualTo(TicketType.CHARGE);
+    assertThat(ticket.dueAt()).isEqualTo(Instant.parse("2026-11-27T09:00:00Z"));
+  }
+
   @Test
   void theDeadlineComesFromTheConfiguredRules() {
     Map<TicketType, SlaPolicy> policies = new EnumMap<>(SlaPolicy.DEFAULTS);
     policies.put(
         TicketType.REPAIR, new SlaPolicy(TicketType.REPAIR, Duration.ofHours(1), null, false));
-    MaintenanceRules rules = new MaintenanceRules(5, OperatingHours.DEFAULT, policies);
+    MaintenanceRules rules = new MaintenanceRules(5, policies);
     Boat boat = boat(BoatState.REPAIR_REQUIRED, mooredAt(MARKET_BERTH));
 
     serviceWith(rules).onBoatStateChanged(new BoatStateChanged(boat, BoatState.AVAILABLE));
