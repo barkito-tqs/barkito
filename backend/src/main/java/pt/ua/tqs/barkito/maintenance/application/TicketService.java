@@ -19,6 +19,7 @@ import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.application.DockDetails;
 import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStateChanged;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.Dock;
@@ -39,8 +40,8 @@ import pt.ua.tqs.barkito.maintenance.repository.TicketRepository;
  * US-21: opens a ticket whenever a boat enters a state that waits for a Field Technician, assigns
  * it (BR17) and gives it an SLA deadline (BR18). US-22: each technician works on their own tickets:
  * lists them, adds notes and closes them. US-24: a ticket past its SLA deadline is marked overdue
- * and the operator is alerted. US-23: the operator reassigns an open ticket. Each use case is one
- * transaction.
+ * and the operator is alerted. US-23: the operator reassigns an open ticket. US-06: the open
+ * tickets of a retired boat are closed. Each use case is one transaction.
  */
 @Service
 @Transactional
@@ -91,6 +92,10 @@ public class TicketService {
   public void onBoatStateChanged(BoatStateChanged event) {
     Boat boat = event.boat();
     try {
+      if (boat.state() == BoatState.RETIRED) {
+        closeTicketsOfRetired(boat);
+        return;
+      }
       TicketType.forState(boat.state())
           .filter(
               type -> !tickets.existsByBoatIdAndTypeAndStatus(boat.id(), type, TicketStatus.OPEN))
@@ -99,6 +104,18 @@ public class TicketService {
       throw e;
     } catch (RuntimeException e) {
       LOG.error("Could not open the ticket of boat {} in {}", boat.code(), boat.state(), e);
+    }
+  }
+
+  /**
+   * US-06: a retired boat leaves the fleet, so its open tickets are closed at once; they leave the
+   * technicians' lists and no longer count towards their maximum (BR17). The tickets are read with
+   * a row lock, so a technician closing one at the same time does not interleave.
+   */
+  private void closeTicketsOfRetired(Boat boat) {
+    for (Ticket ticket : tickets.findLockedByBoatIdAndStatus(boat.id(), TicketStatus.OPEN)) {
+      ticket.close(clock.instant());
+      tickets.save(ticket);
     }
   }
 
