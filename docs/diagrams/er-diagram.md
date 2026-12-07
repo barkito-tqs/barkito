@@ -83,7 +83,7 @@ The migrations follow the code, which reached some tables before the stories tha
 | `boat.locked`, `boat.faults` | added; `faults` is `text[]` | not in the first ER | They are part of the last reading the boat keeps. Fault strings are free text; an array keeps a comma inside a fault. |
 | Coordinates (`dock`, `boat`) | `double precision` | `decimal(9,6)` | The code reads and writes doubles. |
 | `boat.dock_id` | plain index `boat_dock`, no FK | absent | Part of the last telemetry reading (V13): the dock the boat reports being at, stored as reported even when Barkito does not know the dock. Telemetry never reports the berth. |
-| `boat.unlock_code`, `boat.last_reading_at`, `boat.retirement_reason` | absent | in the DBML | Added with US-12, US-07 and US-06. |
+| `boat.unlock_code`, `boat.last_reading_at` | absent | in the DBML | Added with US-12 and US-07. |
 | `ticket.arrived_at`, `ticket.problem_report_id` | absent | in the DBML | Added with US-25 and US-38. |
 | `ticket_note.text` | `varchar(1000)` | `varchar` | A length limit on a note. |
 
