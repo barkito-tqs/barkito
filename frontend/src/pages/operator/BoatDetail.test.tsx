@@ -20,6 +20,7 @@ const SALT_QUAY: DockResponse = {
 const INACTIVE: BoatResponse = {
   id: '0b0a0000-0000-4000-8000-000000000031',
   code: 'B-31',
+  unlockCode: '722692',
   type: 'STANDARD',
   state: 'INACTIVE',
   homeDockId: DOCK_ID,
@@ -112,5 +113,20 @@ describe('activating a boat in a berth the operator chooses (US-05, BR19)', () =
         }),
       ),
     );
+  });
+});
+
+describe('the QR code to print on the boat (US-12)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('shows the QR code with the unlock code printed below it', async () => {
+    theApi();
+    await openBoatDetail();
+
+    const qr = await screen.findByRole('img', { name: 'QR code of B-31' });
+    expect(qr.querySelector('svg, path')).not.toBeNull();
+    expect(screen.getByText('722692')).toBeInTheDocument();
   });
 });

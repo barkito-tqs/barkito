@@ -20,6 +20,7 @@
     "@stripe/react-stripe-js": "^7.1.0",
     "@stripe/stripe-js": "^10.5.0",
     "lucide-react": "^0.460.0",
+    "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7"

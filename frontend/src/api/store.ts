@@ -171,6 +171,8 @@ export interface BoatStatusResponse {
 export interface BoatResponse {
   id: string;
   code: string;
+  /** US-12: the six digits printed below the boat's QR code, which holds them too. */
+  unlockCode: string;
   type: BoatType;
   state: Boat['state'];
   homeDockId: string;
@@ -190,7 +192,7 @@ function rememberBerths(response: DockResponse) {
 
 /**
  * A boat moored in a berth is at that berth's dock; one that has not reported yet is shown at its
- * home dock, as registered; any other is on the canal. The API has no unlock code yet.
+ * home dock, as registered; any other is on the canal.
  */
 export function toBoat(response: BoatResponse): Boat {
   const status = response.status;
@@ -204,7 +206,7 @@ export function toBoat(response: BoatResponse): Boat {
     dockId: status === null ? response.homeDockId : status.dockId,
     berth: berth?.number ?? null,
     pluggedIn: status?.pluggedIn ?? false,
-    unlockCode: '',
+    unlockCode: response.unlockCode,
     reservedBy: null,
     awaitingTelemetry: status === null,
   };

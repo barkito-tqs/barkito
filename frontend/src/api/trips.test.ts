@@ -161,14 +161,12 @@ describe('unlocking a boat through the REST API (US-12)', () => {
   it('passes on why the boat was not unlocked', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
-        .mockResolvedValue(
-          reply(409, {
-            status: 409,
-            detail: 'R-01 is reserved by another user; pick another boat.',
-          }),
-        ),
+      vi.fn().mockResolvedValue(
+        reply(409, {
+          status: 409,
+          detail: 'R-01 is reserved by another user; pick another boat.',
+        }),
+      ),
     );
 
     await expect(unlockBoat('722692', 1)).rejects.toMatchObject({

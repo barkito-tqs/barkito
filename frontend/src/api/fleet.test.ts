@@ -30,6 +30,7 @@ const FISH_MARKET: DockResponse = {
 const MOORED: BoatResponse = {
   id: '0b0a0000-0000-4000-8000-000000000016',
   code: 'B-16',
+  unlockCode: '316042',
   type: 'STANDARD',
   state: 'AVAILABLE',
   homeDockId: DOCK_ID,
