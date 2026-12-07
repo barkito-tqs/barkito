@@ -1,4 +1,4 @@
-import type { Boat, BoatType, Dock, Ticket } from './types';
+import type { Boat, BoatState, BoatType, Dock, RetirementReason, Ticket } from './types';
 
 /** Default values of the business rules (Product Specification 3.2). */
 export const RULES = {
@@ -22,6 +22,17 @@ export const RULES = {
   /** US-04, BRK-321: a dock has at most 10 berths. */
   maxBerthsPerDock: 10,
 } as const;
+
+/**
+ * US-06, transitions 25 to 28: the states a boat can be retired from, each with the reasons that
+ * fit it. The backend enforces the rule; this only fills the form.
+ */
+export const RETIREMENT_REASONS: Partial<Record<BoatState, RetirementReason[]>> = {
+  INACTIVE: ['IRREPARABLE', 'LOST', 'SUNK', 'STOLEN'],
+  REPAIR_REQUIRED: ['IRREPARABLE'],
+  TOW_REQUIRED: ['LOST', 'SUNK'],
+  RETURN_REQUIRED: ['LOST', 'STOLEN'],
+};
 
 /**
  * US-24: an open ticket past its SLA deadline (BR18). The backend's mark counts first, so a ticket

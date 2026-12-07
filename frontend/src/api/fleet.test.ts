@@ -6,6 +6,7 @@ import {
   loadBoats,
   loadDocks,
   registerBoat,
+  retireBoat,
   type BoatResponse,
   type DockResponse,
 } from './store';
@@ -34,6 +35,7 @@ const MOORED: BoatResponse = {
   state: 'AVAILABLE',
   homeDockId: DOCK_ID,
   berthId: BERTH_ID,
+  retirementReason: null,
   status: {
     batteryPercent: 72,
     dockId: DOCK_ID,
@@ -149,6 +151,21 @@ describe('the fleet from the REST API (BRK-678)', () => {
 
     await expectRefusal(activateBoat(REGISTERED.id, BERTH_ID), 409, detail);
     expect(getState().boats).toBe(before);
+  });
+
+  it('retires a boat for a reason and shows it retired (US-06)', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        reply(200, { ...REGISTERED, state: 'RETIRED', retirementReason: 'LOST', berthId: null }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await retireBoat(REGISTERED.id, 'LOST');
+
+    expect(fetchMock.mock.calls[0][0]).toBe(`/api/v1/boats/${REGISTERED.id}/retirement`);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({ reason: 'LOST' });
+    expect(boatWithId(REGISTERED.id)?.state).toBe('RETIRED');
   });
 });
 
