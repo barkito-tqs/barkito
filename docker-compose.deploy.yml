@@ -13,6 +13,9 @@ services:
       BARKITO_SECURITY_KEYCLOAK_ISSUER: ${BARKITO_PUBLIC_URL:-https://deti-tqs-03.ua.pt}/auth/realms/barkito
     ports: !reset []
 
+  broker:
+    ports: !reset []
+
   db:
     environment:
       # Applied only when the barkito-db volume is created; changing it later needs ALTER USER.

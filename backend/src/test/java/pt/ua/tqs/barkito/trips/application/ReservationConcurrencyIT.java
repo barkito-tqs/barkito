@@ -63,15 +63,15 @@ class ReservationConcurrencyIT {
     }
   }
 
-  /** A boat made the real way: registered, moored in a berth by a reading, then activated. */
+  /** A boat made the real way: registered, at a dock by a reading, then activated in a berth. */
   private UUID anAvailableBoat() {
     String name = "Concurrency " + UUID.randomUUID();
     DockDetails dock = docks.register(name, null, TestDocks.CANAL, 1);
     String code = "R-" + UUID.randomUUID().toString().substring(0, 8);
     UUID id = boats.register(code, BoatType.STANDARD, dock.dock().id()).id();
     UUID berth = dock.berths().get(0).id();
-    boats.recordStatus(code, new BoatStatus(80, berth, null, true, true, List.of()));
-    return boats.activate(id).id();
+    boats.recordStatus(code, new BoatStatus(80, dock.dock().id(), null, true, true, List.of()));
+    return boats.activate(id, berth).id();
   }
 
   /** Runs every attempt at the same moment and returns how many succeeded. */

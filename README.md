@@ -14,7 +14,7 @@ Needs Docker with the Compose plugin; no Java or Node installation.
 
 ```bash
 docker compose up --build -d   # build the images and start the system
-docker compose ps              # all four services should be running, the backend "healthy"
+docker compose ps              # all six services should be running, the backend "healthy"
 docker compose down            # stop and remove the containers
 ```
 
@@ -40,6 +40,25 @@ Users register and sign in through Keycloak, which imports the realm [`keycloak/
 | `admin` | Administrator | |
 
 These passwords are not secrets: they are in the repository on purpose and only serve the local environment and the VM's demo. Never reuse them anywhere else. How the backend validates the tokens, and how it creates the account of a user on the first request, is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#identity). To call the API by hand, see [Calling the API locally](docs/qa/development-workflow.md#calling-the-api-locally).
+
+### Fleet telemetry simulator
+
+The boats are played by the course's [fleet telemetry simulator](https://github.com/o-reis/tqs-telemetry-simulator) (the `simulator` service), through an MQTT broker (the `broker` service, port 1883 on localhost). Its scenario, [`simulator/scenario.yml`](simulator/scenario.yml), has the seeded docks and boats: each boat reports every 5 s, charges while locked at its dock, and answers the lock command that ends a trip. Boats move only when Barkito unlocks them, and two scripted faults show the maintenance flow. To watch the messages:
+
+```bash
+docker compose exec broker mosquitto_sub -v -t 'fleet/barkito/#'
+```
+
+**Load mode (SLO3).** [`simulator/load.yml`](simulator/load.yml) plays the same boats at 40 readings/s (one every 0.475 s each), with no scripted faults. Switch the simulator to it, and back:
+
+```bash
+SIMULATOR_SCENARIO_FILE=file:/config/load.yml docker compose up -d simulator
+docker compose up -d simulator
+```
+
+The backend records the lag between a reading's `timestamp` and the moment its boat is updated in the timer `barkito.telemetry.lag`, with its p95 (SLO3 asks for < 2 s). The admin reads it at `/actuator/metrics/barkito.telemetry.lag.percentile?tag=phi:0.95` (token of the ADMIN role). The timestamp comes from the simulator's clock and the update from the backend's, so the lag is right only while both run on the same machine (as in Compose and on the deployment VM); a reading stamped in the future records nothing.
+
+The simulator is pinned to a release (`SIMULATOR_VERSION`, default `1.0.1`). A backend run outside Compose has MQTT off (`BARKITO_MQTT_ENABLED=false`) and uses in-process stand-ins, as the tests do.
 
 ### Payments (Stripe test mode)
 

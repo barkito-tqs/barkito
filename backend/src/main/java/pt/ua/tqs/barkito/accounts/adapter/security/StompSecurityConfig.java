@@ -30,7 +30,11 @@ class StompSecurityConfig implements WebSocketMessageBrokerConfigurer {
   private static final String BEARER = "Bearer ";
 
   /** The destinations each role may subscribe to, by prefix; anything else is refused. */
-  private static final Map<String, Role> SUBSCRIPTIONS = Map.of("/topic/operator/", Role.OPERATOR);
+  private static final Map<String, Role> SUBSCRIPTIONS =
+      Map.of(
+          "/topic/operator/", Role.OPERATOR,
+          // BRK-65: the end user's own notices; the broker sends each user only their own
+          "/user/queue/", Role.END_USER);
 
   private final JwtDecoder decoder;
 

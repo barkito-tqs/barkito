@@ -3,8 +3,10 @@ package pt.ua.tqs.barkito.trips.application;
 import static pt.ua.tqs.barkito.trips.application.TripEndRefusal.BERTH_NOT_IN_SERVICE;
 import static pt.ua.tqs.barkito.trips.application.TripEndRefusal.BERTH_TAKEN;
 import static pt.ua.tqs.barkito.trips.application.TripEndRefusal.NOT_MOORED;
+import static pt.ua.tqs.barkito.trips.application.TripEndRefusal.WRONG_DOCK;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -20,8 +22,11 @@ import pt.ua.tqs.barkito.payments.application.DepositService;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.Trip;
 import pt.ua.tqs.barkito.trips.models.TripPrice;
+import pt.ua.tqs.barkito.trips.models.TripRules;
 import pt.ua.tqs.barkito.trips.models.TripStatus;
 import pt.ua.tqs.barkito.trips.port.BoatControl;
+import pt.ua.tqs.barkito.trips.port.OvertimeWarningNotice;
+import pt.ua.tqs.barkito.trips.port.TripNotifier;
 import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
 import pt.ua.tqs.barkito.trips.repository.TripRepository;
 
@@ -31,7 +36,8 @@ import pt.ua.tqs.barkito.trips.repository.TripRepository;
  * price is settled from the deposit (US-17). All of it runs in one transaction, so when the lock
  * command or the payment gateway fails nothing is ended and the user can try again; both are safe
  * to repeat. The trip row is locked first, so two requests ending one trip (a double click, a
- * retry) end it once.
+ * retry) end it once. BR12: the end user of a trip in progress is warned before and at its maximum
+ * duration, each warning once.
  */
 @Service
 public class TripService {
@@ -42,6 +48,7 @@ public class TripService {
   private final DockService docks;
   private final BoatControl boatControl;
   private final DepositService deposits;
+  private final TripNotifier notifier;
   private final Clock clock;
 
   public TripService(
@@ -51,6 +58,7 @@ public class TripService {
       DockService docks,
       BoatControl boatControl,
       DepositService deposits,
+      TripNotifier notifier,
       Clock clock) {
     this.trips = trips;
     this.reservations = reservations;
@@ -58,6 +66,7 @@ public class TripService {
     this.docks = docks;
     this.boatControl = boatControl;
     this.deposits = deposits;
+    this.notifier = notifier;
     this.clock = clock;
   }
 
@@ -70,27 +79,84 @@ public class TripService {
   }
 
   /**
-   * Ends the customer's trip in progress in the berth the boat reports being moored in. BR14: the
-   * berth must be in service and free; otherwise nothing changes and the refusal names the nearest
-   * dock with a free berth, measured from the boat, or from the dock of its berth.
+   * Ends the customer's trip in progress in the berth they chose. BR14: the boat must report being
+   * at a dock, and the berth must be of that dock, in service and free; otherwise nothing changes
+   * and the refusal names the nearest dock with a free berth, measured from the boat, or from the
+   * dock it is at.
    *
    * @throws NoTripInProgressException when the customer has no trip in progress
-   * @throws TripEndRefusedException when the boat is not moored in a free berth in service
+   * @throws TripEndRefusedException when the berth cannot take the boat
    */
   @Transactional
-  public TripDetails endCurrentTrip(String customerId) {
+  public TripDetails endCurrentTrip(String customerId, UUID berthId) {
     Trip trip =
         trips
             .findLockedByCustomerIdAndStatus(customerId, TripStatus.IN_PROGRESS)
             .orElseThrow(NoTripInProgressException::new);
     Boat boat = boatOf(trip);
-    UUID berthId = freeBerthOf(boat);
-    Boat afterTrip = boats.endTrip(boat.id(), false);
+    requireFreeBerthAtTheBoatsDock(boat, berthId);
+    Boat afterTrip = boats.endTrip(boat.id(), berthId, false);
     trip.end(berthId, clock.instant(), holdFeeOf(trip));
     Trip ended = trips.saveAndFlush(trip);
     boatControl.lock(afterTrip.code());
-    deposits.settle(ended.id(), ended.priceCents());
+    settleOrUnlockAgain(ended, afterTrip.code());
     return new TripDetails(ended, afterTrip);
+  }
+
+  /**
+   * The boat is locked before the deposit is settled, so a boat that refuses the lock is never
+   * charged for. When the payment then fails, the transaction rolls back and the trip goes on, so
+   * the boat is unlocked again; the end user can try ending the trip once more.
+   */
+  private void settleOrUnlockAgain(Trip ended, String boatCode) {
+    try {
+      deposits.settle(ended.id(), ended.priceCents());
+    } catch (RuntimeException paymentFailed) {
+      try {
+        boatControl.unlock(boatCode);
+      } catch (RuntimeException unlockFailed) {
+        paymentFailed.addSuppressed(unlockFailed);
+      }
+      throw paymentFailed;
+    }
+  }
+
+  /** BR12: the ids of the trips in progress whose end user is owed a warning now. */
+  @Transactional(readOnly = true)
+  public List<UUID> tripsAwaitingWarning() {
+    return trips.findIdsDueAWarning(
+        clock.instant(), Math.toIntExact(TripRules.WARNING_BEFORE_MAX.toMinutes()));
+  }
+
+  /**
+   * BR12: warns the end user of the trip if they are owed a warning now, and records it so it is
+   * sent once. The trip row is locked first, so a trip that is ending is not warned.
+   *
+   * <p>The notice is sent inside the transaction, after the record is flushed, unlike the operator
+   * alerts, which are sent after the commit: if the broker refuses the notice, the record is rolled
+   * back and the next check tries again. The spec accepts the two edge cases this leaves: an end
+   * user with no open session loses the push (My Trip still shows the warning), and a commit that
+   * fails after the send makes the next check send it again.
+   */
+  @Transactional
+  public void warnOvertime(UUID tripId) {
+    trips
+        .findLockedById(tripId)
+        .ifPresent(
+            trip ->
+                trip.dueWarning(clock.instant())
+                    .ifPresent(
+                        warning -> {
+                          trip.warn(warning, clock.instant());
+                          trips.saveAndFlush(trip);
+                          notifier.overtimeWarning(
+                              trip.customerId(),
+                              new OvertimeWarningNotice(
+                                  warning,
+                                  trip.id(),
+                                  trip.maxMinutes(),
+                                  trip.boatType().overtimeCentsPerMinute()));
+                        }));
   }
 
   /** BR8: the hold fee of the reservation the trip started from, none without one. */
@@ -101,22 +167,24 @@ public class TripService {
         .orElse(TripPrice.NO_HOLD_FEE);
   }
 
-  /** BR14: the berth in service the boat is moored in, free of other boats. */
-  private UUID freeBerthOf(Boat boat) {
+  /** BR14: the chosen berth is of the dock the boat is at, in service and free of other boats. */
+  private void requireFreeBerthAtTheBoatsDock(Boat boat, UUID berthId) {
     BoatStatus status =
         boat.status().orElseThrow(() -> new TripEndRefusedException(NOT_MOORED, Optional.empty()));
-    Optional<Berth> berth = Optional.ofNullable(status.berthId()).flatMap(docks::lockBerth);
-    if (berth.isEmpty()) {
+    if (status.dockId() == null) {
       throw refused(NOT_MOORED, status.position());
     }
-    Position from = status.position() != null ? status.position() : dockPosition(berth.get());
+    Position from = status.position() != null ? status.position() : dockPosition(status.dockId());
+    Optional<Berth> berth = docks.lockBerth(berthId);
+    if (berth.isEmpty() || !berth.get().dockId().equals(status.dockId())) {
+      throw refused(WRONG_DOCK, from);
+    }
     if (!berth.get().inService()) {
       throw refused(BERTH_NOT_IN_SERVICE, from);
     }
-    if (boats.isBerthTakenByAnotherBoat(berth.get().id(), boat.id())) {
+    if (boats.isBerthTakenByAnotherBoat(berthId, boat.id())) {
       throw refused(BERTH_TAKEN, from);
     }
-    return berth.get().id();
   }
 
   private TripEndRefusedException refused(TripEndRefusal reason, Position from) {
@@ -124,8 +192,8 @@ public class TripService {
         reason, Optional.ofNullable(from).flatMap(docks::nearestDockWithFreeBerth));
   }
 
-  private Position dockPosition(Berth berth) {
-    return docks.findById(berth.dockId()).map(details -> details.dock().position()).orElse(null);
+  private Position dockPosition(UUID dockId) {
+    return docks.findById(dockId).map(details -> details.dock().position()).orElse(null);
   }
 
   private Boat boatOf(Trip trip) {

@@ -10,8 +10,11 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.util.EnumSet;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -24,6 +27,17 @@ public class Boat {
 
   /** Business rule BR5: the minimum battery level for a boat to be bookable. */
   public static final int MIN_BOOKABLE_BATTERY_PERCENT = 30;
+
+  /**
+   * Lifecycle transitions 25 to 28 (US-06): the states a boat can be retired from, each with the
+   * reasons that fit it. An INACTIVE boat is retired for any reason.
+   */
+  public static final Map<BoatState, Set<RetirementReason>> RETIREMENT_REASONS =
+      Map.of(
+          BoatState.INACTIVE, EnumSet.allOf(RetirementReason.class),
+          BoatState.REPAIR_REQUIRED, EnumSet.of(RetirementReason.IRREPARABLE),
+          BoatState.TOW_REQUIRED, EnumSet.of(RetirementReason.LOST, RetirementReason.SUNK),
+          BoatState.RETURN_REQUIRED, EnumSet.of(RetirementReason.LOST, RetirementReason.STOLEN));
 
   @Id private UUID id;
 
@@ -44,7 +58,7 @@ public class Boat {
   @Embedded
   @AttributeOverrides({
     @AttributeOverride(name = "batteryPercent", column = @Column(name = "battery_level")),
-    @AttributeOverride(name = "berthId", column = @Column(name = "berth_id")),
+    @AttributeOverride(name = "dockId", column = @Column(name = "dock_id")),
     @AttributeOverride(name = "position.latitude", column = @Column(name = "latitude")),
     @AttributeOverride(name = "position.longitude", column = @Column(name = "longitude")),
     @AttributeOverride(name = "locked", column = @Column(name = "locked")),
@@ -54,6 +68,18 @@ public class Boat {
         column = @Column(name = "faults", columnDefinition = "text[]"))
   })
   private BoatStatus status;
+
+  /**
+   * The berth a person chose for the boat: the end user when a trip ends, the operator when the
+   * boat is activated. Telemetry reports only the dock. Null while the boat is not moored.
+   */
+  @Column(name = "berth_id")
+  private UUID berthId;
+
+  /** US-06: why the boat was retired; null unless it is RETIRED. */
+  @Enumerated(EnumType.STRING)
+  @Column(name = "retirement_reason")
+  private RetirementReason retirementReason;
 
   @Version private Long version;
 
@@ -102,21 +128,31 @@ public class Boat {
   }
 
   /**
-   * Lifecycle transition 2: the operator puts an INACTIVE boat into service. BR19: the latest
-   * reading must show it moored in a berth and plugged in. The boat becomes CHARGING and, like
-   * every boat that arrives plugged in, leaves for AVAILABLE as soon as its battery is at {@link
-   * #MIN_BOOKABLE_BATTERY_PERCENT}.
+   * Lifecycle transition 2: the operator puts an INACTIVE boat into service in the berth they
+   * chose. BR19: the latest reading must show it at a dock and plugged in, and the berth must be in
+   * service at that dock (whether another boat is in it is checked by the caller, which can see the
+   * other boats). The boat becomes CHARGING and, like every boat that arrives plugged in, leaves
+   * for AVAILABLE as soon as its battery is at {@link #MIN_BOOKABLE_BATTERY_PERCENT}.
    */
-  public void activate() {
+  public void activate(Berth berth) {
     if (state != BoatState.INACTIVE) {
       throw new BoatTransitionRefusedException(
           "%s is %s; only an INACTIVE boat can be activated.".formatted(code, state));
     }
-    if (status == null || status.berthId() == null || !status.pluggedIn()) {
+    if (status == null || status.dockId() == null || !status.pluggedIn()) {
       throw new BoatTransitionRefusedException(
-          "%s must be moored in a berth and plugged in before it is activated.".formatted(code));
+          "%s must be at a dock and plugged in before it is activated.".formatted(code));
+    }
+    if (!berth.dockId().equals(status.dockId())) {
+      throw new BoatTransitionRefusedException(
+          "Berth %d is at another dock than %s.".formatted(berth.number(), code));
+    }
+    if (!berth.inService()) {
+      throw new BoatTransitionRefusedException(
+          "Berth %d is out of service.".formatted(berth.number()));
     }
     this.state = BoatState.CHARGING;
+    this.berthId = berth.id();
     applyStatus(status);
   }
 
@@ -201,11 +237,35 @@ public class Boat {
   }
 
   /**
-   * Lifecycle transitions 9 to 13: the trip of an IN_USE boat ended at a dock (US-13). BR20: a
-   * fault or a problem the end user reported makes it REPAIR_REQUIRED; otherwise the charger and
-   * the battery decide, as after a repair.
+   * Lifecycle transitions 25 to 28 (US-06): the operator retires the boat for good, for a reason
+   * that fits its state ({@link #RETIREMENT_REASONS}). A retired boat leaves its berth, and RETIRED
+   * is final (transition 29): no action and no reading moves it again.
    */
-  public void endTrip(boolean problemReported) {
+  public void retire(RetirementReason reason) {
+    Objects.requireNonNull(reason);
+    Set<RetirementReason> fitting = RETIREMENT_REASONS.get(state);
+    if (fitting == null) {
+      throw new BoatTransitionRefusedException(
+          ("%s is %s; only an INACTIVE, REPAIR_REQUIRED, TOW_REQUIRED or RETURN_REQUIRED boat can be"
+                  + " retired.")
+              .formatted(code, state));
+    }
+    if (!fitting.contains(reason)) {
+      throw new BoatTransitionRefusedException(
+          "%s is %s, so it cannot be retired as %s.".formatted(code, state, reason));
+    }
+    this.state = BoatState.RETIRED;
+    this.retirementReason = reason;
+    this.berthId = null;
+  }
+
+  /**
+   * Lifecycle transitions 9 to 13: the trip of an IN_USE boat ended at a dock (US-13), moored in
+   * the berth the end user chose (BR14 is checked by the caller). BR20: a fault or a problem the
+   * end user reported makes it REPAIR_REQUIRED; otherwise the charger and the battery decide, as
+   * after a repair.
+   */
+  public void endTrip(UUID berthId, boolean problemReported) {
     if (state != BoatState.IN_USE) {
       throw new BoatTransitionRefusedException(
           "%s is %s; only an IN_USE boat ends a trip.".formatted(code, state));
@@ -214,6 +274,7 @@ public class Boat {
       throw new BoatTransitionRefusedException(
           "%s has not reported telemetry, so where its trip ends is unknown.".formatted(code));
     }
+    this.berthId = Objects.requireNonNull(berthId);
     if (problemReported || status.hasFault()) {
       this.state = BoatState.REPAIR_REQUIRED;
       return;
@@ -282,6 +343,16 @@ public class Boat {
 
   public Optional<BoatStatus> status() {
     return Optional.ofNullable(status);
+  }
+
+  /** The berth the boat is moored in, empty while it is not moored. */
+  public Optional<UUID> berthId() {
+    return Optional.ofNullable(berthId);
+  }
+
+  /** US-06: why the boat was retired, empty unless it is RETIRED. */
+  public Optional<RetirementReason> retirementReason() {
+    return Optional.ofNullable(retirementReason);
   }
 
   /** The row version; null until the boat is stored for the first time. */

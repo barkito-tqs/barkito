@@ -79,7 +79,7 @@ public class CancelOrExpireReservationSteps {
     BoatStatus faulty =
         new BoatStatus(
             now.batteryPercent(),
-            now.berthId(),
+            now.dockId(),
             now.position(),
             now.locked(),
             now.pluggedIn(),

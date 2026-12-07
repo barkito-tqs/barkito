@@ -56,16 +56,21 @@ public class BoatController {
   @Operation(
       summary = "Activate a boat",
       description =
-          "US-05: an INACTIVE boat moored in a berth and plugged in becomes CHARGING, "
-              + "or AVAILABLE when its battery is already at 30 % or more (BR19, BR5).")
+          "US-05: an INACTIVE boat at a dock and plugged in is moored in the berth the operator"
+              + " chose and becomes CHARGING, or AVAILABLE when its battery is already at 30 % or"
+              + " more (BR19, BR5).")
   @ApiResponse(responseCode = "200", description = "The boat in its new state")
-  @ApiResponse(responseCode = "404", description = "No boat with this id")
+  @ApiResponse(responseCode = "400", description = "No berth was chosen")
+  @ApiResponse(responseCode = "404", description = "No boat or no berth with this id")
   @ApiResponse(
       responseCode = "409",
-      description = "The boat is not INACTIVE, or not moored in a berth and plugged in")
+      description =
+          "The boat is not INACTIVE or not at a dock and plugged in, or the berth is of another"
+              + " dock, out of service or taken")
   @PostMapping("/{id}/activation")
-  public BoatResponse activate(@PathVariable UUID id) {
-    return BoatResponse.from(boatService.activate(id));
+  public BoatResponse activate(
+      @PathVariable UUID id, @Valid @RequestBody ActivateBoatRequest request) {
+    return BoatResponse.from(boatService.activate(id, request.berthId()));
   }
 
   @Operation(
@@ -80,6 +85,23 @@ public class BoatController {
   @PostMapping("/{id}/deactivation")
   public BoatResponse deactivate(@PathVariable UUID id) {
     return BoatResponse.from(boatService.deactivate(id));
+  }
+
+  @Operation(
+      summary = "Retire a boat",
+      description =
+          "US-06: the boat leaves the fleet for good and its berth is freed. INACTIVE for any"
+              + " reason, REPAIR_REQUIRED as IRREPARABLE, TOW_REQUIRED as LOST or SUNK,"
+              + " RETURN_REQUIRED as LOST or STOLEN.")
+  @ApiResponse(responseCode = "200", description = "The boat, now RETIRED")
+  @ApiResponse(responseCode = "400", description = "No reason, or an unknown one")
+  @ApiResponse(responseCode = "404", description = "No boat with this id")
+  @ApiResponse(
+      responseCode = "409",
+      description = "The boat is in another state, or the reason does not fit its state")
+  @PostMapping("/{id}/retirement")
+  public BoatResponse retire(@PathVariable UUID id, @Valid @RequestBody RetireBoatRequest request) {
+    return BoatResponse.from(boatService.retire(id, request.reason()));
   }
 
   @Operation(summary = "Get a boat")

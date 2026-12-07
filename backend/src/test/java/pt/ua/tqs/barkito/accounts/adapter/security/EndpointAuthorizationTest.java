@@ -61,6 +61,7 @@ import pt.ua.tqs.barkito.trips.controller.ReservationController;
 import pt.ua.tqs.barkito.trips.controller.TripController;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.Trip;
+import pt.ua.tqs.barkito.trips.models.TripRules;
 
 /**
  * The authorization matrix (US-02): every endpoint lets in only its role. Add a row to {@link
@@ -88,13 +89,16 @@ class EndpointAuthorizationTest {
     new Endpoint(HttpMethod.GET, "/api/v1/boats/" + ID, Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/boats/" + ID + "/activation", Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/boats/" + ID + "/deactivation", Role.OPERATOR),
+    new Endpoint(HttpMethod.POST, "/api/v1/boats/" + ID + "/retirement", Role.OPERATOR),
     new Endpoint(HttpMethod.GET, "/api/v1/docks/" + ID + "/boats", Role.END_USER),
     new Endpoint(HttpMethod.GET, "/api/v1/docks/free-berths", Role.END_USER),
     new Endpoint(HttpMethod.GET, "/api/v1/docks", Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/docks", Role.OPERATOR),
     new Endpoint(HttpMethod.GET, "/api/v1/docks/" + ID, Role.OPERATOR),
+    new Endpoint(HttpMethod.GET, "/api/v1/docks/" + ID + "/free-berths", Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/docks/" + ID + "/berths", Role.OPERATOR),
     new Endpoint(HttpMethod.GET, "/api/v1/tickets", Role.OPERATOR),
+    new Endpoint(HttpMethod.PUT, "/api/v1/tickets/" + ID + "/technician", Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/payment-method/setup-intent", Role.END_USER),
     new Endpoint(HttpMethod.PUT, "/api/v1/payment-method", Role.END_USER),
     new Endpoint(HttpMethod.GET, "/api/v1/payment-method", Role.END_USER),
@@ -154,7 +158,7 @@ class EndpointAuthorizationTest {
   @BeforeEach
   void servicesAnswer() {
     Boat boat = Boat.register("B-16", BoatType.XL, ID);
-    when(boatService.activate(any())).thenReturn(boat);
+    when(boatService.activate(any(), any())).thenReturn(boat);
     when(boatService.deactivate(any())).thenReturn(boat);
     when(paymentMethodService.startCardSetup(any()))
         .thenReturn(new CardSetup("seti_1", "seti_1_secret", SetupMode.FAKE));
@@ -176,8 +180,8 @@ class EndpointAuthorizationTest {
     Reservation cancelled = Reservation.start("user", ID, BoatType.XL, Instant.EPOCH);
     cancelled.cancel(Instant.EPOCH);
     when(reservationService.cancel(any(), any())).thenReturn(cancelled);
-    Trip trip = Trip.start("user", ID, BoatType.XL, Instant.EPOCH);
-    when(tripService.endCurrentTrip(any())).thenReturn(new TripDetails(trip, boat));
+    Trip trip = Trip.start("user", ID, BoatType.XL, Instant.EPOCH, TripRules.DEFAULT.maxMinutes());
+    when(tripService.endCurrentTrip(any(), any())).thenReturn(new TripDetails(trip, boat));
   }
 
   @ParameterizedTest

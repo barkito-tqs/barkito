@@ -90,7 +90,7 @@ class ReservationLifecycleIT {
   }
 
   /** A boat made the real way, with the code telemetry finds it by. */
-  private record TestBoat(UUID id, String code, UUID berth) {}
+  private record TestBoat(UUID id, String code, UUID dock) {}
 
   @BeforeEach
   void tenOClock() {
@@ -129,13 +129,13 @@ class ReservationLifecycleIT {
     UUID id = boats.register(code, type, dock.dock().id()).id();
     createdBoats.add(id);
     UUID berth = dock.berths().get(0).id();
-    boats.recordStatus(code, reading(berth, List.of()));
-    boats.activate(id);
-    return new TestBoat(id, code, berth);
+    boats.recordStatus(code, reading(dock.dock().id(), List.of()));
+    boats.activate(id, berth);
+    return new TestBoat(id, code, dock.dock().id());
   }
 
-  private static BoatStatus reading(UUID berth, List<String> faults) {
-    return new BoatStatus(80, berth, null, true, true, faults);
+  private static BoatStatus reading(UUID dock, List<String> faults) {
+    return new BoatStatus(80, dock, null, true, true, faults);
   }
 
   private String aCustomerWhoCanPay() {
@@ -336,7 +336,7 @@ class ReservationLifecycleIT {
     Reservation reservation = service.reserve(customer, boat.id());
     advance(Duration.ofMinutes(7));
 
-    boats.recordStatus(boat.code(), reading(boat.berth(), List.of("MOTOR")));
+    boats.recordStatus(boat.code(), reading(boat.dock(), List.of("MOTOR")));
 
     assertThat(service.latest(customer))
         .hasValueSatisfying(
@@ -390,7 +390,7 @@ class ReservationLifecycleIT {
 
       together(
           () -> service.reserve(customer, boat.id()),
-          () -> boats.recordStatus(boat.code(), reading(boat.berth(), List.of("MOTOR"))));
+          () -> boats.recordStatus(boat.code(), reading(boat.dock(), List.of("MOTOR"))));
 
       assertThat(stateOf(boat)).isEqualTo(BoatState.REPAIR_REQUIRED);
       assertThat(service.current(customer)).isEmpty();

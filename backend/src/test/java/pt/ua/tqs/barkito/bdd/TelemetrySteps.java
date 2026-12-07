@@ -49,12 +49,12 @@ public class TelemetrySteps {
 
   @When("telemetry reports the boat {string} with {int} % battery")
   public void telemetryReportsTheBoat(String code, int battery) {
-    telemetry.publish(reading(code, battery, ""));
+    telemetry.publish(ContractTelemetry.atDock(code, battery, true, fleet.homeDock(), null));
   }
 
   @When("telemetry reports the boat {string} with {int} % battery and the fault {string}")
   public void telemetryReportsTheBoatWithAFault(String code, int battery, String fault) {
-    telemetry.publish(reading(code, battery, "\"%s\"".formatted(fault)));
+    telemetry.publish(ContractTelemetry.atDock(code, battery, true, fleet.homeDock(), fault));
   }
 
   @Then("the boat {string} is now in the state {string}")
@@ -78,13 +78,34 @@ public class TelemetrySteps {
         .andExpect(jsonPath(boatPath(code, "status.faults[0]")).doesNotExist());
   }
 
-  @Then("the operator sees the boat {string} moored in the berth {string}")
-  public void theOperatorSeesTheBoatMoored(String code, String berth) throws Exception {
+  @When("telemetry reports the boat {string} unlocked at its home dock")
+  public void telemetryReportsTheBoatUnlockedAtItsHomeDock(String code) {
+    telemetry.publish(ContractTelemetry.atDock(code, 50, false, fleet.homeDock(), null));
+  }
+
+  @When("telemetry reports the boat {string} on the canal")
+  public void telemetryReportsTheBoatOnTheCanal(String code) {
+    telemetry.publish(ContractTelemetry.onTheCanal(code, 50));
+  }
+
+  @Then("the operator sees the boat {string} at its home dock, not plugged in")
+  public void theOperatorSeesTheBoatAtItsHomeDock(String code) throws Exception {
     mockMvc
         .perform(
             get("/api/v1/boats").header(HttpHeaders.AUTHORIZATION, devTokens.bearer(Role.OPERATOR)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath(boatPath(code, "status.berthId")).value(berth));
+        .andExpect(jsonPath(boatPath(code, "status.dockId")).value(fleet.homeDock().toString()))
+        .andExpect(jsonPath(boatPath(code, "status.pluggedIn")).value(false));
+  }
+
+  @Then("the operator sees the boat {string} on the canal")
+  public void theOperatorSeesTheBoatOnTheCanal(String code) throws Exception {
+    mockMvc
+        .perform(
+            get("/api/v1/boats").header(HttpHeaders.AUTHORIZATION, devTokens.bearer(Role.OPERATOR)))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$[?(@.code == '%s' && @.status.dockId == null)]".formatted(code)).exists());
   }
 
   @Then("the operator sees the boat {string} without a status")
@@ -108,12 +129,5 @@ public class TelemetrySteps {
 
   private static String boatPath(String code, String field) {
     return "$[?(@.code == '%s')].%s".formatted(code, field);
-  }
-
-  private static String reading(String code, int battery, String faults) {
-    return """
-				{"boat":"%s","battery":%d,"locked":true,"pluggedIn":true,"faults":[%s]}
-				"""
-        .formatted(code, battery, faults);
   }
 }

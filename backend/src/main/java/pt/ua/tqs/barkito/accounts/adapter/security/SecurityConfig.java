@@ -45,6 +45,9 @@ class SecurityConfig {
                         "/swagger-ui/**",
                         "/swagger-ui.html")
                     .permitAll()
+                    // SLO3: the admin reads the metrics, where the telemetry lag is published
+                    .requestMatchers("/actuator/metrics", "/actuator/metrics/**")
+                    .hasRole(Role.ADMIN.name())
                     // US-24: the WebSocket handshake; the STOMP CONNECT frame carries the token
                     // and StompSecurityConfig checks it and each subscription
                     .requestMatchers(HttpMethod.GET, "/api/v1/ws")

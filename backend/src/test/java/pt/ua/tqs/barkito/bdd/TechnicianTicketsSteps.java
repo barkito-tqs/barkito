@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.bdd;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -124,12 +125,14 @@ public class TechnicianTicketsSteps {
 
   @Given("telemetry shows the boat {string} at {int} % battery, plugged in: {word}")
   public void telemetryShowsTheBoat(String code, int battery, String pluggedIn) {
-    telemetry.publish(reading(code, battery, "yes".equals(pluggedIn), ""));
+    telemetry.publish(
+        ContractTelemetry.atDock(code, battery, "yes".equals(pluggedIn), fleet.homeDock(), null));
   }
 
   @Given("the boat {string} still reports the fault {string}")
   public void theBoatStillReportsAFault(String code, String fault) {
-    telemetry.publish(reading(code, LOW_BATTERY_PERCENT, true, "\"%s\"".formatted(fault)));
+    telemetry.publish(
+        ContractTelemetry.atDock(code, LOW_BATTERY_PERCENT, true, fleet.homeDock(), fault));
   }
 
   @When("I open my tickets")
@@ -150,6 +153,24 @@ public class TechnicianTicketsSteps {
   public void iCloseTheTicket(String code) throws Exception {
     response =
         mockMvc.perform(asMe(post("/api/v1/technician/tickets/{id}/closure", ticketOf(code).id())));
+  }
+
+  /** US-23: the operator hands the ticket to me, through the operator's endpoint. */
+  @When("the operator reassigns the ticket of {string} to me")
+  public void theOperatorReassignsTheTicketToMe(String code) throws Exception {
+    FieldTechnician me = technicians.findByIdpSubject(MY_SUBJECT).orElseThrow();
+    mockMvc
+        .perform(
+            put("/api/v1/tickets/{id}/technician", ticketOf(code).id())
+                .header(HttpHeaders.AUTHORIZATION, devTokens.bearer(Role.OPERATOR))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"technicianId\": \"%s\"}".formatted(me.id())))
+        .andExpect(status().isOk());
+  }
+
+  @Then("I see the ticket of {string}")
+  public void iSeeTheTicket(String code) throws Exception {
+    Assertions.assertThat(boatCodes()).contains(code);
   }
 
   @Then("I see the ticket of {string} before the ticket of {string}")
@@ -250,12 +271,5 @@ public class TechnicianTicketsSteps {
 
   private MockHttpServletRequestBuilder asMe(MockHttpServletRequestBuilder request) {
     return request.header(HttpHeaders.AUTHORIZATION, devTokens.bearer(Role.TECHNICIAN, MY_SUBJECT));
-  }
-
-  private static String reading(String code, int battery, boolean pluggedIn, String faults) {
-    return """
-        {"boat":"%s","battery":%d,"locked":true,"pluggedIn":%b,"faults":[%s]}
-        """
-        .formatted(code, battery, pluggedIn, faults);
   }
 }

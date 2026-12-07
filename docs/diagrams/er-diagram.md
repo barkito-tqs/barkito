@@ -31,6 +31,8 @@ The Flyway migrations in `backend/src/main/resources/db/migration` create 11 of 
 | `V7__trip.sql` | `trip` (US-13: from unlock to its end in a berth, with its price) |
 | `V8__trip_reservation.sql` | `trip.reservation_id` (US-18: the reservation a trip started from, whose hold fee is added to its price) |
 | `V9__hold_fee.sql` | `payment.reservation_id`, kind `HOLD_FEE` and status `PENDING` (US-19: the hold fee of a reservation that ended without a trip); `payment.trip_id` becomes nullable, and exactly one of the two is set |
+| `V11__trip_overtime.sql` | `trip.max_minutes` (default 90), `warned_approaching_at`, `warned_limit_at`, and the price breakdown `unlock_cents`, `normal_minutes`, `minutes_cents`, `overtime_minutes`, `overtime_cents`, `hold_fee_cents` (US-20, BR12: the maximum a trip started with, when its end user was warned, and its price shown apart) |
+| `V12__trip_overtime_checks.sql` | drops the default of `trip.max_minutes` and checks that it is more than 10, that the price breakdown is stored whole or not at all, and that it adds up to `price_cents` (BRK-65) |
 
 The other tables in the DBML (`telemetry_reading`, `problem_report`, `sla_policy`, `usage_rules`, `boat_type_rules`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
 
@@ -52,7 +54,7 @@ The "Tables" column is the target; the ones marked (planned) do not exist yet.
 ## Constraints the database must guard
 
 - `boat.code` is unique (US-03); `boat.unlock_code` will be unique too (US-12, planned).
-- One boat per berth (BR14): intended as a unique `boat.berth_id`, but not enforced yet (see the deviations); ending a trip (US-13) checks it with the berth row locked.
+- One boat per berth (BR14, BR19): a unique index on `boat.berth_id` where it is set (V13); ending a trip (US-13) and activating a boat (US-05) also check it with the berth row locked.
 - `berth (dock_id, number)` is unique.
 - `dock.name` is unique ignoring case (a unique index on `lower(name)`), and a dock has from 1 to 10 berths (US-04).
 - A trip ends only in a free berth with `in_service = true` (BR14); the berths in service of a dock are counted, not stored.
@@ -71,18 +73,18 @@ The migrations follow the code, which reached some tables before the stories tha
 |---|---|---|---|
 | `reservation.customer_id` | `varchar`, the subject of the token, no FK | `uuid` referencing `customer.id` | The reservation stores who holds the boat by token subject (`customer.idp_subject`); it was not changed when the profile columns arrived (US-01). |
 | `customer.email` | not unique | unique | The account is linked by `idp_subject`, never by email, so the database does not depend on emails being unique. |
-| `customer.name`, `email`, `birth_date`, `created_at` of accounts that existed before V13 | placeholders: `Unknown`, `<idp_subject>@invalid`, 1990-01-01, the migration time | the values of the token | V13 had no token to copy them from, and the stored profile is not refreshed from later tokens. |
+| `customer.name`, `email`, `birth_date`, `created_at` of accounts that existed before V15 | placeholders: `Unknown`, `<idp_subject>@invalid`, 1990-01-01, the migration time | the values of the token | V13 had no token to copy them from, and the stored profile is not refreshed from later tokens. |
 | `customer.payment_method_expiry` | the first day of the month | the month | A `date` column holds the expiry month (`YearMonthAsFirstDay`). |
 | `reservation.boat_type` | present, references `boat_type.code` | not in the first ER | The reservation records the type of the boat it held. |
 | `payment.trip_id` | no FK | references `trip.id` | The deposit tests hold deposits for trip ids with no `trip` row; the FK can come once unlocking (US-12) creates every trip. |
-| `trip` | `customer_id` as the token subject, `boat_type`, `end_berth_id`, `price_cents`, `version`, `reservation_id` (V8); no docks, `passengers`, `end_reason` or price breakdown | the DBML `trip` | US-13 needed only the end in a berth and the BR11 price; unlocking (US-12), overtime (US-20) and the trip-ending stories (US-14, US-15) add the rest. |
+| `trip` | `customer_id` as the token subject, `boat_type`, `end_berth_id`, `price_cents` (the total), `version`, `reservation_id` (V8); `max_minutes`, the warning times and the breakdown as `unlock_cents`, `normal_minutes`, `minutes_cents`, `overtime_minutes`, `overtime_cents`, `hold_fee_cents` (V11); no docks, `passengers` or `end_reason` | the DBML `trip` | US-13 needed only the end in a berth and the BR11 price, and overtime (US-20) added the maximum, the warnings and the breakdown; unlocking (US-12) and the trip-ending stories (US-14, US-15) add the rest. |
 | `ticket.technician_id` | nullable | `not null` | A ticket stays open and unassigned while no technician has room (BR17). |
 | `ticket.type` | no FK | FK to `sla_policy.ticket_type` | `sla_policy` is planned (US-26); the SLA values are code constants until then. |
 | `boat` status columns (`battery_level`, `latitude`, `longitude`, `plugged_in`) | nullable | `not null` battery and charger | A boat has no reading until the first telemetry arrives. |
 | `boat.locked`, `boat.faults` | added; `faults` is `text[]` | not in the first ER | They are part of the last reading the boat keeps. Fault strings are free text; an array keeps a comma inside a fault. |
 | Coordinates (`dock`, `boat`) | `double precision` | `decimal(9,6)` | The code reads and writes doubles. |
-| `boat.berth_id` | plain index `boat_berth`, no FK, no unique constraint | unique FK to `berth.id` | It copies the last telemetry reading, which is stored even when its berth is unknown or reported by another boat. BR14 is checked when a trip ends (US-13), with the berth row locked, so no constraint was added. |
-| `boat.unlock_code`, `boat.last_reading_at`, `boat.retirement_reason` | absent | in the DBML | Added with US-12, US-07 and US-06. |
+| `boat.dock_id` | plain index `boat_dock`, no FK | absent | Part of the last telemetry reading (V13): the dock the boat reports being at, stored as reported even when Barkito does not know the dock. Telemetry never reports the berth. |
+| `boat.unlock_code`, `boat.last_reading_at` | absent | in the DBML | Added with US-12 and US-07. |
 | `ticket.arrived_at`, `ticket.problem_report_id` | absent | in the DBML | Added with US-25 and US-38. |
 | `ticket_note.text` | `varchar(1000)` | `varchar` | A length limit on a note. |
 

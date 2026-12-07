@@ -51,8 +51,8 @@ class BoatServiceIT {
     String code = "I-" + UUID.randomUUID().toString().substring(0, 8);
     Boat boat = boats.register(code, BoatType.STANDARD, dock.dock().id());
     UUID berth = dock.berths().get(0).id();
-    boats.recordStatus(code, new BoatStatus(80, berth, null, true, true, List.of()));
-    return boats.activate(boat.id());
+    boats.recordStatus(code, new BoatStatus(80, dock.dock().id(), null, true, true, List.of()));
+    return boats.activate(boat.id(), berth);
   }
 
   private static BoatStatus reading() {

@@ -14,12 +14,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
-import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 
@@ -28,17 +26,13 @@ class AvailableBoatServiceTest {
 
   @Mock private BoatRepository boats;
 
-  @Mock private BerthRepository berths;
-
   @Mock private DockRepository docks;
 
   private final List<Boat> storedBoats = new ArrayList<>();
-  private final List<Berth> storedBerths = new ArrayList<>();
   private AvailableBoatService service;
 
   private UUID oldMarket;
   private UUID fishQuay;
-  private int berthNumber;
 
   /** The mocked repositories keep what the tests store, like the database does. */
   @BeforeEach
@@ -55,15 +49,7 @@ class AvailableBoatServiceTest {
     lenient()
         .when(boats.findAllByOrderByCodeAsc())
         .thenAnswer(call -> storedBoats.stream().sorted(Comparator.comparing(Boat::code)).toList());
-    lenient()
-        .when(berths.findByDockIdOrderByNumberAsc(any()))
-        .thenAnswer(
-            call ->
-                storedBerths.stream()
-                    .filter(berth -> berth.dockId().equals(call.<UUID>getArgument(0)))
-                    .sorted(Comparator.comparingInt(Berth::number))
-                    .toList());
-    service = new AvailableBoatService(boats, berths, docks);
+    service = new AvailableBoatService(boats, docks);
   }
 
   @Test
@@ -122,10 +108,7 @@ class AvailableBoatServiceTest {
   }
 
   private void moored(String code, BoatType type, BoatState state, int battery, UUID dock) {
-    berthNumber++;
-    Berth berth = Berth.create(dock, berthNumber);
-    storedBerths.add(berth);
-    BoatStatus reading = new BoatStatus(battery, berth.id(), null, true, false, List.of());
+    BoatStatus reading = new BoatStatus(battery, dock, null, true, false, List.of());
     storedBoats.add(Boat.restore(UUID.randomUUID(), code, type, dock, state, reading));
   }
 }

@@ -4,4 +4,27 @@
   Every suppression needs a note with the reason and who reviewed it.
 -->
 <suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+	<suppress>
+		<notes><![CDATA[
+		Not applicable. DOMPurify 3.4.17 comes bundled in swagger-ui 5.35.1 (springdoc); swagger-ui 5.36.0,
+		the latest release, bundles the same version, so there is no upgrade. Both CVEs are SAFE_FOR_TEMPLATES
+		bypasses, exploitable only when a template engine (Vue, AngularJS) compiles the sanitized DOM. The bundle
+		calls DOMPurify.sanitize only with {ADD_ATTR, FORBID_TAGS: [style, form], ALLOW_DATA_ATTR, FORBID_ATTR},
+		never SAFE_FOR_TEMPLATES, and uses React with no template engine; it only renders our own OpenAPI spec.
+		Remove when swagger-ui ships DOMPurify >= 3.5.0.
+		Reviewed by: Simão Pinto (BRK-1263).
+		]]></notes>
+		<packageUrl regex="true">^pkg:javascript/DOMPurify@.*$</packageUrl>
+		<cve>CVE-2026-144292</cve>
+		<cve>CVE-2026-140391</cve>
+	</suppress>
+	<suppress>
+		<notes><![CDATA[
+		False positive. CVE-2025-10543 is in the Eclipse Paho Go client (paho.mqtt.golang); the CPE matches
+		our Java client org.eclipse.paho.client.mqttv3, which is not affected.
+		Reviewed by: Simão Pinto (BRK-1263).
+		]]></notes>
+		<packageUrl regex="true">^pkg:maven/org\.eclipse\.paho/org\.eclipse\.paho\.client\.mqttv3@.*$</packageUrl>
+		<cve>CVE-2025-10543</cve>
+	</suppress>
 </suppressions>

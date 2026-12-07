@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito;
 import static io.restassured.RestAssured.given;
 
 import io.restassured.http.ContentType;
+import io.restassured.response.ValidatableResponse;
 import io.restassured.specification.RequestSpecification;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -28,18 +29,20 @@ import pt.ua.tqs.barkito.bdd.DevTokens;
 import pt.ua.tqs.barkito.bdd.TestClock;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
+import pt.ua.tqs.barkito.trips.application.OvertimeWarningJob;
 import pt.ua.tqs.barkito.trips.application.ReservationExpiryJob;
 
 /**
  * Base of the API integration tests (BRK-415): the whole application runs on a random port against
  * PostgreSQL in Testcontainers, and the tests send real HTTP requests with REST Assured and real
  * dev tokens, so the requests go through security, validation, the controllers and the database.
- * The clock is set to 10:00 in Lisbon, inside opening hours (BR6), and the expiry job is off. Every
- * test removes what it stored, because the integration tests share one database.
+ * The clock is set to 10:00 in Lisbon, inside opening hours (BR6), and the expiry and overtime
+ * warning jobs are off. Every test removes what it stored, because the integration tests share one
+ * database.
  */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = ReservationExpiryJob.ENABLED + "=false")
+    properties = {ReservationExpiryJob.ENABLED + "=false", OvertimeWarningJob.ENABLED + "=false"})
 @ImportTestcontainers(PostgresTestcontainer.class)
 @Import(ApiIntegrationTest.TenOClock.class)
 public abstract class ApiIntegrationTest {
@@ -174,11 +177,20 @@ public abstract class ApiIntegrationTest {
   }
 
   /**
-   * The boat reports, as its telemetry would, that it is moored in the berth and plugged in at 80
+   * The boat reports, as its telemetry would, that it is at the dock, locked and plugged in at 80
    * %. Telemetry reaches the application through MQTT, not the REST API, so it is recorded here.
    */
-  protected void reportMooredAndPluggedIn(String code, UUID berth) {
-    boatService.recordStatus(code, new BoatStatus(80, berth, null, true, true, List.of()));
+  protected void reportPluggedInAt(String code, UUID dock) {
+    boatService.recordStatus(code, new BoatStatus(80, dock, null, true, true, List.of()));
+  }
+
+  /** The operator activates the boat in the berth (US-05, BR19). */
+  protected ValidatableResponse activate(UUID boat, UUID berth) {
+    return as(Role.OPERATOR)
+        .contentType(ContentType.JSON)
+        .body(Map.of("berthId", berth.toString()))
+        .post("/api/v1/boats/{id}/activation", boat)
+        .then();
   }
 
   /** A Standard boat that is AVAILABLE, set up through the API as an operator would. */
@@ -186,8 +198,8 @@ public abstract class ApiIntegrationTest {
     UUID dock = registerDock();
     String code = newBoatCode();
     UUID boat = registerBoat(code, dock);
-    reportMooredAndPluggedIn(code, berthOf(dock));
-    as(Role.OPERATOR).post("/api/v1/boats/{id}/activation", boat).then().statusCode(200);
+    reportPluggedInAt(code, dock);
+    activate(boat, berthOf(dock)).statusCode(200);
     return boat;
   }
 

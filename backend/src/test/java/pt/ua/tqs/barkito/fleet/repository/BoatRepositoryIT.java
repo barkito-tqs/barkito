@@ -11,11 +11,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.testcontainers.context.ImportTestcontainers;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.tqs.barkito.PostgresTestcontainer;
+import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
@@ -31,6 +33,8 @@ class BoatRepositoryIT {
   @Autowired private BoatRepository boats;
 
   @Autowired private DockRepository docks;
+
+  @Autowired private BerthRepository berths;
 
   @Autowired private EntityManager entityManager;
 
@@ -111,9 +115,9 @@ class BoatRepositoryIT {
   }
 
   @Test
-  void storesAReadingWithAnUnknownBerth() {
-    UUID unknownBerth = UUID.randomUUID();
-    BoatStatus reading = new BoatStatus(80, unknownBerth, null, true, false, List.of());
+  void storesAReadingWithAnUnknownDock() {
+    UUID unknownDock = UUID.randomUUID();
+    BoatStatus reading = new BoatStatus(80, unknownDock, null, true, false, List.of());
     Boat boat = aBoat(code());
     boat.applyStatus(reading);
     boats.saveAndFlush(boat);
@@ -122,9 +126,8 @@ class BoatRepositoryIT {
   }
 
   @Test
-  void twoBoatsMayReportTheSameBerth() {
-    UUID berth = UUID.randomUUID();
-    BoatStatus reading = new BoatStatus(80, berth, null, true, true, List.of());
+  void twoBoatsMayReportTheSameDock() {
+    BoatStatus reading = new BoatStatus(80, aDock().id(), null, true, true, List.of());
     Boat first = aBoat(code());
     first.applyStatus(reading);
     Boat second = aBoat(code());
@@ -160,27 +163,55 @@ class BoatRepositoryIT {
     assertThat(reload(boat.id()).version()).isZero();
   }
 
-  private Boat inBerth(UUID berthId, BoatState state) {
-    BoatStatus moored = new BoatStatus(80, berthId, null, true, true, List.of());
-    return boats.saveAndFlush(
-        Boat.restore(UUID.randomUUID(), code(), BoatType.STANDARD, aDock().id(), state, moored));
+  /** A boat that ended its trip in the berth. */
+  private Boat mooredIn(Berth berth) {
+    BoatStatus atTheDock = new BoatStatus(80, berth.dockId(), null, true, true, List.of());
+    Boat boat =
+        Boat.restore(
+            UUID.randomUUID(),
+            code(),
+            BoatType.STANDARD,
+            berth.dockId(),
+            BoatState.IN_USE,
+            atTheDock);
+    boat.endTrip(berth.id(), false);
+    return boat;
+  }
+
+  private Berth aBerth() {
+    return berths.saveAndFlush(Berth.create(aDock().id(), 1));
   }
 
   @Test
-  void aBerthIsTakenByAnotherBoatMooredInItThatIsNotOnATrip() {
-    UUID berth = UUID.randomUUID();
-    Boat ending = inBerth(berth, BoatState.IN_USE);
-    inBerth(berth, BoatState.AVAILABLE);
+  void storesTheBerthABoatIsMooredIn() {
+    Berth berth = aBerth();
+    Boat boat = boats.saveAndFlush(mooredIn(berth));
 
-    assertThat(boats.existsMooredInBerthOutsideATrip(berth, ending.id())).isTrue();
+    assertThat(reload(boat.id()).berthId()).contains(berth.id());
   }
 
   @Test
-  void aBerthIsNotTakenByTheBoatItselfNorByAnotherBoatOnATrip() {
-    UUID berth = UUID.randomUUID();
-    Boat ending = inBerth(berth, BoatState.IN_USE);
-    inBerth(berth, BoatState.IN_USE);
+  void aBerthIsTakenByAnotherBoatMooredInIt() {
+    Berth berth = aBerth();
+    boats.saveAndFlush(mooredIn(berth));
 
-    assertThat(boats.existsMooredInBerthOutsideATrip(berth, ending.id())).isFalse();
+    assertThat(boats.existsByBerthIdAndIdNot(berth.id(), UUID.randomUUID())).isTrue();
+  }
+
+  @Test
+  void aBerthIsNotTakenByTheBoatMooredInIt() {
+    Berth berth = aBerth();
+    Boat boat = boats.saveAndFlush(mooredIn(berth));
+
+    assertThat(boats.existsByBerthIdAndIdNot(berth.id(), boat.id())).isFalse();
+  }
+
+  @Test
+  void twoBoatsCannotBeMooredInOneBerth() {
+    Berth berth = aBerth();
+    boats.saveAndFlush(mooredIn(berth));
+
+    assertThatThrownBy(() -> boats.saveAndFlush(mooredIn(berth)))
+        .isInstanceOf(DataIntegrityViolationException.class);
   }
 }

@@ -16,26 +16,25 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.accounts.models.EndUserProfile;
-import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
-import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.payments.adapter.fake.FakePaymentGateway;
 import pt.ua.tqs.barkito.payments.application.DepositService;
 import pt.ua.tqs.barkito.payments.port.PaymentGateway;
 import pt.ua.tqs.barkito.trips.models.Trip;
+import pt.ua.tqs.barkito.trips.models.TripRules;
 import pt.ua.tqs.barkito.trips.repository.TripRepository;
 
 /**
  * Development data until unlocking (US-12) starts trips: the dev end user is on a trip on {@link
- * #BOAT_CODE}, with its deposit held, and the boat already reports being moored in a free berth of
- * Old Market, so the trip can be ended (US-13). Without an unlock transition, the boat is stored
- * IN_USE through the repository. Seeded once per database. Runs only with the {@code dev} profile,
- * and only with the fake payment gateway: with STRIPE_SECRET_KEY set, the deposit would go to
- * Stripe with a card that does not exist there.
+ * #BOAT_CODE}, with its deposit held, and the boat already reports being at Old Market, unlocked,
+ * so the trip can be ended in a free berth there (US-13). Without an unlock transition, the boat is
+ * stored IN_USE through the repository. Seeded once per database. Runs only with the {@code dev}
+ * profile, and only with the fake payment gateway: with STRIPE_SECRET_KEY set, the deposit would go
+ * to Stripe with a card that does not exist there.
  */
 @Component
 @Profile("dev")
@@ -51,9 +50,6 @@ public class DevTripSeeder implements ApplicationRunner {
 
   private static final UUID OLD_MARKET = UUID.fromString(DevDockSeeder.DOCKS.getFirst().id());
 
-  /** The seeded boats moor in berths 1 to 3, so this one takes berth 4. */
-  private static final int BERTH_INDEX = DevBoatSeeder.TYPES_PER_DOCK.size();
-
   private static final int BATTERY_PERCENT = 60;
   private static final Duration ON_THE_WATER_FOR = Duration.ofMinutes(10);
   private static final String ACCEPTING_CARD = "pm_fake_accept";
@@ -62,28 +58,28 @@ public class DevTripSeeder implements ApplicationRunner {
       new EndUserProfile(DEV_END_USER, "Ana Silva", "user@barkito.test", LocalDate.of(1990, 5, 15));
 
   private final BoatRepository boats;
-  private final BerthRepository berths;
   private final TripRepository trips;
   private final CustomerService customers;
   private final DepositService deposits;
   private final PaymentGateway gateway;
   private final Clock clock;
+  private final TripRules rules;
 
   public DevTripSeeder(
       BoatRepository boats,
-      BerthRepository berths,
       TripRepository trips,
       CustomerService customers,
       DepositService deposits,
       PaymentGateway gateway,
-      Clock clock) {
+      Clock clock,
+      TripRules rules) {
     this.boats = boats;
-    this.berths = berths;
     this.trips = trips;
     this.customers = customers;
     this.deposits = deposits;
     this.gateway = gateway;
     this.clock = clock;
+    this.rules = rules;
   }
 
   @Override
@@ -96,8 +92,8 @@ public class DevTripSeeder implements ApplicationRunner {
     if (boats.existsByCode(BOAT_CODE)) {
       return;
     }
-    Berth berth = berths.findByDockIdOrderByNumberAsc(OLD_MARKET).get(BERTH_INDEX);
-    BoatStatus moored = new BoatStatus(BATTERY_PERCENT, berth.id(), null, false, true, List.of());
+    BoatStatus atOldMarket =
+        new BoatStatus(BATTERY_PERCENT, OLD_MARKET, null, false, false, List.of());
     Boat boat =
         boats.save(
             Boat.restore(
@@ -106,7 +102,7 @@ public class DevTripSeeder implements ApplicationRunner {
                 BoatType.STANDARD,
                 OLD_MARKET,
                 BoatState.IN_USE,
-                moored));
+                atOldMarket));
     customers.findOrRegister(DEV_PROFILE);
     customers.linkGatewayCustomer(DEV_END_USER, "cus_dev_" + DEV_END_USER);
     customers.savePaymentMethod(DEV_END_USER, ACCEPTING_CARD, CARD_EXPIRY);
@@ -116,7 +112,8 @@ public class DevTripSeeder implements ApplicationRunner {
                 DEV_END_USER,
                 boat.id(),
                 BoatType.STANDARD,
-                clock.instant().minus(ON_THE_WATER_FOR)));
+                clock.instant().minus(ON_THE_WATER_FOR),
+                rules.maxMinutes()));
     deposits.hold(DEV_END_USER, trip.id(), BoatType.STANDARD);
   }
 }

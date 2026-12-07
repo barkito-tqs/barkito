@@ -40,6 +40,7 @@ import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.models.Dock;
 import pt.ua.tqs.barkito.fleet.models.Position;
+import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
@@ -116,7 +117,7 @@ class TicketServiceTest {
   }
 
   private static BoatStatus mooredAt(Berth berth) {
-    return new BoatStatus(64, berth.id(), null, true, true, List.of("MOTOR_OVERHEAT"));
+    return new BoatStatus(64, berth.dockId(), null, true, true, List.of("MOTOR_OVERHEAT"));
   }
 
   private Ticket openedTicket() {
@@ -283,6 +284,23 @@ class TicketServiceTest {
     assertThat(ticket.dueAt()).isEqualTo(Instant.parse("2026-11-26T12:00:00Z"));
   }
 
+  /**
+   * US-06: unlike opening a ticket, closing the tickets of a retired boat is not best effort; a
+   * failure is thrown, so the boat is not retired with its tickets still open.
+   */
+  @Test
+  void aFailureWhileClosingTheTicketsOfARetiredBoatFailsTheRetirement() {
+    Boat retired = boat(BoatState.RETIRED, mooredAt(MARKET_BERTH));
+    when(tickets.findLockedByBoatIdAndStatus(retired.id(), TicketStatus.OPEN))
+        .thenThrow(new IllegalStateException("store is down"));
+
+    assertThatThrownBy(
+            () ->
+                service.onBoatStateChanged(
+                    new BoatStateChanged(retired, BoatState.REPAIR_REQUIRED)))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
   /** The fleet's state change succeeds even when maintenance fails while handling it. */
   @Test
   void aTelemetryReadingIsStoredEvenWhenTheTicketCannotBeOpened() {
@@ -293,7 +311,9 @@ class TicketServiceTest {
     when(boatRepository.saveAndFlush(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
     ApplicationEventPublisher events =
         event -> service.onBoatStateChanged((BoatStateChanged) event);
-    BoatService fleet = new BoatService(boatRepository, mock(DockRepository.class), events);
+    BoatService fleet =
+        new BoatService(
+            boatRepository, mock(DockRepository.class), mock(BerthRepository.class), events);
 
     Optional<Boat> updated = fleet.recordStatus("B-07", mooredAt(MARKET_BERTH));
 

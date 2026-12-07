@@ -13,6 +13,7 @@ import type {
   CardSummary,
   Dock,
   Reservation,
+  RetirementReason,
   Technician,
   TechnicianTicket,
   Ticket,
@@ -146,14 +147,13 @@ export function receiveOperatorAlert(alert: OperatorAlert) {
   if (alert.type === 'TICKET_OVERDUE') void loadTickets();
 }
 
-export function dismissNotice(id: number) {
-  set({ notices: state.notices.filter((n) => n.id !== id) });
+/** A notice pushed by the backend to the signed-in audience, such as an overtime warning (BR12). */
+export function pushNotice(audience: Notice['audience'], tone: Notice['tone'], text: string) {
+  set({ notices: [...state.notices, notify(audience, tone, text)] });
 }
 
-function findBoat(boatId: string): Boat {
-  const boat = state.boats.find((b) => b.id === boatId);
-  if (!boat) throw new ApiError(404, 'This boat does not exist.');
-  return boat;
+export function dismissNotice(id: number) {
+  set({ notices: state.notices.filter((n) => n.id !== id) });
 }
 
 function findUser(userId: string): User {
@@ -283,7 +283,8 @@ export function unlock(userId: string, code: string, passengers: number): Trip {
 /** The latest telemetry reading of a boat, as the REST API returns it. */
 export interface BoatStatusResponse {
   batteryPercent: number;
-  berthId: string | null;
+  /** The dock the boat reports being at, null on the canal. */
+  dockId: string | null;
   latitude: number | null;
   longitude: number | null;
   locked: boolean;
@@ -298,6 +299,10 @@ export interface BoatResponse {
   type: BoatType;
   state: Boat['state'];
   homeDockId: string;
+  /** The berth a person chose for the boat, null while it is not moored. */
+  berthId: string | null;
+  /** US-06: why the boat was retired, null unless it is RETIRED. */
+  retirementReason: RetirementReason | null;
   status: BoatStatusResponse | null;
 }
 
@@ -316,14 +321,14 @@ function rememberBerths(response: DockResponse) {
  */
 export function toBoat(response: BoatResponse): Boat {
   const status = response.status;
-  const berth = status?.berthId ? berthsById.get(status.berthId) : undefined;
+  const berth = response.berthId ? berthsById.get(response.berthId) : undefined;
   return {
     id: response.id,
     code: response.code,
     type: response.type,
     state: response.state,
     battery: status?.batteryPercent ?? 0,
-    dockId: berth?.dockId ?? (status === null ? response.homeDockId : null),
+    dockId: status === null ? response.homeDockId : status.dockId,
     berth: berth?.number ?? null,
     pluggedIn: status?.pluggedIn ?? false,
     unlockCode: '',
@@ -462,13 +467,25 @@ export async function addBerths(dockId: string, count: number): Promise<Dock> {
 }
 
 /**
- * US-05 / BR19: activates a boat through the API; it must be inactive, moored and plugged in. A
- * refusal (409) comes back as ApiError and leaves the boat as it was.
+ * US-05 / BR19: activates a boat through the API in the berth the operator chose; it must be
+ * inactive, at that berth's dock and plugged in. A refusal (409) comes back as ApiError and leaves
+ * the boat as it was.
  */
-export async function activateBoat(boatId: string): Promise<Boat> {
-  const boat = toBoat(await http.post<BoatResponse>(`/boats/${boatId}/activation`, {}));
+export async function activateBoat(boatId: string, berthId: string): Promise<Boat> {
+  const boat = toBoat(await http.post<BoatResponse>(`/boats/${boatId}/activation`, { berthId }));
   set({ boats: withBoat(boat) });
   return boat;
+}
+
+/** A berth a boat can be moored in. */
+export interface FreeBerth {
+  id: string;
+  number: number;
+}
+
+/** BR19: the berths of a dock in service with no boat moored in them, by number. */
+export function freeBerthsOf(dockId: string): Promise<FreeBerth[]> {
+  return http.get<FreeBerth[]>(`/docks/${dockId}/free-berths`);
 }
 
 /** US-05 / BR19: deactivates an available or charging boat through the API (409 when refused). */
@@ -478,26 +495,31 @@ export async function deactivateBoat(boatId: string): Promise<Boat> {
   return boat;
 }
 
-const RETIRABLE: Boat['state'][] = [
-  'INACTIVE',
-  'REPAIR_REQUIRED',
-  'TOW_REQUIRED',
-  'RETURN_REQUIRED',
-];
-
-export function retireBoat(boatId: string) {
-  const boat = findBoat(boatId);
-  if (!RETIRABLE.includes(boat.state)) {
-    throw new ApiError(
-      409,
-      `${boat.code} cannot be retired while ${boat.state.toLowerCase().replace('_', ' ')}.`,
-    );
-  }
-  set({ boats: patchBoat(boatId, { state: 'RETIRED', dockId: null, berth: null }) });
+/**
+ * US-06: retires a boat for good, for a reason that fits its state. A boat in another state, or a
+ * reason that does not fit, comes back as a 409 ApiError.
+ */
+export async function retireBoat(boatId: string, reason: RetirementReason): Promise<Boat> {
+  const boat = toBoat(await http.post<BoatResponse>(`/boats/${boatId}/retirement`, { reason }));
+  set({ boats: withBoat(boat) });
+  return boat;
 }
 
-export function reassignTicket(ticketId: string, technicianId: string) {
-  set({ tickets: state.tickets.map((t) => (t.id === ticketId ? { ...t, technicianId } : t)) });
+/**
+ * US-23: hands an open ticket to another technician. A closed ticket (409) or an unknown ticket or
+ * technician (404) comes back as ApiError, and the tickets are reloaded, since the ticket may have
+ * closed meanwhile.
+ */
+export async function reassignTicket(ticketId: string, technicianId: string): Promise<void> {
+  let response: TicketResponse;
+  try {
+    response = await http.put<TicketResponse>(`/tickets/${ticketId}/technician`, { technicianId });
+  } catch (e) {
+    void loadTickets();
+    throw e;
+  }
+  const ticket = toTicket(response);
+  set({ tickets: state.tickets.map((t) => (t.id === ticket.id ? ticket : t)) });
 }
 
 /** A Field Technician as the REST API returns it (/api/v1/technicians). */

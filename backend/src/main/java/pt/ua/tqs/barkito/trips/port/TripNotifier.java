@@ -1,0 +1,8 @@
+package pt.ua.tqs.barkito.trips.port;
+
+/** Pushes notices about their trip to an end user who is signed in to the web UI (BRK-65). */
+public interface TripNotifier {
+
+  /** Tells the end user {@code customerId} that their trip is near or at its maximum (BR12). */
+  void overtimeWarning(String customerId, OvertimeWarningNotice notice);
+}
