@@ -176,7 +176,8 @@ class EndpointAuthorizationTest {
     Reservation cancelled = Reservation.start("user", ID, BoatType.XL, Instant.EPOCH);
     cancelled.cancel(Instant.EPOCH);
     when(reservationService.cancel(any(), any())).thenReturn(cancelled);
-    Trip trip = Trip.start("user", ID, BoatType.XL, Instant.EPOCH, TripRules.DEFAULT.maxMinutes());
+    Trip trip =
+        Trip.start("user", ID, BoatType.XL, Instant.EPOCH, TripRules.DEFAULT.maxMinutes(), 1);
     when(tripService.endCurrentTrip(any(), any())).thenReturn(new TripDetails(trip, boat));
   }
 

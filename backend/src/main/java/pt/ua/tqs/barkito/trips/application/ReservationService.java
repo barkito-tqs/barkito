@@ -32,8 +32,10 @@ import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.ReservationEndReason;
 import pt.ua.tqs.barkito.trips.models.ReservationEnded;
 import pt.ua.tqs.barkito.trips.models.ReservationStatus;
+import pt.ua.tqs.barkito.trips.models.TripStatus;
 import pt.ua.tqs.barkito.trips.port.CustomerProfiles;
 import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
+import pt.ua.tqs.barkito.trips.repository.TripRepository;
 
 /** US-10: an end user reserves a boat. */
 /**
@@ -62,6 +64,7 @@ public class ReservationService {
   private final CustomerProfiles profiles;
   private final CustomerService customers;
   private final HoldFeeService holdFees;
+  private final TripRepository trips;
   private final Clock clock;
   private final ApplicationEventPublisher events;
 
@@ -71,6 +74,7 @@ public class ReservationService {
       CustomerProfiles profiles,
       CustomerService customers,
       HoldFeeService holdFees,
+      TripRepository trips,
       Clock clock,
       ApplicationEventPublisher events) {
     this.reservations = reservations;
@@ -78,27 +82,32 @@ public class ReservationService {
     this.profiles = profiles;
     this.customers = customers;
     this.holdFees = holdFees;
+    this.trips = trips;
     this.clock = clock;
     this.events = events;
   }
 
   /**
    * Reserves the boat for the customer, checking first the current state (409) and then the rules
-   * about the customer and the time (422), always in this order. The database guards the races: a
-   * unique index lets a customer hold one ACTIVE reservation (BR3), and the boat itself is changed
-   * through {@link BoatService#reserve}, which lets only one of several simultaneous reservations
-   * of the same boat through (SLO4). Both changes are in one transaction, so a refusal by either
-   * guard leaves no trace of the other. The customer's reservation whose hold is over expires
-   * first, so they can reserve again without waiting for the expiry job (BR8, BR9).
+   * about the customer and the time (422), always in this order. BR3: a customer with an active
+   * reservation or a trip in progress is refused; the account is locked first, so a reservation and
+   * an unlock of the same account queue (US-12). The database guards the races: a unique index lets
+   * a customer hold one ACTIVE reservation, and the boat itself is changed through {@link
+   * BoatService#reserve}, which lets only one of several simultaneous reservations of the same boat
+   * through (SLO4). Both changes are in one transaction, so a refusal by either guard leaves no
+   * trace of the other. The customer's reservation whose hold is over expires first, so they can
+   * reserve again without waiting for the expiry job (BR8, BR9).
    */
   @Transactional
   public Reservation reserve(String customerId, UUID boatId) {
+    customers.lockAccount(customerId);
     expireIfDue(customerId);
     Boat boat = boats.findById(boatId).orElseThrow(() -> new BoatNotFoundException(boatId));
     if (!boat.isBookable()) {
       throw new BoatNotBookableException(boat.code());
     }
-    if (reservations.findByCustomerIdAndStatus(customerId, ReservationStatus.ACTIVE).isPresent()) {
+    if (reservations.findByCustomerIdAndStatus(customerId, ReservationStatus.ACTIVE).isPresent()
+        || trips.findByCustomerIdAndStatus(customerId, TripStatus.IN_PROGRESS).isPresent()) {
       throw new ActiveBoatExistsException();
     }
     Instant now = clock.instant();

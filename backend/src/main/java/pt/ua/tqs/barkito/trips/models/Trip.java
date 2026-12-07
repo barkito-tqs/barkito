@@ -26,6 +26,9 @@ import pt.ua.tqs.barkito.fleet.models.BoatType;
 @Table(name = "trip")
 public class Trip {
 
+  /** BR4: every trip carries its driver. */
+  public static final int MIN_PASSENGERS = 1;
+
   @Id private UUID id;
 
   @Column(name = "customer_id", nullable = false)
@@ -59,6 +62,10 @@ public class Trip {
 
   @Column(name = "max_minutes", nullable = false)
   private int maxMinutes;
+
+  /** BR4: the people on board, driver included, at most the capacity of the boat type. */
+  @Column(nullable = false)
+  private int passengers;
 
   @Column(name = "warned_approaching_at")
   private Instant warnedApproachingAt;
@@ -94,7 +101,11 @@ public class Trip {
       UUID reservationId,
       BoatType boatType,
       Instant startedAt,
-      int maxMinutes) {
+      int maxMinutes,
+      int passengers) {
+    if (passengers < MIN_PASSENGERS) {
+      throw new IllegalArgumentException("A trip carries at least its driver: " + passengers);
+    }
     this.id = UUID.randomUUID();
     this.customerId = Objects.requireNonNull(customerId);
     this.boatId = Objects.requireNonNull(boatId);
@@ -103,6 +114,7 @@ public class Trip {
     this.status = TripStatus.IN_PROGRESS;
     this.startedAt = Objects.requireNonNull(startedAt);
     this.maxMinutes = maxMinutes;
+    this.passengers = passengers;
   }
 
   /**
@@ -110,15 +122,20 @@ public class Trip {
    * before overtime (BR12).
    */
   public static Trip start(
-      String customerId, UUID boatId, BoatType boatType, Instant now, int maxMinutes) {
-    return new Trip(customerId, boatId, null, boatType, now, maxMinutes);
+      String customerId,
+      UUID boatId,
+      BoatType boatType,
+      Instant now,
+      int maxMinutes,
+      int passengers) {
+    return new Trip(customerId, boatId, null, boatType, now, maxMinutes, passengers);
   }
 
   /**
    * A trip that starts now on the boat of {@code converted}, unlocked by its customer (US-18), with
    * a maximum of {@code maxMinutes} before overtime (BR12).
    */
-  public static Trip start(Reservation converted, Instant now, int maxMinutes) {
+  public static Trip start(Reservation converted, Instant now, int maxMinutes, int passengers) {
     if (converted.status() != ReservationStatus.CONVERTED) {
       throw new IllegalStateException(
           "Reservation %s is %s, not CONVERTED".formatted(converted.id(), converted.status()));
@@ -129,7 +146,8 @@ public class Trip {
         converted.id(),
         converted.boatType(),
         now,
-        maxMinutes);
+        maxMinutes,
+        passengers);
   }
 
   /**
@@ -232,6 +250,10 @@ public class Trip {
   }
 
   /** BR12: the minutes the trip lasts before overtime. */
+  public int passengers() {
+    return passengers;
+  }
+
   public int maxMinutes() {
     return maxMinutes;
   }

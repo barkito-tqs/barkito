@@ -76,7 +76,12 @@ class TripEndConcurrencyIT {
     Trip trip =
         trips.save(
             Trip.start(
-                subject, boat.id(), BoatType.STANDARD, UNLOCKED, TripRules.DEFAULT.maxMinutes()));
+                subject,
+                boat.id(),
+                BoatType.STANDARD,
+                UNLOCKED,
+                TripRules.DEFAULT.maxMinutes(),
+                1));
     deposits.hold(subject, trip.id(), BoatType.STANDARD);
     return subject;
   }

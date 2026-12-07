@@ -109,7 +109,8 @@ public class DevTripSeeder implements ApplicationRunner {
                 boat.id(),
                 BoatType.STANDARD,
                 clock.instant().minus(ON_THE_WATER_FOR),
-                rules.maxMinutes()));
+                rules.maxMinutes(),
+                1));
     deposits.hold(DEV_END_USER, trip.id(), BoatType.STANDARD);
   }
 }

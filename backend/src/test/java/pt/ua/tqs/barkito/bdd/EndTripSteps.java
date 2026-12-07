@@ -167,7 +167,7 @@ public class EndTripSteps {
     Instant unlocked = TODAY.atTime(hour, minute).atZone(clock.getZone()).toInstant();
     trip =
         trips.save(
-            Trip.start(subject, boat.id(), boatType, unlocked, TripRules.DEFAULT.maxMinutes()));
+            Trip.start(subject, boat.id(), boatType, unlocked, TripRules.DEFAULT.maxMinutes(), 1));
     deposits.hold(subject, trip.id(), boatType);
   }
 
