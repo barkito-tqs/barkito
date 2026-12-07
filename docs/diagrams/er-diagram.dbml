@@ -50,7 +50,7 @@ Table boat {
   state varchar [not null, note: 'one of the 10 lifecycle states (3.3)']
   home_dock_id uuid [not null, ref: > dock.id]
   berth_id uuid [note: 'DEVIATION: plain index (boat_berth), no FK and no unique constraint. It copies the last telemetry reading, which is stored even when its berth is unknown or reported by another boat. Null on the canal. BR14 (one boat per berth) is checked when a trip ends: US-14, whose migration may add the constraint']
-  unlock_code varchar(6) [not null, unique, note: 'US-12 (V14): six digits printed below the QR code, which holds them too; never sent to end users']
+  unlock_code varchar(6) [not null, unique, note: 'US-12 (V15): six digits printed below the QR code, which holds them too; never sent to end users']
   battery_level int [note: 'DEVIATION: nullable, null until the first reading. BR5 BR7']
   plugged_in boolean [note: 'DEVIATION: nullable, null until the first reading']
   latitude double precision [note: 'DEVIATION: double precision']
@@ -58,7 +58,7 @@ Table boat {
   locked boolean [note: 'DEVIATION: not in the first ER; the last reading says whether the boat is locked. Nullable like the other reading columns']
   faults text[] [note: 'DEVIATION: not in the first ER; faults of the last reading. Fault strings are free text, so an array keeps a comma inside a fault']
   last_reading_at timestamptz [note: 'PLANNED, added with US-07 (telemetry_reading)']
-  retirement_reason varchar [note: 'PLANNED, added with US-06. IRREPARABLE, LOST, SUNK, STOLEN; set only when RETIRED']
+  retirement_reason varchar [note: 'US-06 (V14). IRREPARABLE, LOST, SUNK, STOLEN; set only when RETIRED']
   version bigint [not null, note: 'optimistic lock: a boat is never reserved twice (SLO4). No column default: the code assigns it, 0 for a new boat']
 
   indexes {
@@ -113,7 +113,7 @@ Table trip { // V7__trip.sql (US-13); DEVIATION: see er-diagram.md for the colum
   end_dock_id uuid [ref: > dock.id, note: 'null while in progress']
   status varchar [not null, note: 'IN_PROGRESS, ENDED']
   end_reason varchar [note: 'AT_DOCK, ABANDONED, EMPTY_BATTERY, FAULT (BR15, BR16)']
-  passengers int [not null, note: 'BR4 (V14): at least 1, at most the capacity of the boat type']
+  passengers int [not null, note: 'BR4 (V15): at least 1, at most the capacity of the boat type']
   started_at timestamptz [not null]
   ended_at timestamptz
   max_duration_minutes int [not null, note: 'rules in force at the start (US-26)']

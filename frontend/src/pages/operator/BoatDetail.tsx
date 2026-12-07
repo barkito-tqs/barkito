@@ -13,12 +13,20 @@ import {
   type FreeBerth,
 } from '../../api/store';
 import { Alert, Battery, Dialog, Empty, StateBadge, TypeChip } from '../../components/ui';
-import type { Boat, BoatState } from '../../domain/types';
+import { RETIREMENT_REASONS } from '../../domain/rules';
+import type { Boat, BoatState, RetirementReason } from '../../domain/types';
 import { STATE_LABEL, TICKET_LABEL, formatTime } from '../../lib/format';
 
 type Action = 'activate' | 'deactivate' | 'retire';
 
 const DEACTIVATABLE: BoatState[] = ['AVAILABLE', 'CHARGING'];
+
+const RETIREMENT_LABEL: Record<RetirementReason, string> = {
+  IRREPARABLE: 'Beyond repair',
+  LOST: 'Lost',
+  SUNK: 'Sunk',
+  STOLEN: 'Stolen',
+};
 
 const COPY: Record<
   Action,
@@ -38,7 +46,7 @@ const COPY: Record<
   retire: {
     title: (b) => `Retire ${b.code} for Good?`,
     body: (b) =>
-      `Current state: ${STATE_LABEL[b.state]}. A retired boat leaves the fleet and cannot come back. Retire it only if it is lost or beyond repair.`,
+      `Current state: ${STATE_LABEL[b.state]}. A retired boat leaves the fleet and its berth, and cannot come back.`,
     confirm: (b) => `Retire ${b.code}`,
   },
 };
@@ -56,6 +64,7 @@ export function BoatDetail() {
   const [busy, setBusy] = useState(false);
   const [freeBerths, setFreeBerths] = useState<FreeBerth[] | null>(null);
   const [berthId, setBerthId] = useState('');
+  const [reason, setReason] = useState<RetirementReason | ''>('');
 
   useEffect(() => {
     if (boatId) void loadBoat(boatId);
@@ -95,14 +104,14 @@ export function BoatDetail() {
   const open = tickets.filter((t) => t.boatId === boat.id && !t.closedAt);
   const canActivate = boat.state === 'INACTIVE';
   const canDeactivate = DEACTIVATABLE.includes(boat.state);
+  const retirementReasons = RETIREMENT_REASONS[boat.state] ?? [];
 
-  // Retire stays disabled until its endpoint exists (US-06); see the Retire row below.
   async function confirm() {
     if (!pending || !boat) return;
     const run = {
       activate: (id: string) => activateBoat(id, berthId),
       deactivate: deactivateBoat,
-      retire: retireBoat,
+      retire: (id: string) => retireBoat(id, reason as RetirementReason),
     }[pending];
     setBusy(true);
     try {
@@ -218,11 +227,16 @@ export function BoatDetail() {
             icon={<Archive aria-hidden="true" />}
             title="Retire"
             text="Remove a lost or irreparable boat from the fleet for good."
-            // US-06: no retire endpoint yet, and a retirement kept only in the browser would come
-            // back with the next load from the API.
-            enabled={false}
-            disabledText="Retiring a boat is not available yet (US-06)."
-            onClick={() => setPending('retire')}
+            enabled={retirementReasons.length > 0}
+            disabledText={
+              boat.state === 'RETIRED'
+                ? 'This boat is already retired.'
+                : 'Only an inactive boat, or one waiting for a repair, a tow or a return, can be retired.'
+            }
+            onClick={() => {
+              setReason(retirementReasons.length === 1 ? retirementReasons[0] : '');
+              setPending('retire');
+            }}
             danger
           />
         </section>
@@ -241,6 +255,26 @@ export function BoatDetail() {
                 onChange={setBerthId}
               />
             )}
+            {pending === 'retire' && (
+              <div className="field">
+                <label htmlFor="retirement-reason">Reason</label>
+                <select
+                  id="retirement-reason"
+                  className="select"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value as RetirementReason)}
+                >
+                  <option value="" disabled>
+                    Choose a reason
+                  </option>
+                  {retirementReasons.map((r) => (
+                    <option key={r} value={r}>
+                      {RETIREMENT_LABEL[r]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="dialog-actions">
               <button type="button" className="btn btn-secondary" onClick={() => setPending(null)}>
                 Cancel
@@ -248,7 +282,9 @@ export function BoatDetail() {
               <button
                 type="button"
                 className={`btn ${pending === 'retire' ? 'btn-danger-solid' : 'btn-primary'}`}
-                disabled={busy || (pending === 'activate' && !berthId)}
+                disabled={
+                  busy || (pending === 'activate' && !berthId) || (pending === 'retire' && !reason)
+                }
                 onClick={() => void confirm()}
               >
                 {COPY[pending].confirm(boat)}

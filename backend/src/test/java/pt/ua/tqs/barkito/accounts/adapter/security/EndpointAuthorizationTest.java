@@ -89,6 +89,7 @@ class EndpointAuthorizationTest {
     new Endpoint(HttpMethod.GET, "/api/v1/boats/" + ID, Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/boats/" + ID + "/activation", Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/boats/" + ID + "/deactivation", Role.OPERATOR),
+    new Endpoint(HttpMethod.POST, "/api/v1/boats/" + ID + "/retirement", Role.OPERATOR),
     new Endpoint(HttpMethod.GET, "/api/v1/docks/" + ID + "/boats", Role.END_USER),
     new Endpoint(HttpMethod.GET, "/api/v1/docks/free-berths", Role.END_USER),
     new Endpoint(HttpMethod.GET, "/api/v1/docks", Role.OPERATOR),

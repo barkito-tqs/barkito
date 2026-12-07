@@ -19,6 +19,7 @@ import pt.ua.tqs.barkito.fleet.models.BoatStateChanged;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatTransitionRefusedException;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.fleet.models.RetirementReason;
 import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
@@ -145,6 +146,11 @@ public class BoatService {
   /** US-05: deactivates a boat (BR19). */
   public Boat deactivate(UUID id) {
     return change(find(id), Boat::deactivate);
+  }
+
+  /** US-06: retires a boat for good, for a reason that fits its state (transitions 25 to 28). */
+  public Boat retire(UUID id, RetirementReason reason) {
+    return change(find(id), boat -> boat.retire(reason));
   }
 
   /**

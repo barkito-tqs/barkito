@@ -453,4 +453,46 @@ class BoatTest {
         .isInstanceOf(BoatTransitionRefusedException.class)
         .hasMessageContaining(state.name());
   }
+
+  @Test
+  void aRetiredBoatLeavesItsBerthWithItsReason() {
+    Boat boat = inactiveBoatReporting(DOCK, true, FULL_BATTERY);
+    boat.activate(BERTH_IN_SERVICE);
+    boat.deactivate();
+
+    boat.retire(RetirementReason.LOST);
+
+    assertThat(boat.state()).isEqualTo(BoatState.RETIRED);
+    assertThat(boat.retirementReason()).contains(RetirementReason.LOST);
+    assertThat(boat.berthId()).isEmpty();
+  }
+
+  /** Transitions 25 to 28: only these states, each for the reasons that fit it. */
+  @Test
+  void aBoatIsNotRetiredFromAnotherStateOrForAReasonThatDoesNotFitItsState() {
+    Boat available = boatIn(BoatState.AVAILABLE);
+    Boat toTow = boatIn(BoatState.TOW_REQUIRED);
+
+    assertThatThrownBy(() -> available.retire(RetirementReason.LOST))
+        .isInstanceOf(BoatTransitionRefusedException.class);
+    assertThatThrownBy(() -> toTow.retire(RetirementReason.IRREPARABLE))
+        .isInstanceOf(BoatTransitionRefusedException.class);
+    assertThat(available.state()).isEqualTo(BoatState.AVAILABLE);
+    assertThat(toTow.state()).isEqualTo(BoatState.TOW_REQUIRED);
+  }
+
+  /** Transition 29: RETIRED is final. */
+  @Test
+  void noReadingOrActionMovesARetiredBoat() {
+    Boat boat = boatIn(BoatState.REPAIR_REQUIRED);
+    boat.retire(RetirementReason.IRREPARABLE);
+
+    boat.applyStatus(reading(FULL_BATTERY, List.of("MOTOR_OVERHEAT")));
+
+    assertThat(boat.state()).isEqualTo(BoatState.RETIRED);
+    assertThatThrownBy(() -> boat.retire(RetirementReason.LOST))
+        .isInstanceOf(BoatTransitionRefusedException.class);
+    assertThatThrownBy(() -> boat.activate(BERTH_IN_SERVICE))
+        .isInstanceOf(BoatTransitionRefusedException.class);
+  }
 }
