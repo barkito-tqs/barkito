@@ -5,7 +5,7 @@
 
 import { authorizationHeader } from './auth';
 
-export type ApiStatus = 400 | 401 | 403 | 404 | 409 | 422 | 500 | 502 | 503;
+export type ApiStatus = 400 | 401 | 403 | 404 | 409 | 422 | 500 | 502 | 503 | 504;
 
 export class ApiError extends Error {
   constructor(
@@ -28,6 +28,7 @@ const MESSAGES: Partial<Record<number, string>> = {
   404: 'Not found.',
   422: 'The request breaks a business rule.',
   502: 'A partner service is unavailable. Try again later.',
+  504: 'The boat did not answer. Try again.',
 };
 
 async function problemOf(response: Response): Promise<ApiError> {

@@ -1,12 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import {
-  RULES,
-  batteryAlert,
-  canUnlockAt,
-  fitsCapacity,
-  isBookable,
-  meetsMinimumAge,
-} from '../domain/rules';
+import { RULES, batteryAlert } from '../domain/rules';
 import type {
   Boat,
   BoatType,
@@ -152,126 +145,12 @@ function findBoat(boatId: string): Boat {
   return boat;
 }
 
-function findUser(userId: string): User {
-  const user = state.users.find((u) => u.id === userId);
-  if (!user) throw new ApiError(404, 'Unknown account.');
-  return user;
-}
-
 function patchBoat(boatId: string, patch: Partial<Boat>): Boat[] {
   return state.boats.map((b) => (b.id === boatId ? { ...b, ...patch } : b));
 }
 
-export function activeReservationOf(userId: string): Reservation | undefined {
-  return state.reservations.find((r) => r.userId === userId);
-}
-
 export function activeTripOf(userId: string): Trip | undefined {
   return state.trips.find((t) => t.userId === userId && t.endedAt === null);
-}
-
-/** BR2, BR3: checks shared by reserving and unlocking. */
-function checkAccount(user: User) {
-  if (!user.hasPaymentMethod) {
-    throw new ApiError(
-      409,
-      'Add a payment method in your wallet before you reserve or unlock a boat.',
-    );
-  }
-  if (user.debtCents > 0) {
-    throw new ApiError(
-      409,
-      'Settle your pending debt in your wallet before you reserve or unlock a boat.',
-    );
-  }
-  if (activeReservationOf(user.id) || activeTripOf(user.id)) {
-    throw new ApiError(409, 'You already have an active boat. End it before you take another one.');
-  }
-}
-
-function checkAge(user: User, type: BoatType) {
-  if (!meetsMinimumAge(user.birthDate, type, new Date())) {
-    const min = state.settings.minAge[type];
-    throw new ApiError(
-      409,
-      `${type === 'XL' ? 'XL' : 'Standard'} boats need a skipper aged ${min} or over.`,
-    );
-  }
-}
-
-/** US-12: unlock a boat by scanning its QR code or typing the code printed below it. */
-export function unlock(userId: string, code: string, passengers: number): Trip {
-  const user = findUser(userId);
-  const boat = state.boats.find(
-    (b) => b.unlockCode === code.trim() || b.code === code.trim().toUpperCase(),
-  );
-  if (!boat)
-    throw new ApiError(
-      404,
-      'This code does not match any boat. Check the code below the QR code and try again.',
-    );
-
-  const reservation = activeReservationOf(userId);
-  const ownReservation = reservation?.boatId === boat.id;
-  if (boat.state === 'RESERVED' && !ownReservation) {
-    throw new ApiError(
-      409,
-      `${boat.code} is reserved by someone else and cannot be unlocked. Pick another boat at this dock.`,
-    );
-  }
-  if (reservation && !ownReservation) {
-    throw new ApiError(
-      409,
-      'You have a reservation for another boat. Cancel it first, or go to the boat you reserved.',
-    );
-  }
-  if (!ownReservation) {
-    checkAccount(user);
-    if (!isBookable(boat)) {
-      throw new ApiError(
-        409,
-        `${boat.code} is not available right now. Pick another boat at this dock.`,
-      );
-    }
-  }
-  if (!canUnlockAt(new Date())) {
-    throw new ApiError(
-      409,
-      `Boats can be unlocked between ${state.settings.opensAt} and ${state.settings.closesAt}.`,
-    );
-  }
-  checkAge(user, boat.type);
-  if (!fitsCapacity(boat.type, passengers)) {
-    throw new ApiError(
-      409,
-      `${boat.type === 'XL' ? 'An XL' : 'A Standard'} boat carries up to ${RULES.capacity[boat.type]} people.`,
-    );
-  }
-
-  const trip: Trip = {
-    id: `TR-${Date.now()}`,
-    boatId: boat.id,
-    userId,
-    startedAt: Date.now(),
-    endedAt: null,
-    passengers,
-    holdSeconds: reservation && ownReservation ? (Date.now() - reservation.startedAt) / 1000 : 0,
-    fromDockId: boat.dockId ?? '',
-    toDockId: null,
-    totalCents: null,
-  };
-  set({
-    trips: [trip, ...state.trips],
-    reservations: state.reservations.filter((r) => r !== reservation || !ownReservation),
-    boats: patchBoat(boat.id, {
-      state: 'IN_USE',
-      reservedBy: null,
-      dockId: null,
-      berth: null,
-      pluggedIn: false,
-    }),
-  });
-  return trip;
 }
 
 // ---------- Operator (US-03 to US-06, US-23, US-39) ----------
