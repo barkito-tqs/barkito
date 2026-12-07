@@ -164,14 +164,14 @@ describe('unlocking a boat through the REST API (US-12)', () => {
       vi.fn().mockResolvedValue(
         reply(409, {
           status: 409,
-          detail: 'R-01 is reserved by another user; pick another boat.',
+          detail: 'This boat is reserved by someone else.',
         }),
       ),
     );
 
     await expect(unlockBoat('722692', 1)).rejects.toMatchObject({
       status: 409,
-      message: 'R-01 is reserved by another user; pick another boat.',
+      message: 'This boat is reserved by someone else.',
     });
   });
 });

@@ -146,7 +146,8 @@ class UnlockConcurrencyIT {
               .isInstanceOfAny(
                   BoatNotBookableException.class,
                   BoatTransitionRefusedException.class,
-                  ActiveBoatExistsException.class);
+                  ActiveBoatExistsException.class,
+                  NotTheReservedBoatException.class);
         }
       }
       return successes;

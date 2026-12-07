@@ -4,6 +4,6 @@ package pt.ua.tqs.barkito.trips.application;
 public class UnknownUnlockCodeException extends RuntimeException {
 
   public UnknownUnlockCodeException() {
-    super("No boat has this code. Check the code printed below the QR code.");
+    super("This code is not valid.");
   }
 }

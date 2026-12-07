@@ -154,7 +154,8 @@ class UnlockServiceTest {
     when(boats.findByUnlockCode(CODE)).thenReturn(Optional.empty());
 
     assertThatThrownBy(() -> serviceAt("10:00").unlock(CUSTOMER, CODE, 1))
-        .isInstanceOf(UnknownUnlockCodeException.class);
+        .isInstanceOf(UnknownUnlockCodeException.class)
+        .hasMessage("This code is not valid.");
     verifyNoInteractions(boatControl, deposits);
   }
 
@@ -182,7 +183,8 @@ class UnlockServiceTest {
     reservationOf(OTHER_CUSTOMER, boat, "09:55");
 
     assertThatThrownBy(() -> serviceAt("10:00").unlock(CUSTOMER, CODE, 1))
-        .isInstanceOf(BoatReservedException.class);
+        .isInstanceOf(BoatReservedException.class)
+        .hasMessage("This boat is reserved by someone else.");
     verify(boats, never()).unlock(any());
     verifyNoInteractions(boatControl, deposits);
   }
@@ -217,7 +219,7 @@ class UnlockServiceTest {
 
     assertThatThrownBy(() -> serviceAt("10:00").unlock(CUSTOMER, CODE, 1))
         .isInstanceOf(BoatNotBookableException.class)
-        .hasMessageNotContaining("reserve");
+        .hasMessage("This code cannot be used right now.");
     verifyNoInteractions(boatControl, deposits);
   }
 
@@ -255,6 +257,38 @@ class UnlockServiceTest {
     verifyNoInteractions(boatControl, deposits);
   }
 
+  private void aReservationOfAnotherBoat() {
+    when(reservations.findByCustomerIdAndStatus(CUSTOMER, ReservationStatus.ACTIVE))
+        .thenReturn(
+            Optional.of(
+                Reservation.start(
+                    CUSTOMER,
+                    UUID.randomUUID(),
+                    BoatType.STANDARD,
+                    TODAY.atTime(9, 55).atZone(LISBON).toInstant())));
+  }
+
+  @ParameterizedTest
+  @CsvSource({"AVAILABLE", "CHARGING", "REPAIR_REQUIRED", "RESERVED"})
+  void aUserWithAReservationIsToldToUseTheBoatTheyReserved(BoatState state) {
+    Boat boat = boatBehindTheCode(BoatType.STANDARD, state, BATTERY_PERCENT);
+    lenient()
+        .when(reservations.findByBoatIdAndStatus(boat.id(), ReservationStatus.ACTIVE))
+        .thenReturn(
+            List.of(
+                Reservation.start(
+                    OTHER_CUSTOMER,
+                    boat.id(),
+                    BoatType.STANDARD,
+                    TODAY.atTime(9, 55).atZone(LISBON).toInstant())));
+    aReservationOfAnotherBoat();
+
+    assertThatThrownBy(() -> serviceAt("10:00").unlock(CUSTOMER, CODE, 1))
+        .isInstanceOf(NotTheReservedBoatException.class)
+        .hasMessage("This code is not valid. Scan or type the code of the boat you reserved.");
+    verifyNoInteractions(boatControl, deposits);
+  }
+
   @Test
   void aUserWithAReservationOfAnotherBoatCannotUnlockThisOne() {
     availableBoat();
@@ -268,7 +302,7 @@ class UnlockServiceTest {
                     TODAY.atTime(9, 55).atZone(LISBON).toInstant())));
 
     assertThatThrownBy(() -> serviceAt("10:00").unlock(CUSTOMER, CODE, 1))
-        .isInstanceOf(ActiveBoatExistsException.class);
+        .isInstanceOf(NotTheReservedBoatException.class);
     verifyNoInteractions(boatControl, deposits);
   }
 

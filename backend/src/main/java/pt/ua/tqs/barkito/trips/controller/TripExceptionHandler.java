@@ -12,6 +12,7 @@ import pt.ua.tqs.barkito.trips.application.ActiveBoatExistsException;
 import pt.ua.tqs.barkito.trips.application.BoatNotBookableException;
 import pt.ua.tqs.barkito.trips.application.BoatReservedException;
 import pt.ua.tqs.barkito.trips.application.NoTripInProgressException;
+import pt.ua.tqs.barkito.trips.application.NotTheReservedBoatException;
 import pt.ua.tqs.barkito.trips.application.ReservationNotActiveException;
 import pt.ua.tqs.barkito.trips.application.TripEndRefusedException;
 import pt.ua.tqs.barkito.trips.application.UnknownUnlockCodeException;
@@ -84,6 +85,7 @@ public class TripExceptionHandler {
    */
   @ExceptionHandler({
     BoatReservedException.class,
+    NotTheReservedBoatException.class,
     BoatNotBookableException.class,
     BoatTransitionRefusedException.class,
     ActiveBoatExistsException.class,

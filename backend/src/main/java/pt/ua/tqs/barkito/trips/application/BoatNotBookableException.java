@@ -3,12 +3,16 @@ package pt.ua.tqs.barkito.trips.application;
 /** BR5: the boat is not AVAILABLE or its battery is below 30 %. */
 public class BoatNotBookableException extends RuntimeException {
 
+  /** US-10: the boat the user chose to reserve, which they already know by its code. */
   public BoatNotBookableException(String boatCode) {
-    this(boatCode, "reserve");
+    super("%s is not available to reserve; pick another boat.".formatted(boatCode));
   }
 
-  /** The boat is not available for {@code action}, such as "reserve" or "unlock" (US-12). */
-  public BoatNotBookableException(String boatCode, String action) {
-    super("%s is not available to %s; pick another boat.".formatted(boatCode, action));
+  /**
+   * US-12: the boat behind a typed unlock code. The message names neither the boat nor its state,
+   * so a typed code does not tell which boat it belongs to.
+   */
+  public BoatNotBookableException() {
+    super("This code cannot be used right now.");
   }
 }

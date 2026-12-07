@@ -38,6 +38,7 @@ import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
 import pt.ua.tqs.barkito.trips.application.ActiveBoatExistsException;
 import pt.ua.tqs.barkito.trips.application.BoatNotBookableException;
 import pt.ua.tqs.barkito.trips.application.BoatReservedException;
+import pt.ua.tqs.barkito.trips.application.NotTheReservedBoatException;
 import pt.ua.tqs.barkito.trips.application.ReservationNotActiveException;
 import pt.ua.tqs.barkito.trips.application.TripDetails;
 import pt.ua.tqs.barkito.trips.application.TripService;
@@ -324,18 +325,29 @@ class TripControllerTest {
 
   @Test
   void aBoatReservedByAnotherUserIs409() throws Exception {
-    unlockingThrows(new BoatReservedException("T-01"));
+    unlockingThrows(new BoatReservedException());
+
+    mockMvc
+        .perform(unlock(unlockBody("722692", 2)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.detail").value("This boat is reserved by someone else."));
+  }
+
+  @Test
+  void aCodeOfAnotherBoatThanTheReservedOneIs409() throws Exception {
+    unlockingThrows(new NotTheReservedBoatException());
 
     mockMvc
         .perform(unlock(unlockBody("722692", 2)))
         .andExpect(status().isConflict())
         .andExpect(
-            jsonPath("$.detail").value("T-01 is reserved by another user; pick another boat."));
+            jsonPath("$.detail")
+                .value("This code is not valid. Scan or type the code of the boat you reserved."));
   }
 
   @Test
   void aBoatThatIsNotAvailableIs409() throws Exception {
-    unlockingThrows(new BoatNotBookableException("T-01", "unlock"));
+    unlockingThrows(new BoatNotBookableException());
 
     mockMvc.perform(unlock(unlockBody("722692", 2))).andExpect(status().isConflict());
   }

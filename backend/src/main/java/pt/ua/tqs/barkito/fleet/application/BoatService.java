@@ -190,8 +190,7 @@ public class BoatService {
     try {
       return change(boat, Boat::unlock);
     } catch (OptimisticLockingFailureException e) {
-      throw new BoatTransitionRefusedException(
-          "%s was just taken by someone else.".formatted(boat.code()));
+      throw new BoatTransitionRefusedException("This boat was just taken by someone else.");
     }
   }
 

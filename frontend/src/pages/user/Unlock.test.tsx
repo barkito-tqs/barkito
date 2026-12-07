@@ -124,8 +124,8 @@ describe('unlocking a boat with its QR code (US-12)', () => {
   });
 
   it.each([
-    [404, 'No boat has this code. Check the code printed below the QR code.'],
-    [409, 'BK-001 is reserved by another user; pick another boat.'],
+    [404, 'This code is not valid.'],
+    [409, 'This code is not valid. Scan or type the code of the boat you reserved.'],
     [422, 'A STANDARD boat carries at most 5 people.'],
     [504, 'The boat did not answer. Try again.'],
   ])('shows why the server refused it (%i)', async (status, detail) => {

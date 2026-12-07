@@ -93,6 +93,7 @@ public class UnlockService {
    * on {@link ReservationExpiredException} (BR8).
    *
    * @throws UnknownUnlockCodeException when no boat has the code (404)
+   * @throws NotTheReservedBoatException when they reserved another boat (409)
    * @throws BoatReservedException when another user reserved the boat (409)
    * @throws ReservationExpiredException when the customer's reservation of it just expired (409)
    * @throws BoatNotBookableException when the boat is neither theirs nor bookable (409)
@@ -106,9 +107,10 @@ public class UnlockService {
         boats.findByUnlockCode(unlockCode.trim()).orElseThrow(UnknownUnlockCodeException::new);
     customers.lockAccount(customerId);
     Instant now = clock.instant();
+    rejectWhenHoldingAnotherReservation(customerId, boat, now);
     Optional<Reservation> own = ownReservation(customerId, boat, now);
     if (own.isEmpty()) {
-      requireNoActiveBoat(customerId, boat, now);
+      requireNoActiveBoat(customerId, boat);
     }
     checkRules(customerId, boat.type(), passengers, own.isPresent(), now);
 
@@ -132,9 +134,9 @@ public class UnlockService {
     Reservation reservation =
         reservations.findByBoatIdAndStatus(boat.id(), ReservationStatus.ACTIVE).stream()
             .findFirst()
-            .orElseThrow(() -> new BoatNotBookableException(boat.code(), "unlock"));
+            .orElseThrow(BoatNotBookableException::new);
     if (!reservation.customerId().equals(customerId)) {
-      throw new BoatReservedException(boat.code());
+      throw new BoatReservedException();
     }
     if (reservation.isDue(now)) {
       reservationService.expire(reservation.id());
@@ -144,21 +146,28 @@ public class UnlockService {
   }
 
   /**
-   * BR5 and BR3: a bookable boat, and no other reservation or trip of the customer. A reservation
-   * of another boat whose hold is over expires now (BR8), as when reserving, so it does not block
-   * the unlock while the expiry job has not run yet.
+   * BR3: a user who reserved another boat is told to use the code of that one, before anything is
+   * said about the boat behind this code. A reservation of another boat whose hold is over expires
+   * now (BR8), as when reserving, so it does not block the unlock while the expiry job has not run
+   * yet.
    */
-  private void requireNoActiveBoat(String customerId, Boat boat, Instant now) {
+  private void rejectWhenHoldingAnotherReservation(String customerId, Boat boat, Instant now) {
+    reservations
+        .findByCustomerIdAndStatus(customerId, ReservationStatus.ACTIVE)
+        .filter(reservation -> !reservation.boatId().equals(boat.id()))
+        .filter(reservation -> !expiredNow(reservation, now))
+        .ifPresent(
+            reservation -> {
+              throw new NotTheReservedBoatException();
+            });
+  }
+
+  /** BR5 and BR3: a bookable boat, and no trip of the customer in progress. */
+  private void requireNoActiveBoat(String customerId, Boat boat) {
     if (!boat.isBookable()) {
-      throw new BoatNotBookableException(boat.code(), "unlock");
+      throw new BoatNotBookableException();
     }
-    boolean reserved =
-        reservations
-            .findByCustomerIdAndStatus(customerId, ReservationStatus.ACTIVE)
-            .filter(reservation -> !expiredNow(reservation, now))
-            .isPresent();
-    if (reserved
-        || trips.findByCustomerIdAndStatus(customerId, TripStatus.IN_PROGRESS).isPresent()) {
+    if (trips.findByCustomerIdAndStatus(customerId, TripStatus.IN_PROGRESS).isPresent()) {
       throw new ActiveBoatExistsException();
     }
   }

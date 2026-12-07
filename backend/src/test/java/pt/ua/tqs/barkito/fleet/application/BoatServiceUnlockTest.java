@@ -114,6 +114,7 @@ class BoatServiceUnlockTest {
         .thenThrow(new OptimisticLockingFailureException("changed"));
 
     assertThatThrownBy(() -> service.unlock(boat.id()))
-        .isInstanceOf(BoatTransitionRefusedException.class);
+        .isInstanceOf(BoatTransitionRefusedException.class)
+        .hasMessage("This boat was just taken by someone else.");
   }
 }
