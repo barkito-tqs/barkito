@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
@@ -96,6 +97,7 @@ public class UnlockService {
    * @throws ReservationExpiredException when the customer's reservation of it just expired (409)
    * @throws BoatNotBookableException when the boat is neither theirs nor bookable (409)
    * @throws ActiveBoatExistsException when the customer already has a boat (BR3, 409)
+   * @throws ReservationNotActiveException when their reservation ended meanwhile (409)
    * @throws UnlockRefusedException when a rule refuses it (BR1, BR2, BR4, BR6; 422)
    */
   @Transactional(noRollbackFor = ReservationExpiredException.class)
@@ -106,7 +108,7 @@ public class UnlockService {
     Instant now = clock.instant();
     Optional<Reservation> own = ownReservation(customerId, boat, now);
     if (own.isEmpty()) {
-      requireNoActiveBoat(customerId, boat);
+      requireNoActiveBoat(customerId, boat, now);
     }
     checkRules(customerId, boat.type(), passengers, own.isPresent(), now);
 
@@ -141,15 +143,32 @@ public class UnlockService {
     return Optional.of(reservation);
   }
 
-  /** BR5 and BR3: a bookable boat, and no other reservation or trip of the customer. */
-  private void requireNoActiveBoat(String customerId, Boat boat) {
+  /**
+   * BR5 and BR3: a bookable boat, and no other reservation or trip of the customer. A reservation
+   * of another boat whose hold is over expires now (BR8), as when reserving, so it does not block
+   * the unlock while the expiry job has not run yet.
+   */
+  private void requireNoActiveBoat(String customerId, Boat boat, Instant now) {
     if (!boat.isBookable()) {
       throw new BoatNotBookableException(boat.code(), "unlock");
     }
-    if (reservations.findByCustomerIdAndStatus(customerId, ReservationStatus.ACTIVE).isPresent()
+    boolean reserved =
+        reservations
+            .findByCustomerIdAndStatus(customerId, ReservationStatus.ACTIVE)
+            .filter(reservation -> !expiredNow(reservation, now))
+            .isPresent();
+    if (reserved
         || trips.findByCustomerIdAndStatus(customerId, TripStatus.IN_PROGRESS).isPresent()) {
       throw new ActiveBoatExistsException();
     }
+  }
+
+  private boolean expiredNow(Reservation reservation, Instant now) {
+    if (!reservation.isDue(now)) {
+      return false;
+    }
+    reservationService.expire(reservation.id());
+    return true;
   }
 
   /** BR2, BR4 and BR6 always; BR1 only without a reservation, as reserving checked it. */
@@ -179,10 +198,19 @@ public class UnlockService {
     }
   }
 
-  /** BR8: the reservation becomes the trip, and its hold fee is charged with the trip. */
+  /**
+   * BR8: the reservation becomes the trip, and its hold fee is charged with the trip.
+   *
+   * @throws ReservationNotActiveException when the reservation ended meanwhile (409)
+   */
   private void convert(Reservation reservation, Instant now) {
     reservation.convert(now);
-    reservations.saveAndFlush(reservation);
+    try {
+      reservations.saveAndFlush(reservation);
+    } catch (OptimisticLockingFailureException e) {
+      // A cancel or the expiry ended it since it was read, so there is nothing to unlock with.
+      throw new ReservationNotActiveException();
+    }
   }
 
   private Trip startTrip(

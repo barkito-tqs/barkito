@@ -12,6 +12,7 @@ import pt.ua.tqs.barkito.trips.application.ActiveBoatExistsException;
 import pt.ua.tqs.barkito.trips.application.BoatNotBookableException;
 import pt.ua.tqs.barkito.trips.application.BoatReservedException;
 import pt.ua.tqs.barkito.trips.application.NoTripInProgressException;
+import pt.ua.tqs.barkito.trips.application.ReservationNotActiveException;
 import pt.ua.tqs.barkito.trips.application.TripEndRefusedException;
 import pt.ua.tqs.barkito.trips.application.UnknownUnlockCodeException;
 import pt.ua.tqs.barkito.trips.application.UnlockRefusedException;
@@ -79,14 +80,15 @@ public class TripExceptionHandler {
 
   /**
    * US-12: the boat is reserved by another user, is not available, or was just taken; the user
-   * already has a boat (BR3); or their reservation just expired (BR8).
+   * already has a boat (BR3); or their reservation just expired (BR8) or ended meanwhile.
    */
   @ExceptionHandler({
     BoatReservedException.class,
     BoatNotBookableException.class,
     BoatTransitionRefusedException.class,
     ActiveBoatExistsException.class,
-    ReservationExpiredException.class
+    ReservationExpiredException.class,
+    ReservationNotActiveException.class
   })
   ProblemDetail unlockConflict(RuntimeException e) {
     return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());

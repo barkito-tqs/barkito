@@ -38,6 +38,7 @@ import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
 import pt.ua.tqs.barkito.trips.application.ActiveBoatExistsException;
 import pt.ua.tqs.barkito.trips.application.BoatNotBookableException;
 import pt.ua.tqs.barkito.trips.application.BoatReservedException;
+import pt.ua.tqs.barkito.trips.application.ReservationNotActiveException;
 import pt.ua.tqs.barkito.trips.application.TripDetails;
 import pt.ua.tqs.barkito.trips.application.TripService;
 import pt.ua.tqs.barkito.trips.application.UnknownUnlockCodeException;
@@ -351,6 +352,16 @@ class TripControllerTest {
     unlockingThrows(new ReservationExpiredException(UUID.randomUUID()));
 
     mockMvc.perform(unlock(unlockBody("722692", 2))).andExpect(status().isConflict());
+  }
+
+  @Test
+  void aReservationThatEndedMeanwhileIs409() throws Exception {
+    unlockingThrows(new ReservationNotActiveException());
+
+    mockMvc
+        .perform(unlock(unlockBody("722692", 2)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.detail").value("This reservation has already ended."));
   }
 
   @Test

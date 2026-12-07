@@ -273,6 +273,38 @@ class UnlockServiceTest {
   }
 
   @Test
+  void aReservationThatChangedMeanwhileIsRefusedAsEnded() {
+    Boat boat = boatBehindTheCode(BoatType.STANDARD, BoatState.RESERVED, BATTERY_PERCENT);
+    reservationOf(CUSTOMER, boat, "09:55");
+    when(reservations.saveAndFlush(any(Reservation.class)))
+        .thenThrow(
+            new org.springframework.orm.ObjectOptimisticLockingFailureException(
+                Reservation.class, "reservation-id"));
+
+    assertThatThrownBy(() -> serviceAt("10:00").unlock(CUSTOMER, CODE, 1))
+        .isInstanceOf(ReservationNotActiveException.class);
+    verifyNoInteractions(boatControl, deposits);
+  }
+
+  @Test
+  void anOverdueReservationOfAnotherBoatExpiresInsteadOfBlockingTheUnlock() {
+    availableBoat();
+    Reservation overdue =
+        Reservation.start(
+            CUSTOMER,
+            UUID.randomUUID(),
+            BoatType.STANDARD,
+            TODAY.atTime(9, 40).atZone(LISBON).toInstant());
+    when(reservations.findByCustomerIdAndStatus(CUSTOMER, ReservationStatus.ACTIVE))
+        .thenReturn(Optional.of(overdue));
+
+    serviceAt("10:00").unlock(CUSTOMER, CODE, 1);
+
+    verify(reservationService).expire(overdue.id());
+    verify(boatControl).unlock(BOAT_CODE);
+  }
+
+  @Test
   void aSecondTripStoredMeanwhileIsRefused() {
     availableBoat();
     when(trips.saveAndFlush(any(Trip.class)))
