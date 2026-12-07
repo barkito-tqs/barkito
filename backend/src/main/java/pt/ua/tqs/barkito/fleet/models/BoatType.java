@@ -8,9 +8,10 @@ package pt.ua.tqs.barkito.fleet.models;
  * past the maximum trip duration, in cents (BR12).
  */
 public enum BoatType {
-  STANDARD(18, 25, 3000, 100, 50, 75),
-  XL(21, 50, 6000, 200, 100, 150);
+  STANDARD(5, 18, 25, 3000, 100, 50, 75),
+  XL(10, 21, 50, 6000, 200, 100, 150);
 
+  private final int capacity;
   private final int minimumAge;
   private final int holdCentsPerMinute;
   private final int depositCents;
@@ -19,12 +20,14 @@ public enum BoatType {
   private final int overtimeCentsPerMinute;
 
   BoatType(
+      int capacity,
       int minimumAge,
       int holdCentsPerMinute,
       int depositCents,
       int unlockFeeCents,
       int tripCentsPerMinute,
       int overtimeCentsPerMinute) {
+    this.capacity = capacity;
     this.minimumAge = minimumAge;
     this.holdCentsPerMinute = holdCentsPerMinute;
     this.depositCents = depositCents;
@@ -55,6 +58,11 @@ public enum BoatType {
 
   public int holdCentsPerMinute() {
     return holdCentsPerMinute;
+  }
+
+  /** BR4: the most people the boat carries, driver included. */
+  public int capacity() {
+    return capacity;
   }
 
   public int minimumAge() {

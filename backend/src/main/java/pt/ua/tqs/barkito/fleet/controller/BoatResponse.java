@@ -5,9 +5,11 @@ import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 
+/** A boat as the operator sees it, with the unlock code to print below its QR code (US-12). */
 public record BoatResponse(
     UUID id,
     String code,
+    String unlockCode,
     BoatType type,
     BoatState state,
     UUID homeDockId,
@@ -18,6 +20,7 @@ public record BoatResponse(
     return new BoatResponse(
         boat.id(),
         boat.code(),
+        boat.unlockCode(),
         boat.type(),
         boat.state(),
         boat.homeDockId(),

@@ -87,6 +87,31 @@ class BoatRepositoryIT {
   }
 
   @Test
+  void findsABoatByItsUnlockCode() {
+    Boat boat = boats.saveAndFlush(aBoat(code()));
+
+    assertThat(reload(boat.id()).unlockCode()).isEqualTo(boat.unlockCode());
+    assertThat(boats.findByUnlockCode(boat.unlockCode())).contains(boat);
+  }
+
+  @Test
+  void twoBoatsCannotShareAnUnlockCode() {
+    Boat first = boats.saveAndFlush(aBoat(code()));
+    Boat second =
+        Boat.restore(
+            UUID.randomUUID(),
+            code(),
+            BoatType.STANDARD,
+            first.homeDockId(),
+            BoatState.INACTIVE,
+            null,
+            first.unlockCode());
+
+    assertThatThrownBy(() -> boats.saveAndFlush(second))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
   void storesTheLatestReadingAndReadsItBack() {
     BoatStatus reading =
         new BoatStatus(

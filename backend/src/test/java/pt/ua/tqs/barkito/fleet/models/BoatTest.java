@@ -374,6 +374,76 @@ class BoatTest {
     assertThat(boat.berthId()).contains(BERTH_IN_SERVICE.id());
   }
 
+  @Test
+  void aRegisteredBoatHasASixDigitUnlockCode() {
+    Boat boat = Boat.register("B-16", BoatType.XL, UUID.randomUUID());
+
+    assertThat(UnlockCode.isValid(boat.unlockCode())).isTrue();
+  }
+
+  @Test
+  void aRestoredBoatKeepsItsUnlockCode() {
+    Boat boat =
+        Boat.restore(
+            UUID.randomUUID(),
+            "B-16",
+            BoatType.XL,
+            UUID.randomUUID(),
+            BoatState.AVAILABLE,
+            null,
+            "722692");
+
+    assertThat(boat.unlockCode()).isEqualTo("722692");
+  }
+
+  @Test
+  void eachTypeCarriesItsCapacity() {
+    assertThat(BoatType.STANDARD.capacity()).isEqualTo(5);
+    assertThat(BoatType.XL.capacity()).isEqualTo(10);
+  }
+
+  @Test
+  void unlockingAnAvailableBoatPutsItInUse() {
+    Boat boat =
+        boatReporting(BoatState.AVAILABLE, false, Boat.MIN_BOOKABLE_BATTERY_PERCENT, List.of());
+
+    boat.unlock();
+
+    assertThat(boat.state()).isEqualTo(BoatState.IN_USE);
+  }
+
+  @Test
+  void unlockingAReservedBoatPutsItInUse() {
+    Boat boat = boatReporting(BoatState.RESERVED, false, FULL_BATTERY, List.of());
+
+    boat.unlock();
+
+    assertThat(boat.state()).isEqualTo(BoatState.IN_USE);
+  }
+
+  @Test
+  void anAvailableBoatBelowTheMinimumBatteryIsNotUnlocked() {
+    Boat boat =
+        boatReporting(BoatState.AVAILABLE, false, Boat.MIN_BOOKABLE_BATTERY_PERCENT - 1, List.of());
+
+    assertThatThrownBy(boat::unlock).isInstanceOf(BoatTransitionRefusedException.class);
+    assertThat(boat.state()).isEqualTo(BoatState.AVAILABLE);
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = BoatState.class,
+      names = {"AVAILABLE", "RESERVED"},
+      mode = EnumSource.Mode.EXCLUDE)
+  void onlyAnAvailableOrReservedBoatIsUnlocked(BoatState state) {
+    Boat boat = boatReporting(state, false, FULL_BATTERY, List.of());
+
+    assertThatThrownBy(boat::unlock)
+        .isInstanceOf(BoatTransitionRefusedException.class)
+        .hasMessageContaining(state.name());
+    assertThat(boat.state()).isEqualTo(state);
+  }
+
   @ParameterizedTest
   @EnumSource(value = BoatState.class, names = "IN_USE", mode = EnumSource.Mode.EXCLUDE)
   void onlyABoatInUseEndsATrip(BoatState state) {
