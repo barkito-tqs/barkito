@@ -119,7 +119,7 @@ public class TicketService {
   private void closeTicketsOfRetired(Boat boat) {
     for (Ticket ticket : tickets.findLockedByBoatIdAndStatus(boat.id(), TicketStatus.OPEN)) {
       ticket.close(clock.instant());
-      tickets.save(ticket);
+      ticketsChanged(tickets.save(ticket));
     }
   }
 
