@@ -87,6 +87,14 @@ public class CustomerService {
     find(idpSubject).requireCanReserveOrUnlock(YearMonth.now(clock));
   }
 
+  /**
+   * BR3: locks the account until the transaction ends, so that a reservation and an unlock of the
+   * same account queue and the second one sees the boat the first one gave it.
+   */
+  public void lockAccount(String idpSubject) {
+    locked(idpSubject);
+  }
+
   private Customer register(EndUserProfile profile) {
     Customer account =
         Customer.register(

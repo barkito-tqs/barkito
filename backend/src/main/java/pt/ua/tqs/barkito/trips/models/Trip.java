@@ -26,6 +26,12 @@ import pt.ua.tqs.barkito.fleet.models.BoatType;
 @Table(name = "trip")
 public class Trip {
 
+  /** BR4: every trip carries its driver. */
+  public static final int MIN_PASSENGERS = 1;
+
+  /** BR12: how long before the maximum the end user gets the first warning. */
+  public static final Duration WARNING_BEFORE_MAX = Duration.ofMinutes(10);
+
   @Id private UUID id;
 
   @Column(name = "customer_id", nullable = false)
@@ -59,6 +65,10 @@ public class Trip {
 
   @Column(name = "max_minutes", nullable = false)
   private int maxMinutes;
+
+  /** BR4: the people on board, driver included, at most the capacity of the boat type. */
+  @Column(nullable = false)
+  private int passengers;
 
   @Column(name = "warned_approaching_at")
   private Instant warnedApproachingAt;
@@ -94,7 +104,11 @@ public class Trip {
       UUID reservationId,
       BoatType boatType,
       Instant startedAt,
-      int maxMinutes) {
+      int maxMinutes,
+      int passengers) {
+    if (passengers < MIN_PASSENGERS) {
+      throw new IllegalArgumentException("A trip carries at least its driver: " + passengers);
+    }
     this.id = UUID.randomUUID();
     this.customerId = Objects.requireNonNull(customerId);
     this.boatId = Objects.requireNonNull(boatId);
@@ -103,6 +117,7 @@ public class Trip {
     this.status = TripStatus.IN_PROGRESS;
     this.startedAt = Objects.requireNonNull(startedAt);
     this.maxMinutes = maxMinutes;
+    this.passengers = passengers;
   }
 
   /**
@@ -110,15 +125,20 @@ public class Trip {
    * before overtime (BR12).
    */
   public static Trip start(
-      String customerId, UUID boatId, BoatType boatType, Instant now, int maxMinutes) {
-    return new Trip(customerId, boatId, null, boatType, now, maxMinutes);
+      String customerId,
+      UUID boatId,
+      BoatType boatType,
+      Instant now,
+      int maxMinutes,
+      int passengers) {
+    return new Trip(customerId, boatId, null, boatType, now, maxMinutes, passengers);
   }
 
   /**
    * A trip that starts now on the boat of {@code converted}, unlocked by its customer (US-18), with
    * a maximum of {@code maxMinutes} before overtime (BR12).
    */
-  public static Trip start(Reservation converted, Instant now, int maxMinutes) {
+  public static Trip start(Reservation converted, Instant now, int maxMinutes, int passengers) {
     if (converted.status() != ReservationStatus.CONVERTED) {
       throw new IllegalStateException(
           "Reservation %s is %s, not CONVERTED".formatted(converted.id(), converted.status()));
@@ -129,7 +149,8 @@ public class Trip {
         converted.id(),
         converted.boatType(),
         now,
-        maxMinutes);
+        maxMinutes,
+        passengers);
   }
 
   /**
@@ -158,7 +179,7 @@ public class Trip {
   /**
    * BR12: the warning the end user is owed now, if any: {@link OvertimeWarning#LIMIT_REACHED} once
    * the trip reaches its maximum, otherwise {@link OvertimeWarning#APPROACHING} once it is {@link
-   * TripRules#WARNING_BEFORE_MAX} from it. Each is owed once, and an ended trip owes none.
+   * #WARNING_BEFORE_MAX} from it. Each is owed once, and an ended trip owes none.
    */
   public Optional<OvertimeWarning> dueWarning(Instant now) {
     if (status != TripStatus.IN_PROGRESS) {
@@ -169,8 +190,7 @@ public class Trip {
     if (elapsed.compareTo(max) >= 0) {
       return warnedLimitAt == null ? Optional.of(OvertimeWarning.LIMIT_REACHED) : Optional.empty();
     }
-    if (elapsed.compareTo(max.minus(TripRules.WARNING_BEFORE_MAX)) >= 0
-        && warnedApproachingAt == null) {
+    if (elapsed.compareTo(max.minus(WARNING_BEFORE_MAX)) >= 0 && warnedApproachingAt == null) {
       return Optional.of(OvertimeWarning.APPROACHING);
     }
     return Optional.empty();
@@ -232,6 +252,10 @@ public class Trip {
   }
 
   /** BR12: the minutes the trip lasts before overtime. */
+  public int passengers() {
+    return passengers;
+  }
+
   public int maxMinutes() {
     return maxMinutes;
   }

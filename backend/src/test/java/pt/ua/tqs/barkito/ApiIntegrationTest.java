@@ -85,6 +85,12 @@ public abstract class ApiIntegrationTest {
   @AfterEach
   void removeWhatTheTestStored() {
     for (String code : createdBoatCodes) {
+      // A trip started from a reservation refers to it (US-12), so trips go first.
+      jdbc.update(
+          "delete from payment where trip_id in (select id from trip where boat_id"
+              + " in (select id from boat where code = ?))",
+          code);
+      jdbc.update("delete from trip where boat_id in (select id from boat where code = ?)", code);
       jdbc.update(
           "delete from payment where reservation_id in (select id from reservation where boat_id"
               + " in (select id from boat where code = ?))",

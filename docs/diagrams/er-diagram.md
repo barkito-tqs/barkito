@@ -18,7 +18,7 @@ The source is [`er-diagram.dbml`](er-diagram.dbml). To update the image, paste i
 
 ## What exists now
 
-The Flyway migrations in `backend/src/main/resources/db/migration` create 11 of the tables, one script per module:
+The Flyway migrations in `backend/src/main/resources/db/migration` create 13 of the tables, one script per module:
 
 | Script | Tables |
 |---|---|
@@ -33,8 +33,10 @@ The Flyway migrations in `backend/src/main/resources/db/migration` create 11 of 
 | `V9__hold_fee.sql` | `payment.reservation_id`, kind `HOLD_FEE` and status `PENDING` (US-19: the hold fee of a reservation that ended without a trip); `payment.trip_id` becomes nullable, and exactly one of the two is set |
 | `V11__trip_overtime.sql` | `trip.max_minutes` (default 90), `warned_approaching_at`, `warned_limit_at`, and the price breakdown `unlock_cents`, `normal_minutes`, `minutes_cents`, `overtime_minutes`, `overtime_cents`, `hold_fee_cents` (US-20, BR12: the maximum a trip started with, when its end user was warned, and its price shown apart) |
 | `V12__trip_overtime_checks.sql` | drops the default of `trip.max_minutes` and checks that it is more than 10, that the price breakdown is stored whole or not at all, and that it adds up to `price_cents` (BRK-65) |
+| `V16__rules.sql` | `usage_rules` (one row: `max_trip_minutes`, `opens_at`, `closes_at`, `updated_at`) and `boat_type_rules` (`type_code`, `min_driver_age`), seeded with the defaults and checked against the limits of the rules of use (US-26: BR1, BR6, BR8, BR12) |
+| `V17__unlock.sql` | `boat.unlock_code` (six digits, unique, printed below the QR code; existing boats get a random one), `trip.passengers` (BR4) and the index `trip_one_in_progress_per_customer` (BR3) (US-12) |
 
-The other tables in the DBML (`telemetry_reading`, `problem_report`, `sla_policy`, `usage_rules`, `boat_type_rules`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
+The other tables in the DBML (`telemetry_reading`, `problem_report`, `sla_policy`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
 
 ## Tables by module
 
@@ -48,12 +50,12 @@ The "Tables" column is the target; the ones marked (planned) do not exist yet.
 | Trips | `reservation`, `trip`; `problem_report` (planned) | US-09 to US-15, US-38 |
 | Payments | `payment` (debt in `customer.debt_cents`) | US-16 to US-20 |
 | Maintenance | `field_technician` (with its assigned `dock_id`), `ticket`, `ticket_note`; `sla_policy` (planned) | US-21 to US-25, US-28, US-39 |
-| Rules | `usage_rules`, `boat_type_rules` (planned; minimum age and prices per boat type) | US-26 |
+| Rules | `usage_rules`, `boat_type_rules` (in code with the columns of US-26; the other columns planned) | US-26 |
 | Extensions | `promotion`, `points_entry`, `trip_discount` (planned; the points balance is the sum of `points_entry`) | US-33 to US-36 |
 
 ## Constraints the database must guard
 
-- `boat.code` is unique (US-03); `boat.unlock_code` will be unique too (US-12, planned).
+- `boat.code` is unique (US-03); `boat.unlock_code` is unique too and is exactly six digits (US-12, V17).
 - One boat per berth (BR14, BR19): a unique index on `boat.berth_id` where it is set (V13); ending a trip (US-13) and activating a boat (US-05) also check it with the berth row locked.
 - `berth (dock_id, number)` is unique.
 - `dock.name` is unique ignoring case (a unique index on `lower(name)`), and a dock has from 1 to 10 berths (US-04).
@@ -61,7 +63,7 @@ The "Tables" column is the target; the ones marked (planned) do not exist yet.
 - `trip.reservation_id` is unique: a reservation becomes at most one trip.
 - `field_technician.dock_id` is required and unique: each technician is in charge of one dock, and a dock has at most one technician (BR17).
 - `trip_discount.trip_id` is the primary key: at most one discount per trip (BR24).
-- At most one active boat per customer (BR3): a partial unique index on `reservation (customer_id) WHERE status = 'ACTIVE'` (exists) and on `trip (customer_id) WHERE status = 'IN_PROGRESS'` (planned), checked together with the boat in one transaction.
+- At most one active boat per customer (BR3): a partial unique index on `reservation (customer_id) WHERE status = 'ACTIVE'` (exists) and on `trip (customer_id) WHERE status = 'IN_PROGRESS'` (V17), checked together with the boat in one transaction; reserving and unlocking both lock the customer row first, so the two tables cannot be raced (US-12).
 - `boat.version` is the optimistic lock that lets exactly one of many simultaneous reservations of the same boat succeed (SLO4).
 - `reservation.version` lets only one of a cancel, the expiry and a fault end a reservation (US-11).
 
@@ -77,16 +79,18 @@ The migrations follow the code, which reached some tables before the stories tha
 | `customer.payment_method_expiry` | the first day of the month | the month | A `date` column holds the expiry month (`YearMonthAsFirstDay`). |
 | `reservation.boat_type` | present, references `boat_type.code` | not in the first ER | The reservation records the type of the boat it held. |
 | `payment.trip_id` | no FK | references `trip.id` | The deposit tests hold deposits for trip ids with no `trip` row; the FK can come once unlocking (US-12) creates every trip. |
-| `trip` | `customer_id` as the token subject, `boat_type`, `end_berth_id`, `price_cents` (the total), `version`, `reservation_id` (V8); `max_minutes`, the warning times and the breakdown as `unlock_cents`, `normal_minutes`, `minutes_cents`, `overtime_minutes`, `overtime_cents`, `hold_fee_cents` (V11); no docks, `passengers` or `end_reason` | the DBML `trip` | US-13 needed only the end in a berth and the BR11 price, and overtime (US-20) added the maximum, the warnings and the breakdown; unlocking (US-12) and the trip-ending stories (US-14, US-15) add the rest. |
+| `trip` | `customer_id` as the token subject, `boat_type`, `end_berth_id`, `price_cents` (the total), `version`, `reservation_id` (V8); `max_minutes`, the warning times and the breakdown as `unlock_cents`, `normal_minutes`, `minutes_cents`, `overtime_minutes`, `overtime_cents`, `hold_fee_cents` (V11); `passengers` (V17); no docks or `end_reason` | the DBML `trip` | US-13 needed only the end in a berth and the BR11 price, and overtime (US-20) added the maximum, the warnings and the breakdown; unlocking (US-12) added the passengers, and the trip-ending stories (US-14, US-15) add the rest. |
 | `ticket.technician_id` | nullable | `not null` | A ticket stays open and unassigned while no technician has room (BR17). |
 | `ticket.type` | no FK | FK to `sla_policy.ticket_type` | `sla_policy` is planned (US-26); the SLA values are code constants until then. |
 | `boat` status columns (`battery_level`, `latitude`, `longitude`, `plugged_in`) | nullable | `not null` battery and charger | A boat has no reading until the first telemetry arrives. |
 | `boat.locked`, `boat.faults` | added; `faults` is `text[]` | not in the first ER | They are part of the last reading the boat keeps. Fault strings are free text; an array keeps a comma inside a fault. |
 | Coordinates (`dock`, `boat`) | `double precision` | `decimal(9,6)` | The code reads and writes doubles. |
 | `boat.dock_id` | plain index `boat_dock`, no FK | absent | Part of the last telemetry reading (V13): the dock the boat reports being at, stored as reported even when Barkito does not know the dock. Telemetry never reports the berth. |
-| `boat.unlock_code`, `boat.last_reading_at` | absent | in the DBML | Added with US-12 and US-07. |
+| `boat.last_reading_at` | absent | in the DBML | Added with US-07. |
 | `ticket.arrived_at`, `ticket.problem_report_id` | absent | in the DBML | Added with US-25 and US-38. |
 | `ticket_note.text` | `varchar(1000)` | `varchar` | A length limit on a note. |
+| `usage_rules` | `id`, `max_trip_minutes`, `opens_at`, `closes_at`, `updated_at` | also the hold, battery thresholds and maximum of open tickets | US-26 sets only the maximum trip, the hours and the minimum ages; the other values stay code constants until a story lets someone change them. |
+| `boat_type_rules` | `type_code`, `min_driver_age` | also the prices, deposit and recovery fee | The prices stay on `BoatType` until a story lets the client change them. |
 
 ## Names agreed with the class diagram
 

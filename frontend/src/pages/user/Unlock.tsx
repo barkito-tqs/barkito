@@ -1,15 +1,9 @@
-import { Camera, Keyboard, QrCode, ScanLine } from 'lucide-react';
+import { Camera, Keyboard, ScanLine } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import {
-  ApiError,
-  activeReservationOf,
-  activeTripOf,
-  getState,
-  unlock,
-  useStore,
-} from '../../api/store';
-import { useUser } from '../../auth/session';
+import { ApiError } from '../../api/http';
+import { currentReservation, type ActiveReservation } from '../../api/reservations';
+import { currentTrip, unlockBoat } from '../../api/trips';
 import { Alert, PageHead } from '../../components/ui';
 import { PRICES, formatCents } from '../../domain/pricing';
 import { RULES } from '../../domain/rules';
@@ -113,11 +107,9 @@ function QrScanner({
 
 /** US-12: unlock a boat by scanning its QR code or typing the code below it. */
 export function Unlock() {
-  const user = useUser();
   const navigate = useNavigate();
-  const boats = useStore((s) => s.boats);
-  const docks = useStore((s) => s.docks);
-  useStore((s) => s.reservations);
+  const [reservation, setReservation] = useState<ActiveReservation | null>(null);
+  const [onATrip, setOnATrip] = useState(false);
   const [mode, setMode] = useState<Mode>('scan');
   const [code, setCode] = useState('');
   const [passengers, setPassengers] = useState(1);
@@ -125,17 +117,30 @@ export function Unlock() {
   const [cameraNote, setCameraNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const codeRef = useRef<HTMLInputElement>(null);
+  const unlockButtonRef = useRef<HTMLButtonElement>(null);
 
-  const reservation = activeReservationOf(user.id);
-  const reservedBoat = reservation ? boats.find((b) => b.id === reservation.boatId) : undefined;
-  const reservedDock = reservedBoat ? docks.find((d) => d.id === reservedBoat.dockId) : undefined;
-  const trip = activeTripOf(user.id);
+  useEffect(() => {
+    let cancelled = false;
+    // What the user holds now: a trip in progress, or the reservation they are about to unlock.
+    Promise.all([currentTrip(), currentReservation()])
+      .then(([trip, held]) => {
+        if (cancelled) return;
+        setOnATrip(trip !== null);
+        setReservation(held);
+      })
+      .catch(() => {
+        // The unlock itself tells the user what is wrong; the reminders are only a help.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-  function submit(value: string) {
+  async function submit(value: string) {
     setBusy(true);
     setError(null);
     try {
-      unlock(user.id, value, passengers);
+      await unlockBoat(value, passengers);
       navigate('/trip');
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
@@ -147,6 +152,17 @@ export function Unlock() {
     }
   }
 
+  /**
+   * A read QR code only fills in the code: the user still confirms the people on board (BR4)
+   * before the boat is unlocked and the trip starts to cost.
+   */
+  function fillScannedCode(value: string) {
+    setError(null);
+    setCode(value);
+    setMode('code');
+    window.requestAnimationFrame(() => unlockButtonRef.current?.focus());
+  }
+
   function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (code.trim().length !== CODE_LENGTH) {
@@ -156,10 +172,10 @@ export function Unlock() {
       codeRef.current?.focus();
       return;
     }
-    submit(code);
+    void submit(code);
   }
 
-  if (trip) {
+  if (onATrip) {
     return (
       <>
         <PageHead eyebrow="Unlock" title="You Are Already on a Trip" />
@@ -178,10 +194,10 @@ export function Unlock() {
         lead="Scan the QR code on the boat, or type the 6-digit code printed below it if your phone has no camera."
       />
 
-      {reservedBoat && (
+      {reservation && (
         <Alert tone="info">
-          You reserved <strong translate="no">{reservedBoat.code}</strong> at {reservedDock?.name}.
-          Scan its QR code at the dock to start your trip; the hold fee is added to the trip.
+          You reserved <strong translate="no">{reservation.boatCode}</strong>. Scan its QR code at
+          the dock to start your trip; the hold fee is added to the trip.
         </Alert>
       )}
 
@@ -221,7 +237,7 @@ export function Unlock() {
                 </button>
               </Alert>
             ) : (
-              <QrScanner onCode={submit} onUnavailable={setCameraNote} />
+              <QrScanner onCode={fillScannedCode} onUnavailable={setCameraNote} />
             )
           ) : null}
 
@@ -254,7 +270,12 @@ export function Unlock() {
               )}
             </div>
             <PassengerField value={passengers} onChange={setPassengers} />
-            <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy}>
+            <button
+              ref={unlockButtonRef}
+              type="submit"
+              className="btn btn-primary btn-lg btn-block"
+              disabled={busy}
+            >
               {busy ? 'Unlocking…' : 'Unlock and Start Trip'}
             </button>
           </form>
@@ -291,11 +312,9 @@ export function Unlock() {
             </div>
           </dl>
           <p className="small muted">
-            Every started minute counts. After {getState().settings.maxTripMinutes} minutes, minutes
-            are charged as overtime. The deposit is released when you end the trip, minus what you
-            owe.
+            Every started minute counts. After {RULES.maxTripMinutes} minutes, minutes are charged
+            as overtime. The deposit is released when you end the trip, minus what you owe.
           </p>
-          <DemoCodes />
         </aside>
       </div>
     </>
@@ -333,30 +352,5 @@ function PassengerField({ value, onChange }: { value: number; onChange: (n: numb
         </span>
       </div>
     </div>
-  );
-}
-
-/** The codes printed on the boats, since there are no physical QR codes yet. */
-function DemoCodes() {
-  const boats = useStore((s) => s.boats);
-  return (
-    <details className="demo">
-      <summary>
-        <QrCode aria-hidden="true" width={16} height={16} /> Demo: codes on the boats
-      </summary>
-      <ul>
-        {boats
-          .filter((b) => ['AVAILABLE', 'RESERVED'].includes(b.state))
-          .map((b) => (
-            <li key={b.id}>
-              <span translate="no">{b.code}</span>
-              <code>{b.unlockCode}</code>
-              <span className="muted">
-                {b.state === 'RESERVED' ? 'reserved' : `${b.battery} %`}
-              </span>
-            </li>
-          ))}
-      </ul>
-    </details>
   );
 }

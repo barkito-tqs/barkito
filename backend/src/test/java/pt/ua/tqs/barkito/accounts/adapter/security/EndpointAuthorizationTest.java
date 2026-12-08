@@ -54,14 +54,17 @@ import pt.ua.tqs.barkito.payments.controller.PaymentMethodController;
 import pt.ua.tqs.barkito.payments.models.CardSetup;
 import pt.ua.tqs.barkito.payments.models.CardSummary;
 import pt.ua.tqs.barkito.payments.models.SetupMode;
+import pt.ua.tqs.barkito.rules.application.RulesService;
+import pt.ua.tqs.barkito.rules.controller.RulesOfUseController;
+import pt.ua.tqs.barkito.rules.models.RulesOfUse;
 import pt.ua.tqs.barkito.trips.application.ReservationService;
 import pt.ua.tqs.barkito.trips.application.TripDetails;
 import pt.ua.tqs.barkito.trips.application.TripService;
+import pt.ua.tqs.barkito.trips.application.UnlockService;
 import pt.ua.tqs.barkito.trips.controller.ReservationController;
 import pt.ua.tqs.barkito.trips.controller.TripController;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.Trip;
-import pt.ua.tqs.barkito.trips.models.TripRules;
 
 /**
  * The authorization matrix (US-02): every endpoint lets in only its role. Add a row to {@link
@@ -76,7 +79,8 @@ import pt.ua.tqs.barkito.trips.models.TripRules;
   TechnicianTicketController.class,
   FieldTechnicianController.class,
   ReservationController.class,
-  TripController.class
+  TripController.class,
+  RulesOfUseController.class
 })
 @Import(SecuredWebMvcTestConfig.class)
 class EndpointAuthorizationTest {
@@ -109,11 +113,14 @@ class EndpointAuthorizationTest {
     new Endpoint(HttpMethod.POST, "/api/v1/reservations/" + ID + "/cancel", Role.END_USER),
     new Endpoint(HttpMethod.GET, "/api/v1/trips/current", Role.END_USER),
     new Endpoint(HttpMethod.POST, "/api/v1/trips/current/end", Role.END_USER),
+    new Endpoint(HttpMethod.POST, "/api/v1/trips", Role.END_USER),
     new Endpoint(HttpMethod.GET, "/api/v1/technicians", Role.OPERATOR),
     new Endpoint(HttpMethod.PUT, "/api/v1/technicians/" + ID + "/dock", Role.OPERATOR),
     new Endpoint(HttpMethod.GET, "/api/v1/technician/tickets", Role.TECHNICIAN),
     new Endpoint(HttpMethod.POST, "/api/v1/technician/tickets/" + ID + "/notes", Role.TECHNICIAN),
     new Endpoint(HttpMethod.POST, "/api/v1/technician/tickets/" + ID + "/closure", Role.TECHNICIAN),
+    new Endpoint(HttpMethod.GET, "/api/v1/rules-of-use", Role.CLIENT_MANAGER),
+    new Endpoint(HttpMethod.PUT, "/api/v1/rules-of-use", Role.CLIENT_MANAGER),
   };
 
   @Autowired private MockMvc mockMvc;
@@ -133,7 +140,11 @@ class EndpointAuthorizationTest {
 
   @MockitoBean private TripService tripService;
 
+  @MockitoBean private UnlockService unlockService;
+
   @MockitoBean private CustomerService customerService;
+
+  @MockitoBean private RulesService rulesService;
 
   private record Endpoint(HttpMethod method, String path, Role allowed) {
 
@@ -180,8 +191,10 @@ class EndpointAuthorizationTest {
     Reservation cancelled = Reservation.start("user", ID, BoatType.XL, Instant.EPOCH);
     cancelled.cancel(Instant.EPOCH);
     when(reservationService.cancel(any(), any())).thenReturn(cancelled);
-    Trip trip = Trip.start("user", ID, BoatType.XL, Instant.EPOCH, TripRules.DEFAULT.maxMinutes());
+    Trip trip =
+        Trip.start("user", ID, BoatType.XL, Instant.EPOCH, RulesOfUse.DEFAULT.maxTripMinutes(), 1);
     when(tripService.endCurrentTrip(any(), any())).thenReturn(new TripDetails(trip, boat));
+    when(rulesService.current()).thenReturn(RulesOfUse.DEFAULT);
   }
 
   @ParameterizedTest

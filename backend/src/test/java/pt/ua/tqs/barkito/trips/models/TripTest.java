@@ -20,7 +20,24 @@ class TripTest {
   }
 
   private static Trip aTrip() {
-    return Trip.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED, MAX_MINUTES);
+    return Trip.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED, MAX_MINUTES, 1);
+  }
+
+  @Test
+  void aTripKeepsHowManyPeopleAreOnBoard() {
+    Trip trip =
+        Trip.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED, MAX_MINUTES, 3);
+
+    assertThat(trip.passengers()).isEqualTo(3);
+  }
+
+  @Test
+  void aTripCarriesAtLeastItsDriver() {
+    assertThatThrownBy(
+            () ->
+                Trip.start(
+                    "user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED, MAX_MINUTES, 0))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
@@ -57,7 +74,7 @@ class TripTest {
 
   @Test
   void aNewTripKeepsItsMaximum() {
-    Trip trip = Trip.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED, 60);
+    Trip trip = Trip.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED, 60, 1);
 
     assertThat(trip.maxMinutes()).isEqualTo(60);
     assertThat(trip.price()).isEmpty();
@@ -78,7 +95,7 @@ class TripTest {
         Reservation.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED);
     Instant unlocked = UNLOCKED.plus(Duration.ofMinutes(4).plusSeconds(20));
     reservation.convert(unlocked);
-    Trip trip = Trip.start(reservation, unlocked, MAX_MINUTES);
+    Trip trip = Trip.start(reservation, unlocked, MAX_MINUTES, 1);
 
     trip.end(
         BERTH, unlocked.plus(Duration.ofMinutes(12).plusSeconds(20)), reservation.holdFeeCents());
@@ -92,7 +109,7 @@ class TripTest {
     Reservation active =
         Reservation.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED);
 
-    assertThatThrownBy(() -> Trip.start(active, UNLOCKED, MAX_MINUTES))
+    assertThatThrownBy(() -> Trip.start(active, UNLOCKED, MAX_MINUTES, 1))
         .isInstanceOf(IllegalStateException.class);
   }
 

@@ -22,7 +22,6 @@ import pt.ua.tqs.barkito.payments.application.DepositService;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.Trip;
 import pt.ua.tqs.barkito.trips.models.TripPrice;
-import pt.ua.tqs.barkito.trips.models.TripRules;
 import pt.ua.tqs.barkito.trips.models.TripStatus;
 import pt.ua.tqs.barkito.trips.port.BoatControl;
 import pt.ua.tqs.barkito.trips.port.OvertimeWarningNotice;
@@ -125,7 +124,7 @@ public class TripService {
   @Transactional(readOnly = true)
   public List<UUID> tripsAwaitingWarning() {
     return trips.findIdsDueAWarning(
-        clock.instant(), Math.toIntExact(TripRules.WARNING_BEFORE_MAX.toMinutes()));
+        clock.instant(), Math.toIntExact(Trip.WARNING_BEFORE_MAX.toMinutes()));
   }
 
   /**

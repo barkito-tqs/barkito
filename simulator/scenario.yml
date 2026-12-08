@@ -1,6 +1,6 @@
 # Scenario of the fleet telemetry simulator (o-reis/tqs-telemetry-simulator) for Barkito.
 # The fleet is the one the dev profile seeds: each hub is a seeded dock (DevDockSeeder), by its id,
-# and each vehicle a seeded boat (DevBoatSeeder, DevTripSeeder), by its code. ScenarioMatchesSeedersTest
+# and each vehicle a seeded boat (DevBoatSeeder), by its code. ScenarioMatchesSeedersTest
 # fails when the two drift apart. Every field is described in the simulator's README.
 #
 # The simulator speaks of vehicles and hubs; Barkito reads a vehicle as a boat and a hub as a dock.
@@ -64,8 +64,6 @@ vehicles:
   - { id: BK-016, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000006, battery: 80 }
   - { id: BK-017, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000006, battery: 80 }
   - { id: BK-018, type: E_SCOOTER, hub: d0c0a000-0000-4000-8000-000000000006, battery: 80 }
-  # The dev end user's trip (DevTripSeeder) is on this boat; it waits at Old Market.
-  - { id: BK-T01, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000001, battery: 60 }
 
 # Maintenance demo (US-22): a fault the technician sees come and go, and one that stays.
 faults:

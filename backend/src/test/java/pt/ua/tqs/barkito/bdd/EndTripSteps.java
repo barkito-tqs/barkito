@@ -42,9 +42,9 @@ import pt.ua.tqs.barkito.payments.application.DepositService;
 import pt.ua.tqs.barkito.payments.models.Payment;
 import pt.ua.tqs.barkito.payments.models.PaymentKind;
 import pt.ua.tqs.barkito.payments.repository.PaymentRepository;
+import pt.ua.tqs.barkito.rules.models.RulesOfUse;
 import pt.ua.tqs.barkito.trips.adapter.simulator.SimulatedBoatControl;
 import pt.ua.tqs.barkito.trips.models.Trip;
-import pt.ua.tqs.barkito.trips.models.TripRules;
 import pt.ua.tqs.barkito.trips.models.TripStatus;
 import pt.ua.tqs.barkito.trips.repository.TripRepository;
 
@@ -167,7 +167,8 @@ public class EndTripSteps {
     Instant unlocked = TODAY.atTime(hour, minute).atZone(clock.getZone()).toInstant();
     trip =
         trips.save(
-            Trip.start(subject, boat.id(), boatType, unlocked, TripRules.DEFAULT.maxMinutes()));
+            Trip.start(
+                subject, boat.id(), boatType, unlocked, RulesOfUse.DEFAULT.maxTripMinutes(), 1));
     deposits.hold(subject, trip.id(), boatType);
   }
 

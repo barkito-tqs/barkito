@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import pt.ua.tqs.barkito.rules.models.OperatingHours;
 
 class TicketTest {
 

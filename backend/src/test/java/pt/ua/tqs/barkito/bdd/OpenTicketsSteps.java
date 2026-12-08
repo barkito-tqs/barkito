@@ -36,6 +36,7 @@ import pt.ua.tqs.barkito.maintenance.models.Ticket;
 import pt.ua.tqs.barkito.maintenance.models.TicketType;
 import pt.ua.tqs.barkito.maintenance.repository.FieldTechnicianRepository;
 import pt.ua.tqs.barkito.maintenance.repository.TicketRepository;
+import pt.ua.tqs.barkito.rules.application.RulesService;
 import pt.ua.tqs.barkito.telemetry.adapter.simulator.SimulatedTelemetrySource;
 
 /**
@@ -58,6 +59,8 @@ public class OpenTicketsSteps {
   private final Clock clock;
 
   @Autowired private ScenarioFleet fleet;
+
+  @Autowired private RulesService rulesOfUse;
 
   private final Map<String, UUID> dockIds = new HashMap<>();
 
@@ -119,7 +122,7 @@ public class OpenTicketsSteps {
               technicianId(name),
               clock.instant(),
               rules.slaPolicyFor(TicketType.REPAIR),
-              rules.operatingHours(),
+              rulesOfUse.current().operatingHours(),
               clock.getZone()));
     }
   }

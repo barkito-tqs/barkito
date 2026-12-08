@@ -79,7 +79,7 @@ public class OvertimeSteps {
                 UUID.randomUUID(), code, boatType, fleet.homeDock(), BoatState.IN_USE, null));
     trip =
         tripRepository.save(
-            Trip.start(subject, boat.id(), boatType, at(hour, minute, 0), maxMinutes));
+            Trip.start(subject, boat.id(), boatType, at(hour, minute, 0), maxMinutes, 1));
   }
 
   @When("the trips are checked for overtime warnings at {int}:{int}:{int}")

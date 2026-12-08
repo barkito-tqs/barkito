@@ -1,4 +1,12 @@
-import type { Boat, BoatState, BoatType, Dock, RetirementReason, Ticket } from './types';
+import type {
+  Boat,
+  BoatState,
+  BoatType,
+  Dock,
+  RetirementReason,
+  RulesOfUse,
+  Ticket,
+} from './types';
 
 /** Default values of the business rules (Product Specification 3.2). */
 export const RULES = {
@@ -59,6 +67,40 @@ export function fleetByDock(docks: Dock[], boats: Boat[]): DockFleet[] {
   };
   const canal = summary(null);
   return [...docks.map(summary), ...(canal.total > 0 ? [canal] : [])];
+}
+
+/**
+ * US-26: the limits of the rules of use, as the backend checks them. The maximum trip must be
+ * longer than the first overtime warning (BR12); no driver may be younger than 16 (BR1).
+ */
+export const RULES_OF_USE_LIMITS = { maxTripMinutesFloor: 10, minDriverAgeFloor: 16 } as const;
+
+function minutesOf(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+}
+
+/**
+ * US-26: why the backend would refuse these rules of use, in its own words, or null when they are
+ * within the limits. Only for immediate feedback: the backend checks them again.
+ */
+export function rulesOfUseProblem(r: RulesOfUse): string | null {
+  const { maxTripMinutesFloor, minDriverAgeFloor } = RULES_OF_USE_LIMITS;
+  if (!(r.maxTripMinutes > maxTripMinutesFloor)) {
+    return `The maximum trip duration must be more than ${maxTripMinutesFloor} minutes.`;
+  }
+  const opens = minutesOf(r.opensAt);
+  const closes = minutesOf(r.closesAt);
+  if (!(opens < closes)) {
+    return 'The operating hours must open before they close, on the same day.';
+  }
+  if (closes - opens <= RULES.holdMinutes) {
+    return `The operating hours must last more than ${RULES.holdMinutes} minutes, to leave time to reserve.`;
+  }
+  if (Object.values(r.minDriverAge).some((age) => !(age >= minDriverAgeFloor))) {
+    return `The minimum driver age must be at least ${minDriverAgeFloor}.`;
+  }
+  return null;
 }
 
 /**

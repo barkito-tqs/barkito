@@ -49,13 +49,18 @@ public class ScenarioCleanup {
         "delete from ticket where boat_id in (%s) or technician_id in (%s)"
             .formatted(scenarioBoats, scenarioTechnicians),
         ticketArgs);
+    // A trip started from a reservation refers to it (US-12), so trips go first.
+    jdbc.update(
+        "delete from payment where trip_id in (select id from trip where boat_id in (%s))"
+            .formatted(scenarioBoats),
+        SEEDED_DOCK);
+    jdbc.update("delete from trip where boat_id in (%s)".formatted(scenarioBoats), SEEDED_DOCK);
     jdbc.update(
         "delete from payment where reservation_id in (select id from reservation where boat_id in (%s))"
             .formatted(scenarioBoats),
         SEEDED_DOCK);
     jdbc.update(
         "delete from reservation where boat_id in (%s)".formatted(scenarioBoats), SEEDED_DOCK);
-    jdbc.update("delete from trip where boat_id in (%s)".formatted(scenarioBoats), SEEDED_DOCK);
     jdbc.update(
         "delete from field_technician where id::text not in (?, ?)",
         SEEDED_TECHNICIAN_1,

@@ -1,5 +1,5 @@
 /**
- * Ending a trip through the REST API (US-13). The customer is the signed-in user of the token, so no
+ * Unlocking a boat (US-12) and ending a trip (US-13) through the REST API. The customer is the signed-in user of the token, so no
  * user id is sent.
  */
 
@@ -46,6 +46,8 @@ export interface ApiTrip {
   startedAt: string;
   endedAt: string | null;
   maxMinutes: number;
+  /** The people on board, driver included (BR4). */
+  passengers: number;
   priceCents: number | null;
   price: ApiTripPrice | null;
   dockId: string | null;
@@ -79,6 +81,14 @@ export async function currentTrip(): Promise<ApiTrip | null> {
     if (e instanceof ApiError && e.status === 404) return null;
     throw e;
   }
+}
+
+/**
+ * US-12: unlocks the boat whose QR code holds this code (or which has it printed below the QR
+ * code), with this many people on board, and gives back the trip it started.
+ */
+export function unlockBoat(unlockCode: string, passengers: number): Promise<ApiTrip> {
+  return http.post<ApiTrip>('/trips', { unlockCode, passengers });
 }
 
 /** Ends the trip in the berth the user chose (BR14), and gives it back ended. */

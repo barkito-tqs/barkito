@@ -110,6 +110,17 @@ class BoatControllerTest {
   }
 
   @Test
+  void theOperatorSeesTheUnlockCodeToPrintBelowTheQrCode() throws Exception {
+    Boat boat = Boat.register("B-16", BoatType.XL, DOCK);
+    when(boatService.findById(any(UUID.class))).thenReturn(Optional.of(boat));
+
+    mockMvc
+        .perform(get("/api/v1/boats/" + boat.id()).with(as(Role.OPERATOR)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.unlockCode").value(boat.unlockCode()));
+  }
+
+  @Test
   void aBoatWithAStatusShowsIt() throws Exception {
     Boat boat =
         Boat.restore(

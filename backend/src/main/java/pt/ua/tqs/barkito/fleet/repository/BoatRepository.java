@@ -12,6 +12,9 @@ public interface BoatRepository extends JpaRepository<Boat, UUID> {
 
   Optional<Boat> findByCode(String code);
 
+  /** US-12: the boat whose QR code holds this unlock code. */
+  Optional<Boat> findByUnlockCode(String unlockCode);
+
   /** The operator's fleet list. */
   List<Boat> findAllByOrderByCodeAsc();
 

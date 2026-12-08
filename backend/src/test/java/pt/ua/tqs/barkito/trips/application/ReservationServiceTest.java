@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -17,6 +18,7 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.hibernate.exception.ConstraintViolationException;
@@ -25,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -38,11 +41,16 @@ import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.payments.application.HoldFeeService;
+import pt.ua.tqs.barkito.rules.application.RulesService;
+import pt.ua.tqs.barkito.rules.models.RulesOfUse;
 import pt.ua.tqs.barkito.trips.models.CustomerProfile;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.ReservationStatus;
+import pt.ua.tqs.barkito.trips.models.Trip;
+import pt.ua.tqs.barkito.trips.models.TripStatus;
 import pt.ua.tqs.barkito.trips.port.CustomerProfiles;
 import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
+import pt.ua.tqs.barkito.trips.repository.TripRepository;
 
 @ExtendWith(MockitoExtension.class)
 class ReservationServiceTest {
@@ -61,7 +69,11 @@ class ReservationServiceTest {
 
   @Mock private HoldFeeService holdFees;
 
+  @Mock private TripRepository trips;
+
   @Mock private ApplicationEventPublisher events;
+
+  @Mock private RulesService rulesOfUse;
 
   private Boat standard;
 
@@ -72,6 +84,7 @@ class ReservationServiceTest {
         .when(profiles.profileOf(CUSTOMER))
         .thenReturn(new CustomerProfile(LocalDate.of(1990, 1, 1)));
     lenient().when(reservations.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
+    lenient().when(rulesOfUse.current()).thenReturn(RulesOfUse.DEFAULT);
   }
 
   private static Boat boatIn(BoatType type, BoatState state, int batteryPercent) {
@@ -88,8 +101,10 @@ class ReservationServiceTest {
         profiles,
         customers,
         holdFees,
+        trips,
         Clock.fixed(now.toInstant(), LISBON),
-        events);
+        events,
+        rulesOfUse);
   }
 
   private void boatExists(Boat boat) {
@@ -203,6 +218,36 @@ class ReservationServiceTest {
   }
 
   @Test
+  void aCustomerOnATripCannotReserve() {
+    boatExists(standard);
+    when(trips.findByCustomerIdAndStatus(CUSTOMER, TripStatus.IN_PROGRESS))
+        .thenReturn(
+            Optional.of(
+                Trip.start(
+                    CUSTOMER,
+                    UUID.randomUUID(),
+                    BoatType.STANDARD,
+                    TODAY.atTime(9, 30).atZone(LISBON).toInstant(),
+                    RulesOfUse.DEFAULT.maxTripMinutes(),
+                    1)));
+
+    assertThatThrownBy(() -> serviceAt("10:00").reserve(CUSTOMER, standard.id()))
+        .isInstanceOf(ActiveBoatExistsException.class);
+    verify(boats, never()).reserve(any());
+  }
+
+  @Test
+  void theAccountIsLockedBeforeCheckingItsActiveBoat() {
+    boatExists(standard);
+
+    serviceAt("10:00").reserve(CUSTOMER, standard.id());
+
+    InOrder order = inOrder(customers, reservations, trips);
+    order.verify(customers).lockAccount(CUSTOMER);
+    order.verify(trips).findByCustomerIdAndStatus(CUSTOMER, TripStatus.IN_PROGRESS);
+  }
+
+  @Test
   void aSecondReservationStoredMeanwhileIsRefused() {
     boatExists(standard);
     when(reservations.saveAndFlush(any()))
@@ -309,6 +354,41 @@ class ReservationServiceTest {
     } else {
       assertRefusedBy(service, standard, "BR6");
     }
+  }
+
+  @ParameterizedTest(name = "closing 20:00, at {0} -> accepted {1}")
+  @CsvSource({"19:45, true", "19:46, false"})
+  void reservationsCloseOneHoldBeforeTheClosingTheClientSet(String time, boolean accepted) {
+    when(rulesOfUse.current())
+        .thenReturn(
+            RulesOfUse.of(
+                90,
+                LocalTime.of(8, 0),
+                LocalTime.of(20, 0),
+                Map.of(BoatType.STANDARD, 18, BoatType.XL, 21)));
+    boatExists(standard);
+    ReservationService service = serviceAt(time);
+
+    if (accepted) {
+      assertThat(service.reserve(CUSTOMER, standard.id())).isNotNull();
+    } else {
+      assertRefusedBy(service, standard, "BR6");
+    }
+  }
+
+  @Test
+  void theMinimumAgeIsTheOneTheClientSet() {
+    when(rulesOfUse.current())
+        .thenReturn(
+            RulesOfUse.of(
+                90,
+                LocalTime.of(8, 0),
+                LocalTime.of(22, 0),
+                Map.of(BoatType.STANDARD, 20, BoatType.XL, 21)));
+    boatExists(standard);
+    customerIs(aged(19));
+
+    assertRefusedBy(serviceAt("10:00"), standard, "BR1");
   }
 
   @ParameterizedTest(name = "{0} aged {1} -> accepted {2}")
