@@ -54,9 +54,10 @@ import xml.etree.ElementTree as ET
 
 merged = ET.Element("testsuites")
 for path in glob.glob("target/TEST-*.xml"):
-    if ".bdd." in path:
+    suite = ET.parse(path).getroot()
+    if any(".bdd." in case.get("classname", "") for case in suite.iter("testcase")):
         continue
-    merged.append(ET.parse(path).getroot())
+    merged.append(suite)
 ET.ElementTree(merged).write(sys.argv[1])
 PY
 
