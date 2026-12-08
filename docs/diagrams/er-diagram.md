@@ -35,6 +35,7 @@ The Flyway migrations in `backend/src/main/resources/db/migration` create 13 of 
 | `V12__trip_overtime_checks.sql` | drops the default of `trip.max_minutes` and checks that it is more than 10, that the price breakdown is stored whole or not at all, and that it adds up to `price_cents` (BRK-65) |
 | `V16__rules.sql` | `usage_rules` (one row: `max_trip_minutes`, `opens_at`, `closes_at`, `updated_at`) and `boat_type_rules` (`type_code`, `min_driver_age`), seeded with the defaults and checked against the limits of the rules of use (US-26: BR1, BR6, BR8, BR12) |
 | `V17__unlock.sql` | `boat.unlock_code` (six digits, unique, printed below the QR code; existing boats get a random one), `trip.passengers` (BR4) and the index `trip_one_in_progress_per_customer` (BR3) (US-12) |
+| `V18__reported_problem.sql` | `ticket.reported_category` and `reported_note`: the problem an end user reported when ending a trip, kept on the boat's REPAIR ticket (US-38) |
 
 The other tables in the DBML (`telemetry_reading`, `problem_report`, `sla_policy`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
 
@@ -47,7 +48,7 @@ The "Tables" column is the target; the ones marked (planned) do not exist yet.
 | Accounts | `customer` | US-01, US-02, US-16 |
 | Fleet | `boat_type`, `dock`, `berth`, `boat` | US-03 to US-06, US-27 |
 | Telemetry | `telemetry_reading` (planned) | US-07, US-08 |
-| Trips | `reservation`, `trip`; `problem_report` (planned) | US-09 to US-15, US-38 |
+| Trips | `reservation`, `trip`; `problem_report` (planned, BRK-1094) | US-09 to US-15 |
 | Payments | `payment` (debt in `customer.debt_cents`) | US-16 to US-20 |
 | Maintenance | `field_technician` (with its assigned `dock_id`), `ticket`, `ticket_note`; `sla_policy` (planned) | US-21 to US-25, US-28, US-39 |
 | Rules | `usage_rules`, `boat_type_rules` (in code with the columns of US-26; the other columns planned) | US-26 |
@@ -87,7 +88,8 @@ The migrations follow the code, which reached some tables before the stories tha
 | Coordinates (`dock`, `boat`) | `double precision` | `decimal(9,6)` | The code reads and writes doubles. |
 | `boat.dock_id` | plain index `boat_dock`, no FK | absent | Part of the last telemetry reading (V13): the dock the boat reports being at, stored as reported even when Barkito does not know the dock. Telemetry never reports the berth. |
 | `boat.last_reading_at` | absent | in the DBML | Added with US-07. |
-| `ticket.arrived_at`, `ticket.problem_report_id` | absent | in the DBML | Added with US-25 and US-38. |
+| `ticket.arrived_at` | absent | in the DBML | Added with US-25. |
+| `ticket.reported_category`, `ticket.reported_note` | on `ticket` (V18) | the DBML planned a `problem_report` table with `ticket.problem_report_id` | US-38 only needs the report on the REPAIR ticket the technician reads; a `problem_report` table, with its own history, can come with BRK-1094 if reporting before unlocking needs it. |
 | `ticket_note.text` | `varchar(1000)` | `varchar` | A length limit on a note. |
 | `usage_rules` | `id`, `max_trip_minutes`, `opens_at`, `closes_at`, `updated_at` | also the hold, battery thresholds and maximum of open tickets | US-26 sets only the maximum trip, the hours and the minimum ages; the other values stay code constants until a story lets someone change them. |
 | `boat_type_rules` | `type_code`, `min_driver_age` | also the prices, deposit and recovery fee | The prices stay on `BoatType` until a story lets the client change them. |

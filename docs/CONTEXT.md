@@ -134,7 +134,7 @@ The minutes of a trip beyond the maximum trip duration.
 The notice sent to an end user 10 minutes before the maximum trip duration and when it is reached.
 
 **Problem report**:
-What an end user reports about a boat when they end a trip.
+What an end user reports about a boat when they end a trip: a category (engine, hull, battery or other) and an optional note. It sends the boat to repair and is shown on its REPAIR ticket to the Field Technician.
 _Avoid_: Complaint, issue
 
 ## Payments

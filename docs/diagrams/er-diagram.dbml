@@ -126,7 +126,7 @@ Table trip { // V7__trip.sql (US-13); DEVIATION: see er-diagram.md for the colum
   Note: 'BR3: partial unique index on (customer_id) WHERE status = IN_PROGRESS'
 }
 
-Table problem_report { // PLANNED: no table yet, added with US-38
+Table problem_report { // PLANNED: no table yet; US-38 keeps the report on the ticket (V18), BRK-1094 may add this table
   id uuid [pk]
   trip_id uuid [not null, ref: > trip.id]
   category varchar [not null, note: 'ENGINE, HULL, BATTERY, OTHER (US-38)']
@@ -174,7 +174,8 @@ Table ticket {
   arrived_at timestamptz [note: 'PLANNED, added with US-25. TOW only']
   closed_at timestamptz [note: 'time-to-repair KPI']
   overdue_at timestamptz [note: 'when it missed its SLA deadline (BR18, US-24); null while within it']
-  problem_report_id uuid [unique, note: 'PLANNED, added with US-38 (ref: - problem_report.id). Null unless opened by a user report']
+  reported_category varchar [note: 'US-38 (V18): ENGINE, HULL, BATTERY, OTHER; what the end user reported when ending a trip, null when nobody did']
+  reported_note varchar(1000) [note: 'US-38 (V18): the end user\'s note, null when they wrote none']
 
   indexes {
     technician_id [name: 'ticket_open_by_technician', note: 'partial: WHERE status = OPEN']
