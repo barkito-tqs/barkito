@@ -51,6 +51,9 @@ public class TripController {
   @ApiResponse(responseCode = "400", description = "The code is not 6 digits, or no passengers")
   @ApiResponse(responseCode = "404", description = "No boat has this code; nothing was sent")
   @ApiResponse(
+      responseCode = "429",
+      description = "5 invalid codes within 10 minutes; the user waits before trying again")
+  @ApiResponse(
       responseCode = "409",
       description =
           "The boat is reserved by another user, not available, or was just taken; the user"

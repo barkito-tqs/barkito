@@ -11,6 +11,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import pt.ua.tqs.barkito.ApiIntegrationTest;
 import pt.ua.tqs.barkito.accounts.models.Role;
+import pt.ua.tqs.barkito.trips.application.UnlockAttempts;
 
 /** US-12 over HTTP: an end user unlocks a boat with the code below its QR code. */
 class UnlockApiIT extends ApiIntegrationTest {
@@ -116,5 +117,25 @@ class UnlockApiIT extends ApiIntegrationTest {
         .statusCode(200)
         .body(not(containsString("unlockCode")))
         .body(not(containsString(code)));
+  }
+
+  @Test
+  void fiveInvalidCodesMakeTheUserWaitEvenForAValidOne() {
+    String user = newEndUser();
+    saveCard(user);
+    UUID boat = availableBoat();
+    String valid = unlockCodeOf(boat);
+    String invalid = valid.equals("000000") ? "000001" : "000000";
+    for (int i = 0; i < UnlockAttempts.MAX_INVALID_CODES; i++) {
+      unlock(user, invalid, 1).statusCode(404);
+    }
+
+    unlock(user, valid, 1).statusCode(429);
+
+    as(Role.OPERATOR)
+        .get("/api/v1/boats/{id}", boat)
+        .then()
+        .statusCode(200)
+        .body("state", equalTo("AVAILABLE"));
   }
 }

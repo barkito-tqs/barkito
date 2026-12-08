@@ -128,6 +128,7 @@ describe('unlocking a boat with its QR code (US-12)', () => {
     [409, 'This code is not valid. Scan or type the code of the boat you reserved.'],
     [422, 'A STANDARD boat carries at most 5 people.'],
     [504, 'The boat did not answer. Try again.'],
+    [429, 'Too many invalid codes. Try again in a few minutes.'],
   ])('shows why the server refused it (%i)', async (status, detail) => {
     theApi({ unlockStatus: status, unlocked: { status, detail } });
     openUnlock();

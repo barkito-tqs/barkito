@@ -41,6 +41,7 @@ import pt.ua.tqs.barkito.trips.application.BoatNotBookableException;
 import pt.ua.tqs.barkito.trips.application.BoatReservedException;
 import pt.ua.tqs.barkito.trips.application.NotTheReservedBoatException;
 import pt.ua.tqs.barkito.trips.application.ReservationNotActiveException;
+import pt.ua.tqs.barkito.trips.application.TooManyUnlockAttemptsException;
 import pt.ua.tqs.barkito.trips.application.TripDetails;
 import pt.ua.tqs.barkito.trips.application.TripService;
 import pt.ua.tqs.barkito.trips.application.UnknownUnlockCodeException;
@@ -304,6 +305,17 @@ class TripControllerTest {
     mockMvc.perform(unlock(body)).andExpect(status().isBadRequest());
 
     verifyNoInteractions(unlocks);
+  }
+
+  @Test
+  void tooManyInvalidCodesIs429() throws Exception {
+    unlockingThrows(new TooManyUnlockAttemptsException());
+
+    mockMvc
+        .perform(unlock(unlockBody("722692", 2)))
+        .andExpect(status().isTooManyRequests())
+        .andExpect(
+            jsonPath("$.detail").value("Too many invalid codes. Try again in a few minutes."));
   }
 
   @Test

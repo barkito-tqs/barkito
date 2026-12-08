@@ -72,6 +72,7 @@ class UnlockServiceTest {
   @Mock private CustomerProfiles profiles;
   @Mock private DepositService deposits;
   @Mock private BoatControl boatControl;
+  @Mock private UnlockAttempts attempts;
 
   @BeforeEach
   void anEligibleAdultAndNoActiveBoat() {
@@ -102,6 +103,7 @@ class UnlockServiceTest {
         deposits,
         boatControl,
         TripRules.DEFAULT,
+        attempts,
         Clock.fixed(now.toInstant(), LISBON));
   }
 
@@ -159,6 +161,25 @@ class UnlockServiceTest {
         .isInstanceOf(UnknownUnlockCodeException.class)
         .hasMessage("This code is not valid.");
     verifyNoInteractions(boatControl, deposits);
+    verify(attempts).recordInvalidCode(CUSTOMER);
+  }
+
+  @Test
+  void aUserWithTooManyInvalidCodesIsRefusedBeforeTheCodeIsLookedUp() {
+    doThrow(new TooManyUnlockAttemptsException()).when(attempts).requireCanTry(CUSTOMER);
+
+    assertThatThrownBy(() -> serviceAt("10:00").unlock(CUSTOMER, CODE, 1))
+        .isInstanceOf(TooManyUnlockAttemptsException.class);
+    verifyNoInteractions(boats, boatControl, deposits);
+  }
+
+  @Test
+  void aValidCodeIsNotCountedAsAnInvalidAttempt() {
+    availableBoat();
+
+    serviceAt("10:00").unlock(CUSTOMER, CODE, 1);
+
+    verify(attempts, never()).recordInvalidCode(any());
   }
 
   @Test

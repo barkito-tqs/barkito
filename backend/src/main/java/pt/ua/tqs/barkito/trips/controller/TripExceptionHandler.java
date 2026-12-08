@@ -14,6 +14,7 @@ import pt.ua.tqs.barkito.trips.application.BoatReservedException;
 import pt.ua.tqs.barkito.trips.application.NoTripInProgressException;
 import pt.ua.tqs.barkito.trips.application.NotTheReservedBoatException;
 import pt.ua.tqs.barkito.trips.application.ReservationNotActiveException;
+import pt.ua.tqs.barkito.trips.application.TooManyUnlockAttemptsException;
 import pt.ua.tqs.barkito.trips.application.TripEndRefusedException;
 import pt.ua.tqs.barkito.trips.application.UnknownUnlockCodeException;
 import pt.ua.tqs.barkito.trips.application.UnlockRefusedException;
@@ -77,6 +78,12 @@ public class TripExceptionHandler {
   ProblemDetail boatSilent(BoatCommandTimeoutException e) {
     return ProblemDetail.forStatusAndDetail(
         HttpStatus.GATEWAY_TIMEOUT, "The boat did not answer. Try again.");
+  }
+
+  /** US-12: the account typed too many invalid codes lately, so it waits. */
+  @ExceptionHandler(TooManyUnlockAttemptsException.class)
+  ProblemDetail tooManyAttempts(TooManyUnlockAttemptsException e) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, e.getMessage());
   }
 
   /** US-12: no boat has this unlock code. */

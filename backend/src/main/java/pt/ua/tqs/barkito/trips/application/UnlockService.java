@@ -60,9 +60,12 @@ public class UnlockService {
   private final DepositService deposits;
   private final BoatControl boatControl;
   private final TripRules rules;
+  private final UnlockAttempts attempts;
   private final Clock clock;
 
-  @SuppressWarnings("java:S107") // one collaborator per step of the unlock, as the steps need
+  // S107: one collaborator per step of the unlock. S9352: MqttBoatControl and SimulatedBoatControl
+  // never exist together, as each is @ConditionalOnProperty on barkito.mqtt.enabled.
+  @SuppressWarnings({"java:S107", "java:S9352"})
   public UnlockService(
       BoatService boats,
       ReservationRepository reservations,
@@ -73,6 +76,7 @@ public class UnlockService {
       DepositService deposits,
       BoatControl boatControl,
       TripRules rules,
+      UnlockAttempts attempts,
       Clock clock) {
     this.boats = boats;
     this.reservations = reservations;
@@ -83,6 +87,7 @@ public class UnlockService {
     this.deposits = deposits;
     this.boatControl = boatControl;
     this.rules = rules;
+    this.attempts = attempts;
     this.clock = clock;
   }
 
@@ -92,6 +97,7 @@ public class UnlockService {
    * <p>A reservation found expired here is expired and kept, so the transaction does not roll back
    * on {@link ReservationExpiredException} (BR8).
    *
+   * @throws TooManyUnlockAttemptsException when the account typed too many invalid codes (429)
    * @throws UnknownUnlockCodeException when no boat has the code (404)
    * @throws NotTheReservedBoatException when they reserved another boat (409)
    * @throws BoatReservedException when another user reserved the boat (409)
@@ -103,8 +109,15 @@ public class UnlockService {
    */
   @Transactional(noRollbackFor = ReservationExpiredException.class)
   public TripDetails unlock(String customerId, String unlockCode, int passengers) {
+    attempts.requireCanTry(customerId);
     Boat boat =
-        boats.findByUnlockCode(unlockCode.trim()).orElseThrow(UnknownUnlockCodeException::new);
+        boats
+            .findByUnlockCode(unlockCode.trim())
+            .orElseThrow(
+                () -> {
+                  attempts.recordInvalidCode(customerId);
+                  return new UnknownUnlockCodeException();
+                });
     customers.lockAccount(customerId);
     rejectWhenOnATrip(customerId);
     Instant now = clock.instant();
