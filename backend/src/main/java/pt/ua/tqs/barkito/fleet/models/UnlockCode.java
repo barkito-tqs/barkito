@@ -12,9 +12,16 @@ public final class UnlockCode {
   /** The number of digits of an unlock code. */
   public static final int LENGTH = 6;
 
+  /**
+   * The regular expression of an unlock code, a compile-time constant so that request validation
+   * can use it in an annotation. The migration that adds {@code boat.unlock_code} checks the same
+   * six digits.
+   */
+  public static final String PATTERN = "\\d{" + LENGTH + "}";
+
   private static final int BOUND = (int) Math.pow(10, LENGTH);
 
-  private static final Pattern DIGITS = Pattern.compile("\\d{" + LENGTH + "}");
+  private static final Pattern DIGITS = Pattern.compile(PATTERN);
 
   private UnlockCode() {}
 

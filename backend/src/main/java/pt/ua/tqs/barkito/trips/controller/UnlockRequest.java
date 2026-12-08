@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.trips.controller;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import pt.ua.tqs.barkito.fleet.models.UnlockCode;
 import pt.ua.tqs.barkito.trips.models.Trip;
 
 /**
@@ -10,7 +11,8 @@ import pt.ua.tqs.barkito.trips.models.Trip;
  * (BR4). Spaces around the code are ignored.
  */
 public record UnlockRequest(
-    @NotNull @Pattern(regexp = "\\d{6}", message = "must be the 6 digits below the QR code")
+    @NotNull
+        @Pattern(regexp = UnlockCode.PATTERN, message = "must be the 6 digits below the QR code")
         String unlockCode,
     @NotNull @Min(Trip.MIN_PASSENGERS) Integer passengers) {
 
