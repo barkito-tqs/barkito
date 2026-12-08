@@ -26,6 +26,7 @@ const TOW: TicketResponse = {
       createdAt: '2026-11-26T08:05:00Z',
     },
   ],
+  reportedProblem: null,
 };
 
 function reply(status: number, body: unknown) {

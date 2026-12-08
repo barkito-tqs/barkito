@@ -118,6 +118,17 @@ export interface TechnicianTicket {
   onSiteDueAt: number | null;
   closedAt: number | null;
   notes: TicketNote[];
+  /** US-38: what the end user reported when ending a trip; null when nobody did. */
+  reportedProblem: ReportedProblem | null;
+}
+
+/** US-38: what the end user says is wrong with the boat. */
+export type ProblemCategory = 'ENGINE' | 'HULL' | 'BATTERY' | 'OTHER';
+
+/** US-38: a problem reported by the end user; the note is null when they wrote none. */
+export interface ReportedProblem {
+  category: ProblemCategory;
+  note: string | null;
 }
 
 export interface Technician {

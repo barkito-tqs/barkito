@@ -5,6 +5,7 @@ import type {
   BoatType,
   CardSummary,
   Dock,
+  ReportedProblem,
   Reservation,
   RetirementReason,
   RulesOfUse,
@@ -496,6 +497,7 @@ export interface TicketResponse {
   closedAt: string | null;
   overdue: boolean;
   notes: { technicianId: string; text: string; createdAt: string }[];
+  reportedProblem: ReportedProblem | null;
 }
 
 const toTime = (iso: string | null) => (iso === null ? null : Date.parse(iso));
@@ -511,6 +513,7 @@ export function toTechnicianTicket(response: TicketResponse): TechnicianTicket {
     onSiteDueAt: toTime(response.onSiteDueAt),
     closedAt: toTime(response.closedAt),
     notes: response.notes.map((n) => ({ text: n.text, createdAt: Date.parse(n.createdAt) })),
+    reportedProblem: response.reportedProblem ?? null,
   };
 }
 

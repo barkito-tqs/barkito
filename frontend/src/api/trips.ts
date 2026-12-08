@@ -4,7 +4,9 @@
  */
 
 import { toMapPoint } from '../domain/geo';
-import type { BoatState, BoatType } from '../domain/types';
+import type { BoatState, BoatType, ProblemCategory } from '../domain/types';
+
+export type { ProblemCategory };
 import { ApiError, http } from './http';
 
 /** A berth the trip can end in. */
@@ -90,9 +92,6 @@ export async function currentTrip(): Promise<ApiTrip | null> {
 export function unlockBoat(unlockCode: string, passengers: number): Promise<ApiTrip> {
   return http.post<ApiTrip>('/trips', { unlockCode, passengers });
 }
-
-/** US-38: what the user says is wrong with the boat. */
-export type ProblemCategory = 'ENGINE' | 'HULL' | 'BATTERY' | 'OTHER';
 
 /** US-38: a problem the user reports with the boat when ending the trip; the note is optional. */
 export interface ReportedProblem {

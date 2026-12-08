@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { TicketResponse } from '../../api/store';
 import { MyTickets, TicketDetail } from './MyTickets';
@@ -17,6 +17,7 @@ const REPAIR: TicketResponse = {
   closedAt: null,
   overdue: false,
   notes: [],
+  reportedProblem: null,
 };
 
 function reply(status: number, body: unknown) {
@@ -68,5 +69,46 @@ describe('My Tickets (US-22)', () => {
 
     expect(await screen.findByText(detail)).toBeInTheDocument();
     expect(screen.getByText('B-03')).toBeInTheDocument();
+  });
+
+  describe('what the end user reported (US-38)', () => {
+    function openWith(ticket: TicketResponse) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(200, [ticket])));
+      open(`/my-tickets/${ticket.id}`);
+    }
+
+    it('shows the problem above the notes', async () => {
+      openWith({
+        ...REPAIR,
+        reportedProblem: { category: 'ENGINE', note: 'Noisy when it speeds up' },
+        notes: [{ technicianId: 'tiago', text: 'On my way', createdAt: '2026-11-26T08:10:00Z' }],
+      });
+
+      const report = await screen.findByRole('region', { name: 'Reported by the user' });
+      expect(within(report).getByText('Engine')).toBeInTheDocument();
+      expect(within(report).getByText('Noisy when it speeds up')).toBeInTheDocument();
+      expect(screen.getByText('On my way')).toBeInTheDocument();
+      expect(
+        report.compareDocumentPosition(screen.getByText('On my way')) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it('shows an empty box when the user wrote no note', async () => {
+      openWith({ ...REPAIR, reportedProblem: { category: 'HULL', note: null } });
+
+      const report = await screen.findByRole('region', { name: 'Reported by the user' });
+      expect(within(report).getByText('Hull')).toBeInTheDocument();
+      expect(within(report).getByLabelText("The user's note")).toHaveTextContent('');
+    });
+
+    it('shows nothing for a ticket nobody reported', async () => {
+      openWith(REPAIR);
+
+      expect(await screen.findByText('B-03')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('region', { name: 'Reported by the user' }),
+      ).not.toBeInTheDocument();
+    });
   });
 });
