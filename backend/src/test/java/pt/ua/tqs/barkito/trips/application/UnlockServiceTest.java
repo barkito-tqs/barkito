@@ -259,6 +259,42 @@ class UnlockServiceTest {
     verifyNoInteractions(boatControl, deposits);
   }
 
+  /** BR3: a user on a trip hears about that trip first, whatever the boat behind the code. */
+  @ParameterizedTest
+  @CsvSource({
+    "AVAILABLE, 80",
+    "AVAILABLE, 29",
+    "CHARGING, 80",
+    "REPAIR_REQUIRED, 80",
+    "RESERVED, 80"
+  })
+  void aUserOnATripIsToldSoWhateverTheBoatBehindTheCode(BoatState state, int batteryPercent) {
+    Boat boat = boatBehindTheCode(BoatType.STANDARD, state, batteryPercent);
+    lenient()
+        .when(reservations.findByBoatIdAndStatus(boat.id(), ReservationStatus.ACTIVE))
+        .thenReturn(
+            List.of(
+                Reservation.start(
+                    OTHER_CUSTOMER,
+                    boat.id(),
+                    BoatType.STANDARD,
+                    TODAY.atTime(9, 55).atZone(LISBON).toInstant())));
+    when(trips.findByCustomerIdAndStatus(CUSTOMER, TripStatus.IN_PROGRESS))
+        .thenReturn(
+            Optional.of(
+                Trip.start(
+                    CUSTOMER,
+                    UUID.randomUUID(),
+                    BoatType.STANDARD,
+                    TODAY.atTime(9, 30).atZone(LISBON).toInstant(),
+                    TripRules.DEFAULT.maxMinutes(),
+                    1)));
+
+    assertThatThrownBy(() -> serviceAt("10:00").unlock(CUSTOMER, CODE, 1))
+        .isInstanceOf(ActiveBoatExistsException.class);
+    verifyNoInteractions(boatControl, deposits);
+  }
+
   private void aReservationOfAnotherBoat() {
     when(reservations.findByCustomerIdAndStatus(CUSTOMER, ReservationStatus.ACTIVE))
         .thenReturn(

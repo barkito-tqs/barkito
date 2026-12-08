@@ -106,11 +106,12 @@ public class UnlockService {
     Boat boat =
         boats.findByUnlockCode(unlockCode.trim()).orElseThrow(UnknownUnlockCodeException::new);
     customers.lockAccount(customerId);
+    rejectWhenOnATrip(customerId);
     Instant now = clock.instant();
     rejectWhenHoldingAnotherReservation(customerId, boat, now);
     Optional<Reservation> own = ownReservation(customerId, boat, now);
-    if (own.isEmpty()) {
-      requireNoActiveBoat(customerId, boat);
+    if (own.isEmpty() && !boat.isBookable()) {
+      throw new BoatNotBookableException();
     }
     checkRules(customerId, boat.type(), passengers, own.isPresent(), now);
 
@@ -162,11 +163,11 @@ public class UnlockService {
             });
   }
 
-  /** BR5 and BR3: a bookable boat, and no trip of the customer in progress. */
-  private void requireNoActiveBoat(String customerId, Boat boat) {
-    if (!boat.isBookable()) {
-      throw new BoatNotBookableException();
-    }
+  /**
+   * BR3: a user on a trip hears about that trip first, before anything is said about the boat
+   * behind this code.
+   */
+  private void rejectWhenOnATrip(String customerId) {
     if (trips.findByCustomerIdAndStatus(customerId, TripStatus.IN_PROGRESS).isPresent()) {
       throw new ActiveBoatExistsException();
     }
