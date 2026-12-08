@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -91,6 +92,7 @@ class TicketRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-58")
   void findsEveryTicketOrderedByDeadline() {
     Boat boat = aBoat();
     Ticket late = aTicket(boat, TicketType.CHARGE, TicketStatus.OPEN, null, 90);
@@ -106,6 +108,7 @@ class TicketRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-59")
   void findsTheOpenTicketsOfATechnicianOrderedByDeadline() {
     Boat boat = aBoat();
     Ticket late = aTicket(boat, TicketType.CHARGE, TicketStatus.OPEN, tiago.id(), 90);
@@ -118,6 +121,7 @@ class TicketRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-58")
   void countsTheOpenTicketsOfATechnician() {
     Boat boat = aBoat();
     aTicket(boat, TicketType.CHARGE, TicketStatus.OPEN, tiago.id(), 90);
@@ -131,6 +135,7 @@ class TicketRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-62")
   void findsTheOpenUnassignedTickets() {
     Boat boat = aBoat();
     Ticket late = aTicket(boat, TicketType.CHARGE, TicketStatus.OPEN, null, 90);
@@ -146,6 +151,7 @@ class TicketRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-66")
   void findsTheOpenTicketsPastTheirDeadlineThatAreNotMarkedOverdueYet() {
     Boat boat = aBoat();
     Ticket breached = aTicket(boat, TicketType.CHARGE, TicketStatus.OPEN, tiago.id(), -1);
@@ -163,6 +169,7 @@ class TicketRepositoryIT {
 
   /** US-06: the open tickets of a retired boat, and only those, are closed. */
   @Test
+  @Requirement("BRK-58")
   void findsTheOpenTicketsOfOneBoat() {
     Boat boat = aBoat();
     Ticket repair = aTicket(boat, TicketType.REPAIR, TicketStatus.OPEN, tiago.id(), 10);
@@ -176,6 +183,7 @@ class TicketRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-58")
   void tellsWhetherABoatHasAnOpenTicketOfAType() {
     Boat boat = aBoat();
     aTicket(boat, TicketType.REPAIR, TicketStatus.OPEN, null, 10);
@@ -261,6 +269,7 @@ class TicketRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-58")
   void findsATicketById() {
     Ticket ticket = aTicket(aBoat(), TicketType.TOW, TicketStatus.OPEN, tiago.id(), 10);
 

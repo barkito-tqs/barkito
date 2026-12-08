@@ -13,6 +13,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -33,6 +34,7 @@ import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
 import pt.ua.tqs.barkito.payments.models.SetupMode;
 import pt.ua.tqs.barkito.payments.port.PaymentGateway;
 
+@Requirement("BRK-54")
 class PaymentMethodServiceTest {
 
   private static final String USER = "end-user";

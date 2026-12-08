@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -24,6 +25,7 @@ import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
 import pt.ua.tqs.barkito.maintenance.repository.FieldTechnicianRepository;
 
 @ExtendWith(MockitoExtension.class)
+@Requirement("BRK-62")
 class FieldTechnicianServiceTest {
 
   private static final Dock OLD_MARKET =
