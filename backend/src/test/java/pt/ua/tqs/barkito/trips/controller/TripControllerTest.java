@@ -31,10 +31,10 @@ import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.rules.models.RulesOfUse;
 import pt.ua.tqs.barkito.trips.application.TripDetails;
 import pt.ua.tqs.barkito.trips.application.TripService;
 import pt.ua.tqs.barkito.trips.models.Trip;
-import pt.ua.tqs.barkito.trips.models.TripRules;
 import pt.ua.tqs.barkito.trips.port.BoatCommandRejectedException;
 import pt.ua.tqs.barkito.trips.port.BoatCommandTimeoutException;
 
@@ -103,7 +103,11 @@ class TripControllerTest {
     Boat boat = Boat.register("T-01", BoatType.STANDARD, UUID.randomUUID());
     Trip trip =
         Trip.start(
-            CUSTOMER, boat.id(), BoatType.STANDARD, Instant.EPOCH, TripRules.DEFAULT.maxMinutes());
+            CUSTOMER,
+            boat.id(),
+            BoatType.STANDARD,
+            Instant.EPOCH,
+            RulesOfUse.DEFAULT.maxTripMinutes());
     when(trips.endCurrentTrip(CUSTOMER, BERTH)).thenReturn(new TripDetails(trip, boat));
 
     mockMvc.perform(endTrip("{\"berthId\":\"%s\"}".formatted(BERTH))).andExpect(status().isOk());
@@ -141,7 +145,11 @@ class TripControllerTest {
             new BoatStatus(80, dock, null, false, false, List.of()));
     Trip trip =
         Trip.start(
-            CUSTOMER, boat.id(), BoatType.STANDARD, Instant.EPOCH, TripRules.DEFAULT.maxMinutes());
+            CUSTOMER,
+            boat.id(),
+            BoatType.STANDARD,
+            Instant.EPOCH,
+            RulesOfUse.DEFAULT.maxTripMinutes());
     when(trips.currentTrip(CUSTOMER)).thenReturn(Optional.of(new TripDetails(trip, boat)));
     when(docks.freeBerthsAt(dock)).thenReturn(List.of(new Berth(BERTH, dock, 2, true)));
 
@@ -165,7 +173,11 @@ class TripControllerTest {
             new BoatStatus(80, null, null, false, false, List.of()));
     Trip trip =
         Trip.start(
-            CUSTOMER, boat.id(), BoatType.STANDARD, Instant.EPOCH, TripRules.DEFAULT.maxMinutes());
+            CUSTOMER,
+            boat.id(),
+            BoatType.STANDARD,
+            Instant.EPOCH,
+            RulesOfUse.DEFAULT.maxTripMinutes());
     when(trips.currentTrip(CUSTOMER)).thenReturn(Optional.of(new TripDetails(trip, boat)));
 
     mockMvc

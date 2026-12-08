@@ -44,6 +44,8 @@ import pt.ua.tqs.barkito.maintenance.models.TicketType;
 import pt.ua.tqs.barkito.maintenance.repository.FieldTechnicianRepository;
 import pt.ua.tqs.barkito.maintenance.repository.TicketNoteRepository;
 import pt.ua.tqs.barkito.maintenance.repository.TicketRepository;
+import pt.ua.tqs.barkito.rules.application.RulesService;
+import pt.ua.tqs.barkito.rules.models.RulesOfUse;
 
 /** US-22: a Field Technician lists, annotates and closes their own tickets. */
 @ExtendWith(MockitoExtension.class)
@@ -87,6 +89,8 @@ class TicketServiceTechnicianTest {
 
   @Mock private ApplicationEventPublisher events;
 
+  @Mock private RulesService rulesOfUse;
+
   private TicketService service;
 
   @BeforeEach
@@ -99,8 +103,10 @@ class TicketServiceTechnicianTest {
             docks,
             boats,
             MaintenanceRules.DEFAULT,
+            rulesOfUse,
             Clock.fixed(NINE_FORTY, ZONE),
             events);
+    when(rulesOfUse.current()).thenReturn(RulesOfUse.DEFAULT);
     when(technicians.findByIdpSubject(TIAGO_SUBJECT)).thenReturn(Optional.of(TIAGO));
     when(boats.findById(B_12.id())).thenReturn(Optional.of(B_12));
     when(boats.findById(B_03.id())).thenReturn(Optional.of(B_03));

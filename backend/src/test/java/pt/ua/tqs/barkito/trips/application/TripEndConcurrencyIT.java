@@ -32,8 +32,8 @@ import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.payments.application.DepositService;
 import pt.ua.tqs.barkito.payments.models.PaymentKind;
 import pt.ua.tqs.barkito.payments.repository.PaymentRepository;
+import pt.ua.tqs.barkito.rules.models.RulesOfUse;
 import pt.ua.tqs.barkito.trips.models.Trip;
-import pt.ua.tqs.barkito.trips.models.TripRules;
 import pt.ua.tqs.barkito.trips.models.TripStatus;
 import pt.ua.tqs.barkito.trips.repository.TripRepository;
 
@@ -78,7 +78,11 @@ class TripEndConcurrencyIT {
     Trip trip =
         trips.save(
             Trip.start(
-                subject, boat.id(), BoatType.STANDARD, UNLOCKED, TripRules.DEFAULT.maxMinutes()));
+                subject,
+                boat.id(),
+                BoatType.STANDARD,
+                UNLOCKED,
+                RulesOfUse.DEFAULT.maxTripMinutes()));
     deposits.hold(subject, trip.id(), BoatType.STANDARD);
     return subject;
   }

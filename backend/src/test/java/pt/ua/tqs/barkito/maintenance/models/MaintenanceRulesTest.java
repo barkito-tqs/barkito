@@ -10,11 +10,10 @@ import org.junit.jupiter.api.Test;
 class MaintenanceRulesTest {
 
   @Test
-  void theDefaultsAreFiveOpenTicketsTheDefaultHoursAndTheBr18Slas() {
+  void theDefaultsAreFiveOpenTicketsAndTheBr18Slas() {
     MaintenanceRules rules = MaintenanceRules.DEFAULT;
 
     assertThat(rules.maxOpenTicketsPerTechnician()).isEqualTo(5);
-    assertThat(rules.operatingHours()).isEqualTo(OperatingHours.DEFAULT);
     for (TicketType type : TicketType.values()) {
       assertThat(rules.slaPolicyFor(type)).isEqualTo(SlaPolicy.DEFAULTS.get(type));
     }
@@ -25,16 +24,16 @@ class MaintenanceRulesTest {
     Map<TicketType, SlaPolicy> policies = new EnumMap<>(SlaPolicy.DEFAULTS);
     policies.remove(TicketType.TOW);
 
-    assertThatThrownBy(() -> new MaintenanceRules(5, OperatingHours.DEFAULT, policies))
+    assertThatThrownBy(() -> new MaintenanceRules(5, policies))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("TOW");
   }
 
   @Test
   void aTechnicianMustBeAbleToHoldAtLeastOneTicket() {
-    assertThatThrownBy(() -> new MaintenanceRules(0, OperatingHours.DEFAULT, SlaPolicy.DEFAULTS))
+    assertThatThrownBy(() -> new MaintenanceRules(0, SlaPolicy.DEFAULTS))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThat(new MaintenanceRules(1, OperatingHours.DEFAULT, SlaPolicy.DEFAULTS))
+    assertThat(new MaintenanceRules(1, SlaPolicy.DEFAULTS))
         .extracting(MaintenanceRules::maxOpenTicketsPerTechnician)
         .isEqualTo(1);
   }

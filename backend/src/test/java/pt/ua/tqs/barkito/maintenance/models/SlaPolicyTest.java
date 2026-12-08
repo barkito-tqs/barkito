@@ -10,6 +10,7 @@ import java.time.ZoneId;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import pt.ua.tqs.barkito.rules.models.OperatingHours;
 
 /** BR18: SLA deadlines, counted only within the operating hours (BR6) except for towing. */
 class SlaPolicyTest {

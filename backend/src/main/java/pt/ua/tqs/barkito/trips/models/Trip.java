@@ -26,6 +26,9 @@ import pt.ua.tqs.barkito.fleet.models.BoatType;
 @Table(name = "trip")
 public class Trip {
 
+  /** BR12: how long before the maximum the end user gets the first warning. */
+  public static final Duration WARNING_BEFORE_MAX = Duration.ofMinutes(10);
+
   @Id private UUID id;
 
   @Column(name = "customer_id", nullable = false)
@@ -158,7 +161,7 @@ public class Trip {
   /**
    * BR12: the warning the end user is owed now, if any: {@link OvertimeWarning#LIMIT_REACHED} once
    * the trip reaches its maximum, otherwise {@link OvertimeWarning#APPROACHING} once it is {@link
-   * TripRules#WARNING_BEFORE_MAX} from it. Each is owed once, and an ended trip owes none.
+   * #WARNING_BEFORE_MAX} from it. Each is owed once, and an ended trip owes none.
    */
   public Optional<OvertimeWarning> dueWarning(Instant now) {
     if (status != TripStatus.IN_PROGRESS) {
@@ -169,8 +172,7 @@ public class Trip {
     if (elapsed.compareTo(max) >= 0) {
       return warnedLimitAt == null ? Optional.of(OvertimeWarning.LIMIT_REACHED) : Optional.empty();
     }
-    if (elapsed.compareTo(max.minus(TripRules.WARNING_BEFORE_MAX)) >= 0
-        && warnedApproachingAt == null) {
+    if (elapsed.compareTo(max.minus(WARNING_BEFORE_MAX)) >= 0 && warnedApproachingAt == null) {
       return Optional.of(OvertimeWarning.APPROACHING);
     }
     return Optional.empty();

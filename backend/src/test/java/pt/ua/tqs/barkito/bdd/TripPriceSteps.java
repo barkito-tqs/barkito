@@ -10,11 +10,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.rules.models.RulesOfUse;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.ReservationExpiredException;
 import pt.ua.tqs.barkito.trips.models.ReservationStatus;
 import pt.ua.tqs.barkito.trips.models.TripPrice;
-import pt.ua.tqs.barkito.trips.models.TripRules;
 
 /**
  * Steps for trip_price.feature (US-18, BRK-56) and the prices of overtime.feature (BRK-65). They
@@ -45,7 +45,7 @@ public class TripPriceSteps {
         TripPrice.of(
             BoatType.valueOf(type),
             minutesAndSeconds(lasted),
-            TripRules.DEFAULT.maxMinutes(),
+            RulesOfUse.DEFAULT.maxTripMinutes(),
             TripPrice.NO_HOLD_FEE);
   }
 
@@ -90,7 +90,7 @@ public class TripPriceSteps {
         TripPrice.of(
             reservation.boatType(),
             minutesAndSeconds(lasted),
-            TripRules.DEFAULT.maxMinutes(),
+            RulesOfUse.DEFAULT.maxTripMinutes(),
             reservation.holdFeeCents());
   }
 

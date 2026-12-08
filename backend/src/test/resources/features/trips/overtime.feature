@@ -3,7 +3,7 @@ Feature: Overtime
   As an end user, I want to be warned before my trip reaches the maximum duration,
   so that I can avoid paying overtime.
 
-  @BR12
+  @BR12 @BRK-1476
   Scenario Outline: Minutes past the maximum are charged as overtime, shown apart
     When a trip on a <type> boat with a maximum of 90 minutes lasts <lasted>
     Then the trip charges <unlock> € to unlock, <normal> minutes for <normalCost> € and <overtime> minutes of overtime for <overtimeCost> €
@@ -14,7 +14,7 @@ Feature: Overtime
       | STANDARD | 95:00  | 1.00   | 90     | 45.00      | 5        | 3.75         |
       | XL       | 95:00  | 2.00   | 90     | 90.00      | 5        | 7.50         |
 
-  @BR12
+  @BR12 @BRK-1477
   Scenario: The end user is warned 10 minutes before the maximum and at the maximum
     Given an end user started a trip on a STANDARD boat with a maximum of 90 minutes at 10:00
     When the trips are checked for overtime warnings at 11:19:59

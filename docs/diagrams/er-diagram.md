@@ -18,7 +18,7 @@ The source is [`er-diagram.dbml`](er-diagram.dbml). To update the image, paste i
 
 ## What exists now
 
-The Flyway migrations in `backend/src/main/resources/db/migration` create 11 of the tables, one script per module:
+The Flyway migrations in `backend/src/main/resources/db/migration` create 13 of the tables, one script per module:
 
 | Script | Tables |
 |---|---|
@@ -33,8 +33,9 @@ The Flyway migrations in `backend/src/main/resources/db/migration` create 11 of 
 | `V9__hold_fee.sql` | `payment.reservation_id`, kind `HOLD_FEE` and status `PENDING` (US-19: the hold fee of a reservation that ended without a trip); `payment.trip_id` becomes nullable, and exactly one of the two is set |
 | `V11__trip_overtime.sql` | `trip.max_minutes` (default 90), `warned_approaching_at`, `warned_limit_at`, and the price breakdown `unlock_cents`, `normal_minutes`, `minutes_cents`, `overtime_minutes`, `overtime_cents`, `hold_fee_cents` (US-20, BR12: the maximum a trip started with, when its end user was warned, and its price shown apart) |
 | `V12__trip_overtime_checks.sql` | drops the default of `trip.max_minutes` and checks that it is more than 10, that the price breakdown is stored whole or not at all, and that it adds up to `price_cents` (BRK-65) |
+| `V16__rules.sql` | `usage_rules` (one row: `max_trip_minutes`, `opens_at`, `closes_at`, `updated_at`) and `boat_type_rules` (`type_code`, `min_driver_age`), seeded with the defaults and checked against the limits of the rules of use (US-26: BR1, BR6, BR8, BR12) |
 
-The other tables in the DBML (`telemetry_reading`, `problem_report`, `sla_policy`, `usage_rules`, `boat_type_rules`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
+The other tables in the DBML (`telemetry_reading`, `problem_report`, `sla_policy`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
 
 ## Tables by module
 
@@ -48,7 +49,7 @@ The "Tables" column is the target; the ones marked (planned) do not exist yet.
 | Trips | `reservation`, `trip`; `problem_report` (planned) | US-09 to US-15, US-38 |
 | Payments | `payment` (debt in `customer.debt_cents`) | US-16 to US-20 |
 | Maintenance | `field_technician` (with its assigned `dock_id`), `ticket`, `ticket_note`; `sla_policy` (planned) | US-21 to US-25, US-28, US-39 |
-| Rules | `usage_rules`, `boat_type_rules` (planned; minimum age and prices per boat type) | US-26 |
+| Rules | `usage_rules`, `boat_type_rules` (in code with the columns of US-26; the other columns planned) | US-26 |
 | Extensions | `promotion`, `points_entry`, `trip_discount` (planned; the points balance is the sum of `points_entry`) | US-33 to US-36 |
 
 ## Constraints the database must guard
@@ -87,6 +88,8 @@ The migrations follow the code, which reached some tables before the stories tha
 | `boat.unlock_code`, `boat.last_reading_at` | absent | in the DBML | Added with US-12 and US-07. |
 | `ticket.arrived_at`, `ticket.problem_report_id` | absent | in the DBML | Added with US-25 and US-38. |
 | `ticket_note.text` | `varchar(1000)` | `varchar` | A length limit on a note. |
+| `usage_rules` | `id`, `max_trip_minutes`, `opens_at`, `closes_at`, `updated_at` | also the hold, battery thresholds and maximum of open tickets | US-26 sets only the maximum trip, the hours and the minimum ages; the other values stay code constants until a story lets someone change them. |
+| `boat_type_rules` | `type_code`, `min_driver_age` | also the prices, deposit and recovery fee | The prices stay on `BoatType` until a story lets the client change them. |
 
 ## Names agreed with the class diagram
 

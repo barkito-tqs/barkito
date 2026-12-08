@@ -80,6 +80,9 @@ class SecurityConfig {
                     // US-22: a Field Technician works on their own tickets
                     .requestMatchers("/api/v1/technician/**")
                     .hasRole(Role.TECHNICIAN.name())
+                    // US-26: the client manager sets the rules of use
+                    .requestMatchers("/api/v1/rules-of-use")
+                    .hasRole(Role.CLIENT_MANAGER.name())
                     .anyRequest()
                     .denyAll())
         .oauth2ResourceServer(

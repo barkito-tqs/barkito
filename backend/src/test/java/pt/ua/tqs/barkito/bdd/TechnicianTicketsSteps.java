@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.assertj.core.api.Assertions;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -37,6 +38,7 @@ import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
 import pt.ua.tqs.barkito.maintenance.models.TicketType;
 import pt.ua.tqs.barkito.maintenance.repository.FieldTechnicianRepository;
 import pt.ua.tqs.barkito.maintenance.repository.TicketRepository;
+import pt.ua.tqs.barkito.rules.application.RulesService;
 import pt.ua.tqs.barkito.telemetry.adapter.simulator.SimulatedTelemetrySource;
 
 /**
@@ -63,6 +65,8 @@ public class TechnicianTicketsSteps {
   private final ScenarioFleet fleet;
   private final MaintenanceRules rules;
   private final TestClock clock;
+
+  @Autowired private RulesService rulesOfUse;
 
   /** The ticket each scenario gave each boat; a boat may get more tickets later. */
   private final Map<String, UUID> ticketOfBoat = new HashMap<>();
@@ -110,7 +114,7 @@ public class TechnicianTicketsSteps {
                 me.id(),
                 today(time),
                 rules.slaPolicyFor(ticketType),
-                rules.operatingHours(),
+                rulesOfUse.current().operatingHours(),
                 clock.getZone()));
     ticketOfBoat.put(code, ticket.id());
   }

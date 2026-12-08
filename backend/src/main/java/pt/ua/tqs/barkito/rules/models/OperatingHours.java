@@ -1,4 +1,4 @@
-package pt.ua.tqs.barkito.maintenance.models;
+package pt.ua.tqs.barkito.rules.models;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -8,8 +8,8 @@ import java.time.ZonedDateTime;
 import java.util.Objects;
 
 /**
- * The daily operating hours (BR6), during which the SLA clock of most tickets runs (BR18). The
- * client will set them in the rules of use (US-26); until then the defaults apply.
+ * The daily operating hours (BR6), during which boats can be reserved and the SLA clock of most
+ * tickets runs (BR18). They are set by the client in the rules of use (US-26).
  */
 public record OperatingHours(LocalTime opensAt, LocalTime closesAt) {
 

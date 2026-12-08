@@ -25,8 +25,9 @@ import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStateChanged;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
-import pt.ua.tqs.barkito.maintenance.models.OperatingHours;
 import pt.ua.tqs.barkito.payments.application.HoldFeeService;
+import pt.ua.tqs.barkito.rules.application.RulesService;
+import pt.ua.tqs.barkito.rules.models.RulesOfUse;
 import pt.ua.tqs.barkito.trips.models.CustomerProfile;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.ReservationEndReason;
@@ -51,12 +52,6 @@ public class ReservationService {
   /** The unique index that holds one ACTIVE reservation per customer (BR3). */
   private static final String ONE_ACTIVE_PER_CUSTOMER = "reservation_one_active_per_customer";
 
-  /** BR6: the boats operate 08:00 to 22:00 until the client sets other hours (US-26). */
-  private static final OperatingHours HOURS = OperatingHours.DEFAULT;
-
-  /** BR6: the last minute a reservation is accepted, so its hold ends by closing time (21:45). */
-  static final LocalTime LAST_RESERVATION = HOURS.closesAt().minus(Reservation.HOLD);
-
   private final ReservationRepository reservations;
   private final BoatService boats;
   private final CustomerProfiles profiles;
@@ -64,6 +59,7 @@ public class ReservationService {
   private final HoldFeeService holdFees;
   private final Clock clock;
   private final ApplicationEventPublisher events;
+  private final RulesService rulesOfUse;
 
   public ReservationService(
       ReservationRepository reservations,
@@ -72,7 +68,8 @@ public class ReservationService {
       CustomerService customers,
       HoldFeeService holdFees,
       Clock clock,
-      ApplicationEventPublisher events) {
+      ApplicationEventPublisher events,
+      RulesService rulesOfUse) {
     this.reservations = reservations;
     this.boats = boats;
     this.profiles = profiles;
@@ -80,6 +77,7 @@ public class ReservationService {
     this.holdFees = holdFees;
     this.clock = clock;
     this.events = events;
+    this.rulesOfUse = rulesOfUse;
   }
 
   /**
@@ -106,8 +104,9 @@ public class ReservationService {
     checkPayment(customerId);
     CustomerProfile profile = profiles.profileOf(customerId);
     checkExpiredReservations(customerId, localNow.toLocalDate());
-    checkHours(localNow.toLocalTime());
-    checkAge(profile, boat.type(), localNow.toLocalDate());
+    RulesOfUse rules = rulesOfUse.current();
+    checkHours(localNow.toLocalTime(), rules);
+    checkAge(profile, boat.type(), localNow.toLocalDate(), rules);
 
     Boat reserved = boats.reserve(boatId);
     try {
@@ -276,23 +275,28 @@ public class ReservationService {
     }
   }
 
-  /** BR6: from opening time up to and including the minute 21:45. */
-  private static void checkHours(LocalTime time) {
+  /**
+   * BR6: from the opening time the client set up to and including the last reservation minute, one
+   * hold before closing (21:45 with the default hours).
+   */
+  private static void checkHours(LocalTime time, RulesOfUse rules) {
     LocalTime minute = time.truncatedTo(ChronoUnit.MINUTES);
-    if (minute.isBefore(HOURS.opensAt()) || minute.isAfter(LAST_RESERVATION)) {
+    LocalTime opensAt = rules.operatingHours().opensAt();
+    LocalTime lastReservation = rules.lastReservationAt();
+    if (minute.isBefore(opensAt) || minute.isAfter(lastReservation)) {
       throw new ReservationRefusedException(
-          "BR6",
-          "Reservations are accepted from %s to %s.".formatted(HOURS.opensAt(), LAST_RESERVATION));
+          "BR6", "Reservations are accepted from %s to %s.".formatted(opensAt, lastReservation));
     }
   }
 
-  /** BR1: the customer is at least the minimum age of the boat type today. */
-  private static void checkAge(CustomerProfile profile, BoatType type, LocalDate today) {
-    if (profile.ageOn(today) < type.minimumAge()) {
+  /** BR1: the customer is at least the minimum age the client set for the boat type, today. */
+  private static void checkAge(
+      CustomerProfile profile, BoatType type, LocalDate today, RulesOfUse rules) {
+    int minimumAge = rules.minDriverAge(type);
+    if (profile.ageOn(today) < minimumAge) {
       throw new ReservationRefusedException(
           "BR1",
-          "You must be at least %d to reserve a %s boat."
-              .formatted(type.minimumAge(), type.name()));
+          "You must be at least %d to reserve a %s boat.".formatted(minimumAge, type.name()));
     }
   }
 }
