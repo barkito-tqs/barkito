@@ -2,8 +2,9 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   ApiError,
   changeRulesOfUse,
+  changeSlaHours,
   loadRulesOfUse,
-  updateSlaHours,
+  loadSlaDeadlines,
   useStore,
   type Settings,
 } from '../../api/store';
@@ -35,6 +36,7 @@ function rulesOfUseOf(settings: Settings): RulesOfUse {
 export function Rules() {
   const settings = useStore((s) => s.settings);
   const loadError = useStore((s) => s.rulesOfUseError);
+  const slaLoadError = useStore((s) => s.slaDeadlinesError);
   const saved = rulesOfUseOf(settings);
   // The results live here: saving changes the saved values, which remounts the form.
   const [tripsResult, setTripsResult] = useState<Result>(null);
@@ -42,6 +44,7 @@ export function Rules() {
 
   useEffect(() => {
     void loadRulesOfUse();
+    void loadSlaDeadlines();
   }, []);
 
   return (
@@ -52,6 +55,7 @@ export function Rules() {
         lead="The rules the city sets for the service. Barkito enforces them on every reservation, unlock and ticket."
       />
       {loadError && <Alert tone="danger">{loadError}</Alert>}
+      {slaLoadError && <Alert tone="danger">{slaLoadError}</Alert>}
 
       <div className="grid-2">
         {/* A new form whenever the saved rules change, so the draft starts from them. */}
@@ -198,15 +202,26 @@ function TripsForm({ saved, result, onResult: setResult }: FormProps<RulesOfUse>
   );
 }
 
-/** US-28 (mock until it is built): the SLA deadline of each ticket type. */
+/** US-28: the SLA deadline of each ticket type, shown in hours and saved to the API in minutes. */
 function SlaForm({ saved, result, onResult: setResult }: FormProps<Record<TicketType, number>>) {
   const [draft, setDraft] = useState(saved);
+  const [saving, setSaving] = useState(false);
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
-    updateSlaHours(draft);
-    setResult({ tone: 'ok', text: 'Saved. The new deadlines apply to the next tickets.' });
+    setSaving(true);
+    try {
+      await changeSlaHours(draft);
+      setResult({ tone: 'ok', text: 'Saved. The new deadlines apply to the next tickets.' });
+    } catch (e) {
+      setResult({
+        tone: 'danger',
+        text: e instanceof ApiError ? e.message : 'Something went wrong.',
+      });
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -239,7 +254,7 @@ function SlaForm({ saved, result, onResult: setResult }: FormProps<Record<Ticket
         opened afterwards.
       </p>
       <div>
-        <button type="submit" className="btn btn-primary" disabled={!dirty}>
+        <button type="submit" className="btn btn-primary" disabled={!dirty || saving}>
           Save SLA Deadlines
         </button>
       </div>
