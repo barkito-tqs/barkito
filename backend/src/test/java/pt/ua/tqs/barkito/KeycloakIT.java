@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.JWTParser;
 import dasniko.testcontainers.keycloak.KeycloakContainer;
@@ -79,6 +80,7 @@ class KeycloakIT extends ApiIntegrationTest {
   }
 
   @Test
+  @Requirement("BRK-47")
   void theFirstRequestOfAKeycloakEndUserCreatesTheProfileFromTheToken() {
     anonymous()
         .header(HttpHeaders.AUTHORIZATION, bearer("user-minor"))
@@ -99,6 +101,7 @@ class KeycloakIT extends ApiIntegrationTest {
    * the sample data of the dev profile may have given her a card and a trip. Her token is read.
    */
   @Test
+  @Requirement("BRK-47")
   void theTokenOfAnaSilvaCarriesTheClaimsTheProfileIsBuiltFrom() throws ParseException {
     JWTClaimsSet claims = JWTParser.parse(token("user")).getJWTClaimsSet();
 
@@ -111,6 +114,7 @@ class KeycloakIT extends ApiIntegrationTest {
   }
 
   @Test
+  @Requirement("BRK-41")
   void theOperatorHasNoEndUserRoleAndCreatesNoProfile() throws ParseException {
     String operatorToken = token("operator", STAFF_PASSWORD);
 
@@ -143,6 +147,7 @@ class KeycloakIT extends ApiIntegrationTest {
   }
 
   @Test
+  @Requirement("BRK-47")
   void aRequestWithoutATokenIsRefused() {
     anonymous().get(END_USER_ENDPOINT).then().statusCode(401);
   }

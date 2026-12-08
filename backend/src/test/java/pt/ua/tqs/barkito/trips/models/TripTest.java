@@ -3,12 +3,14 @@ package pt.ua.tqs.barkito.trips.models;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 
+@Requirement("BRK-53")
 class TripTest {
 
   private static final Instant UNLOCKED = Instant.parse("2026-11-30T10:00:00Z");
@@ -24,6 +26,7 @@ class TripTest {
   }
 
   @Test
+  @Requirement("BRK-52")
   void aTripKeepsHowManyPeopleAreOnBoard() {
     Trip trip =
         Trip.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED, MAX_MINUTES, 3);
@@ -32,6 +35,7 @@ class TripTest {
   }
 
   @Test
+  @Requirement("BRK-52")
   void aTripCarriesAtLeastItsDriver() {
     assertThatThrownBy(
             () ->
@@ -41,6 +45,7 @@ class TripTest {
   }
 
   @Test
+  @Requirement("BRK-52")
   void aNewTripIsInProgress() {
     Trip trip = aTrip();
 
@@ -63,6 +68,7 @@ class TripTest {
   }
 
   @Test
+  @Requirement("BRK-56")
   void endingATripStoresItsPriceBreakdown() {
     Trip trip = aTrip();
 
@@ -73,6 +79,7 @@ class TripTest {
   }
 
   @Test
+  @Requirement("BRK-65")
   void aNewTripKeepsItsMaximum() {
     Trip trip = Trip.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED, 60, 1);
 
@@ -90,6 +97,7 @@ class TripTest {
   }
 
   @Test
+  @Requirement("BRK-56")
   void aTripFromAReservationAddsItsHoldFeeToThePrice() {
     Reservation reservation =
         Reservation.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED);
@@ -105,6 +113,7 @@ class TripTest {
   }
 
   @Test
+  @Requirement("BRK-52")
   void onlyAConvertedReservationStartsATrip() {
     Reservation active =
         Reservation.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED);
@@ -114,11 +123,13 @@ class TripTest {
   }
 
   @Test
+  @Requirement("BRK-65")
   void noWarningBeforeTenMinutesToTheMaximum() {
     assertThat(aTrip().dueWarning(after(79, 59))).isEmpty();
   }
 
   @Test
+  @Requirement("BRK-65")
   void warnedTenMinutesBeforeTheMaximum() {
     Trip trip = aTrip();
 
@@ -128,6 +139,7 @@ class TripTest {
   }
 
   @Test
+  @Requirement("BRK-65")
   void warnedAtTheMaximum() {
     Trip trip = aTrip();
     trip.warn(OvertimeWarning.APPROACHING, after(80, 0));
@@ -138,6 +150,7 @@ class TripTest {
   }
 
   @Test
+  @Requirement("BRK-65")
   void aLateCheckSendsOnlyTheLimitWarning() {
     Trip trip = aTrip();
 
@@ -147,6 +160,7 @@ class TripTest {
   }
 
   @Test
+  @Requirement("BRK-65")
   void anEndedTripIsNotWarned() {
     Trip trip = aTrip();
     trip.end(BERTH, after(85, 0), TripPrice.NO_HOLD_FEE);

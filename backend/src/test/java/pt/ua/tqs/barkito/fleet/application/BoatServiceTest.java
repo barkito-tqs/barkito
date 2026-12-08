@@ -7,6 +7,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +26,7 @@ import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 
 @ExtendWith(MockitoExtension.class)
+@Requirement("BRK-42")
 class BoatServiceTest {
 
   private static final UUID DOCK = UUID.randomUUID();
@@ -74,6 +76,7 @@ class BoatServiceTest {
   }
 
   @Test
+  @Requirement("BRK-51")
   void releasePublishesTheStateChange() {
     UUID id = UUID.randomUUID();
     Boat reserved = Boat.restore(id, "B-12", BoatType.STANDARD, DOCK, BoatState.RESERVED, null);

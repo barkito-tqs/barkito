@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.ua.tqs.barkito.accounts.adapter.security.TestRoles.as;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.RequestDispatcher;
 import java.time.Instant;
@@ -87,6 +88,7 @@ import pt.ua.tqs.barkito.trips.models.Trip;
   SlaDeadlineController.class
 })
 @Import(SecuredWebMvcTestConfig.class)
+@Requirement("BRK-41")
 class EndpointAuthorizationTest {
 
   private static final UUID ID = UUID.fromString("7c9e6679-7425-40de-944b-e07fc1f90ae7");

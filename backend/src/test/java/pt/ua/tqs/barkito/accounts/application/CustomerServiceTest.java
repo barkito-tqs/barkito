@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -73,6 +74,7 @@ class CustomerServiceTest {
   }
 
   @Test
+  @Requirement("BRK-47")
   void theFirstRequestRegistersTheAccountWithTheProfileOfTheToken() {
     Customer account = service.findOrRegister(ANA);
 
@@ -84,6 +86,7 @@ class CustomerServiceTest {
   }
 
   @Test
+  @Requirement("BRK-47")
   void laterRequestsReturnTheSameAccountAndDoNotChangeIt() {
     Customer first = service.findOrRegister(ANA);
 
@@ -99,6 +102,7 @@ class CustomerServiceTest {
   }
 
   @Test
+  @Requirement("BRK-47")
   void findReturnsAnAccountThatWasRegistered() {
     Customer registered = service.findOrRegister(ANA);
 
@@ -106,6 +110,7 @@ class CustomerServiceTest {
   }
 
   @Test
+  @Requirement("BRK-47")
   void findOfASubjectThatNeverMadeARequestFails() {
     assertThatThrownBy(() -> service.find("sub-nobody")).isInstanceOf(NoSuchElementException.class);
   }

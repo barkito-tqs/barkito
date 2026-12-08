@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -55,6 +56,7 @@ import pt.ua.tqs.barkito.trips.repository.TripRepository;
 
 /** US-12: an end user unlocks a boat, reserved or not, with the code below its QR code. */
 @ExtendWith(MockitoExtension.class)
+@Requirement("BRK-52")
 class UnlockServiceTest {
 
   private static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");
@@ -186,6 +188,7 @@ class UnlockServiceTest {
   }
 
   @Test
+  @Requirement("BRK-55")
   void anAvailableBoatIsUnlockedAfterItsDepositIsHeld() {
     Boat boat = availableBoat();
 
@@ -485,6 +488,7 @@ class UnlockServiceTest {
   }
 
   @Test
+  @Requirement("BRK-55")
   void aDeclinedDepositSendsNoCommand() {
     availableBoat();
     doThrow(new DepositDeclinedException("declined"))
@@ -497,6 +501,7 @@ class UnlockServiceTest {
   }
 
   @Test
+  @Requirement("BRK-55")
   void aBoatThatDoesNotAnswerReleasesTheDeposit() {
     availableBoat();
     doThrow(new BoatCommandTimeoutException(BOAT_CODE, "unlock"))
@@ -509,6 +514,7 @@ class UnlockServiceTest {
   }
 
   @Test
+  @Requirement("BRK-55")
   void aBoatThatRefusesReleasesTheDeposit() {
     availableBoat();
     doThrow(new BoatCommandRejectedException(BOAT_CODE, "unlock", "LOW_BATTERY"))

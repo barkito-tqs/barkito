@@ -5,6 +5,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -15,6 +16,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
 
 @ExtendWith(MockitoExtension.class)
+@Requirement("BRK-57")
 class HoldFeeChargeJobTest {
 
   private static final UUID FIRST = UUID.randomUUID();

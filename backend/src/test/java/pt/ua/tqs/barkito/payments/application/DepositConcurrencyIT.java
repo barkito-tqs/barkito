@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.payments.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -35,6 +36,7 @@ import pt.ua.tqs.barkito.payments.repository.PaymentRepository;
  */
 @SpringBootTest
 @ImportTestcontainers(PostgresTestcontainer.class)
+@Requirement("BRK-55")
 class DepositConcurrencyIT {
 
   private static final int ATTEMPTS = 8;

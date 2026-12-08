@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,7 @@ import pt.ua.tqs.barkito.accounts.models.Role;
 import pt.ua.tqs.barkito.trips.application.UnlockAttempts;
 
 /** US-12 over HTTP: an end user unlocks a boat with the code below its QR code. */
+@Requirement("BRK-52")
 class UnlockApiIT extends ApiIntegrationTest {
 
   /** The code printed below the boat's QR code, as the operator sees it to print it. */

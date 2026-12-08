@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -22,6 +23,7 @@ import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 
 @ExtendWith(MockitoExtension.class)
+@Requirement("BRK-46")
 class AvailableBoatServiceTest {
 
   @Mock private BoatRepository boats;

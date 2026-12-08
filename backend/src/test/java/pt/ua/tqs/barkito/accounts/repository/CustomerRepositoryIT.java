@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.accounts.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -17,6 +18,7 @@ import pt.ua.tqs.barkito.accounts.models.Customer;
 
 @DataJpaTest
 @ImportTestcontainers(PostgresTestcontainer.class)
+@Requirement("BRK-47")
 class CustomerRepositoryIT {
 
   @Autowired private CustomerRepository customers;
@@ -90,6 +92,7 @@ class CustomerRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-54")
   void storesThePaymentMethodAndTheMonthItExpires() {
     String subject = aSubject();
     register(UUID.randomUUID(), subject);

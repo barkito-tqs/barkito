@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -50,6 +51,7 @@ import pt.ua.tqs.barkito.rules.models.RulesOfUse;
 /** US-22: a Field Technician lists, annotates and closes their own tickets. */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
+@Requirement("BRK-59")
 class TicketServiceTechnicianTest {
 
   private static final ZoneId ZONE = ZoneId.of("Europe/Lisbon");
@@ -281,6 +283,7 @@ class TicketServiceTechnicianTest {
   }
 
   @Test
+  @Requirement("BRK-66")
   void aTicketPastItsDeadlineIsMarkedOverdueAndTheOperatorIsAlertedOnce() {
     Ticket charge = ticket(TicketType.CHARGE, TIAGO, TicketStatus.OPEN);
     charge = overdueBy(charge);

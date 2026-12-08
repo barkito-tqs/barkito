@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.nullValue;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,7 @@ import pt.ua.tqs.barkito.ApiIntegrationTest;
 import pt.ua.tqs.barkito.accounts.models.Role;
 
 /** US-04, US-05, US-06 over HTTP: the operator registers docks and boats and activates them. */
+@Requirement("BRK-42")
 class FleetApiIT extends ApiIntegrationTest {
 
   @Test
@@ -32,6 +34,7 @@ class FleetApiIT extends ApiIntegrationTest {
   }
 
   @Test
+  @Requirement("BRK-44")
   void aBoatPluggedInAtADockIsActivatedInTheChosenBerthAndBecomesAvailable() {
     UUID dock = registerDock();
     String code = newBoatCode();
@@ -47,6 +50,7 @@ class FleetApiIT extends ApiIntegrationTest {
 
   /** US-06: retired for a reason, the boat leaves its berth, and both are stored. */
   @Test
+  @Requirement("BRK-48")
   void aRetiredBoatLeavesItsBerthAndKeepsItsReason() {
     UUID boat = availableBoat();
     as(Role.OPERATOR).post("/api/v1/boats/{id}/deactivation", boat).then().statusCode(200);
@@ -67,6 +71,7 @@ class FleetApiIT extends ApiIntegrationTest {
   }
 
   @Test
+  @Requirement("BRK-44")
   void aBoatThatHasNotReportedADockCannotBeActivated() {
     UUID dock = registerDock();
     UUID boat = registerBoat(newBoatCode(), dock);
@@ -106,6 +111,7 @@ class FleetApiIT extends ApiIntegrationTest {
   }
 
   @Test
+  @Requirement("BRK-43")
   void aDockWithMoreThanTenBerthsIsRefused() {
     as(Role.OPERATOR)
         .body(
@@ -129,11 +135,13 @@ class FleetApiIT extends ApiIntegrationTest {
   }
 
   @Test
+  @Requirement("BRK-41")
   void theFleetNeedsAToken() {
     anonymous().get("/api/v1/boats").then().statusCode(401);
   }
 
   @Test
+  @Requirement("BRK-41")
   void anEndUserCannotRegisterABoat() {
     as(Role.END_USER)
         .body(Map.of("code", newBoatCode(), "type", "STANDARD", "homeDockId", UUID.randomUUID()))

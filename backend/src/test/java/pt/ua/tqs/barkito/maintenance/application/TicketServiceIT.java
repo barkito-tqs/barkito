@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.maintenance.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -50,6 +51,7 @@ import pt.ua.tqs.barkito.maintenance.repository.TicketRepository;
  */
 @SpringBootTest
 @ImportTestcontainers(PostgresTestcontainer.class)
+@Requirement("BRK-59")
 class TicketServiceIT {
 
   private static final int ROUNDS = 20;
@@ -109,6 +111,7 @@ class TicketServiceIT {
   }
 
   @Test
+  @Requirement("BRK-58")
   void aBoatChangeAndItsTicketCommitTogether() {
     BoatStatus fine = new BoatStatus(80, dock.id(), null, true, true, List.of());
     Boat boat = aBoat(BoatState.AVAILABLE, fine);
@@ -136,6 +139,7 @@ class TicketServiceIT {
    * to the maximum; the boat change waits, then sees the technician is full and picks someone else.
    */
   @Test
+  @Requirement("BRK-58")
   void aTicketWaitsForTheTechnicianBeforeCountingTheirOpenTickets() throws Exception {
     int maximum = rules.maxOpenTicketsPerTechnician();
     List<Boat> alreadyWaiting = new ArrayList<>();

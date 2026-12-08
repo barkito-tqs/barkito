@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.trips.adapter.websocket;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.lang.reflect.Type;
 import java.net.URI;
 import java.util.UUID;
@@ -33,6 +34,7 @@ import pt.ua.tqs.barkito.trips.port.TripNotifier;
  * BRK-65: an end user connected over WebSocket gets their own overtime warnings at {@value
  * #NOTICES}, and no one else's; a CONNECT without a valid token is refused.
  */
+@Requirement("BRK-65")
 class StompNotificationIT extends ApiIntegrationTest {
 
   private static final String NOTICES = "/user/queue/notices";

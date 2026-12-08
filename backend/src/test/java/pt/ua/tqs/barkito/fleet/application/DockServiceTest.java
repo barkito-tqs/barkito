@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -32,6 +33,7 @@ import pt.ua.tqs.barkito.fleet.repository.FreeBerthCount;
 
 /** US-04: registering docks and berths. */
 @ExtendWith(MockitoExtension.class)
+@Requirement("BRK-43")
 class DockServiceTest {
 
   private static final Position LOCATION = new Position(40.641817, -8.66465);
@@ -149,6 +151,7 @@ class DockServiceTest {
   }
 
   @Test
+  @Requirement("BRK-321")
   void addsBerthsThatContinueTheNumberingInService() {
     UUID dock = register("Old Market", 4).dock().id();
 
@@ -159,6 +162,7 @@ class DockServiceTest {
   }
 
   @Test
+  @Requirement("BRK-321")
   void acceptsBerthsUpTo10InTotal() {
     UUID dock = register("Old Market", 9).dock().id();
 
@@ -166,6 +170,7 @@ class DockServiceTest {
   }
 
   @Test
+  @Requirement("BRK-321")
   void refusesBerthsBeyond10InTotal() {
     UUID dock = register("Old Market", 9).dock().id();
 
@@ -177,6 +182,7 @@ class DockServiceTest {
 
   @ParameterizedTest
   @ValueSource(ints = {0, -1})
+  @Requirement("BRK-321")
   void refusesAddingFewerThan1Berth(int count) {
     UUID dock = register("Old Market", 4).dock().id();
 
@@ -185,6 +191,7 @@ class DockServiceTest {
   }
 
   @Test
+  @Requirement("BRK-321")
   void refusesAddingBerthsToADockThatDoesNotExist() {
     UUID unknown = UUID.randomUUID();
 
@@ -212,6 +219,7 @@ class DockServiceTest {
   }
 
   @Test
+  @Requirement("BRK-53")
   void listsEveryDockWithItsFreeBerthsAndZeroWhenNoneIsFree() {
     Dock full = docks.saveAndFlush(Dock.register("Fish Quay", "Aveiro", LOCATION));
     Dock open = docks.saveAndFlush(Dock.register("Old Market", "Aveiro", LOCATION));
@@ -223,6 +231,7 @@ class DockServiceTest {
   }
 
   @Test
+  @Requirement("BRK-53")
   void theNearestDockWithAFreeBerthSkipsACloserFullDock() {
     Position boat = new Position(40.6365, -8.6430);
     Dock closeButFull = docks.saveAndFlush(Dock.register("Fish Quay", "Aveiro", boat));
@@ -238,6 +247,7 @@ class DockServiceTest {
   }
 
   @Test
+  @Requirement("BRK-53")
   void thereIsNoNearestDockWhenNoBerthIsFree() {
     docks.saveAndFlush(Dock.register("Old Market", "Aveiro", LOCATION));
     when(berths.countFreeBerthsPerDock()).thenReturn(List.of());

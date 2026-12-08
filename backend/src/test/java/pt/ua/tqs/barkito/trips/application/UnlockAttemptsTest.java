@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.trips.application;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import pt.ua.tqs.barkito.bdd.TestClock;
 
 /** US-12: an account that types too many invalid unlock codes waits before trying again. */
+@Requirement("BRK-52")
 class UnlockAttemptsTest {
 
   private static final Instant TEN_O_CLOCK = Instant.parse("2026-12-08T10:00:00Z");
