@@ -36,8 +36,6 @@ import pt.ua.tqs.barkito.accounts.repository.CustomerRepository;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
-import pt.ua.tqs.barkito.trips.adapter.InMemoryCustomerProfiles;
-import pt.ua.tqs.barkito.trips.models.CustomerProfile;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.ReservationStatus;
 import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
@@ -45,8 +43,8 @@ import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
 /**
  * Steps of reserve_boat.feature (US-10). Each scenario acts as an end user of its own, because the
  * database is shared by every scenario. The payment method and the debt (BR2) are stored on the
- * customer's account (US-16); the birth date (BR1) comes from the temporary profiles until US-01.
- * Expired reservations are stored directly, since expiring them is BRK-51.
+ * customer's account (US-16); the birth date (BR1) is the one stored on it. Expired reservations
+ * are stored directly, since expiring them is BRK-51.
  */
 public class ReserveBoatSteps {
 
@@ -55,6 +53,9 @@ public class ReserveBoatSteps {
 
   /** A saved card that is still valid (BR2), with the fake gateway's test card expiry. */
   private static final YearMonth CARD_EXPIRY = YearMonth.of(2034, 12);
+
+  private static final LocalDate BIRTH_DATE = LocalDate.of(2001, 3, 4);
+  private static final Instant REGISTERED_AT = Instant.parse("2026-11-05T10:15:30Z");
 
   @Autowired private MockMvc mockMvc;
 
@@ -65,8 +66,6 @@ public class ReserveBoatSteps {
   @Autowired private ScenarioFleet fleet;
 
   @Autowired private BoatRepository boats;
-
-  @Autowired private InMemoryCustomerProfiles profiles;
 
   @Autowired private CustomerRepository customers;
 
@@ -103,7 +102,7 @@ public class ReserveBoatSteps {
 
   @Given("the user is {int} years old")
   public void theUserIsYearsOld(int age) {
-    profiles.register(customer, new CustomerProfile(today().minusYears(age)));
+    saveBirthDate(customer, today().minusYears(age));
   }
 
   @Given("the user has a debt of {bigdecimal} €")
@@ -116,14 +115,46 @@ public class ReserveBoatSteps {
     saveAccount(customer, false, 0);
   }
 
-  /** Stores the account as if the card had been saved through the wallet (US-16). */
-  private void saveAccount(String subject, boolean withCard, int debtCents) {
+  /** Stores the birth date on the account (BR1), keeping the card and the debt it already has. */
+  private void saveBirthDate(String subject, LocalDate birthDate) {
     Customer account =
-        customers.findByIdpSubject(subject).orElseGet(() -> Customer.register(subject));
+        customers
+            .findByIdpSubject(subject)
+            .orElseGet(
+                () ->
+                    Customer.register(
+                        subject, "Ana Silva", "ana@example.com", birthDate, REGISTERED_AT));
     customers.save(
         Customer.restore(
             account.id(),
             subject,
+            account.name(),
+            account.email(),
+            birthDate,
+            account.createdAt(),
+            account.gatewayCustomerId(),
+            account.paymentMethodId(),
+            account.paymentMethodExpiry(),
+            account.debtCents()));
+  }
+
+  /** Stores the account as if the card had been saved through the wallet (US-16). */
+  private void saveAccount(String subject, boolean withCard, int debtCents) {
+    Customer account =
+        customers
+            .findByIdpSubject(subject)
+            .orElseGet(
+                () ->
+                    Customer.register(
+                        subject, "Ana Silva", "ana@example.com", BIRTH_DATE, REGISTERED_AT));
+    customers.save(
+        Customer.restore(
+            account.id(),
+            subject,
+            account.name(),
+            account.email(),
+            account.birthDate(),
+            account.createdAt(),
             "cus_test",
             withCard ? "pm_test" : null,
             withCard ? CARD_EXPIRY : null,

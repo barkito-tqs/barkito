@@ -20,6 +20,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.context.ImportTestcontainers;
 import pt.ua.tqs.barkito.PostgresTestcontainer;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
+import pt.ua.tqs.barkito.bdd.DevTokens;
 import pt.ua.tqs.barkito.fleet.application.DockDetails;
 import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.Boat;
@@ -65,6 +66,7 @@ class TripEndConcurrencyIT {
   /** An end user on a trip in a boat that reports being at the dock. */
   private String aUserOnATripAt(UUID dock) {
     String subject = "user-" + UUID.randomUUID();
+    customers.findOrRegister(DevTokens.profileOf(subject));
     customers.linkGatewayCustomer(subject, "cus_test");
     customers.savePaymentMethod(subject, "pm_test", YearMonth.of(2034, 12));
     String code = "E-" + UUID.randomUUID().toString().substring(0, 8);

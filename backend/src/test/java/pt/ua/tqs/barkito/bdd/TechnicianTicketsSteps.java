@@ -48,8 +48,8 @@ import pt.ua.tqs.barkito.telemetry.adapter.simulator.SimulatedTelemetrySource;
  */
 public class TechnicianTicketsSteps {
 
-  /** The subject of the dev technician token ({@link DevTokens}). */
-  private static final String MY_SUBJECT = "dev-technician";
+  /** The idp subject of the seeded technician Tiago: the id of the Keycloak user technician. */
+  private static final String MY_SUBJECT = "50d03946-1de4-44a8-b4ca-743cf7594871";
 
   private static final int LOW_BATTERY_PERCENT = 12;
 
@@ -274,6 +274,6 @@ public class TechnicianTicketsSteps {
   }
 
   private MockHttpServletRequestBuilder asMe(MockHttpServletRequestBuilder request) {
-    return request.header(HttpHeaders.AUTHORIZATION, devTokens.bearer(Role.TECHNICIAN));
+    return request.header(HttpHeaders.AUTHORIZATION, devTokens.bearer(Role.TECHNICIAN, MY_SUBJECT));
   }
 }

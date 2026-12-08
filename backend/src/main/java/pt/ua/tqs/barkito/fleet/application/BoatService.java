@@ -16,6 +16,7 @@ import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStateChanged;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
+import pt.ua.tqs.barkito.fleet.models.BoatStatusRecorded;
 import pt.ua.tqs.barkito.fleet.models.BoatTransitionRefusedException;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.models.RetirementReason;
@@ -100,7 +101,14 @@ public class BoatService {
       jitter = READING_RETRY_JITTER_MILLIS)
   public Optional<Boat> recordStatus(String code, BoatStatus status) {
     String normalisedCode = code.trim().toUpperCase(Locale.ROOT);
-    return boats.findByCode(normalisedCode).map(boat -> change(boat, b -> b.applyStatus(status)));
+    return boats
+        .findByCode(normalisedCode)
+        .map(
+            boat -> {
+              Boat saved = change(boat, b -> b.applyStatus(status));
+              events.publishEvent(new BoatStatusRecorded(saved));
+              return saved;
+            });
   }
 
   /**

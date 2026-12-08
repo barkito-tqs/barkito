@@ -24,6 +24,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import pt.ua.tqs.barkito.PostgresTestcontainer;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
+import pt.ua.tqs.barkito.bdd.DevTokens;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.application.DockDetails;
 import pt.ua.tqs.barkito.fleet.application.DockService;
@@ -110,6 +111,7 @@ class ReservationConcurrencyIT {
   /** An end user with a valid card and no debt, so that BR2 lets them reserve (US-16). */
   private String aCustomerWhoCanPay() {
     String subject = "user-" + UUID.randomUUID();
+    customers.findOrRegister(DevTokens.profileOf(subject));
     customers.linkGatewayCustomer(subject, "cus_test");
     customers.savePaymentMethod(subject, "pm_test", YearMonth.of(2034, 12));
     return subject;

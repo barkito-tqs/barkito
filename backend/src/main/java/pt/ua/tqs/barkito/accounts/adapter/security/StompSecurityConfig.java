@@ -1,5 +1,6 @@
 package pt.ua.tqs.barkito.accounts.adapter.security;
 
+import java.util.List;
 import java.util.Map;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
@@ -37,8 +38,8 @@ class StompSecurityConfig implements WebSocketMessageBrokerConfigurer {
 
   private final JwtDecoder decoder;
 
-  StompSecurityConfig(JwtDecoder decoder) {
-    this.decoder = decoder;
+  StompSecurityConfig(List<TrustedIssuer> trustedIssuers) {
+    this.decoder = SecurityConfig.issuerDecoder(trustedIssuers);
   }
 
   @Override

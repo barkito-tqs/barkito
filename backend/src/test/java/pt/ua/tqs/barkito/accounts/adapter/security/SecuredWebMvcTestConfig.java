@@ -8,7 +8,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 
 /**
  * Brings the real filter chain into a {@code @WebMvcTest} slice. Requests authenticate with {@link
- * TestRoles#as}; any bearer token that reaches the decoder is rejected. It stays a
+ * TestRoles#as}; any bearer token that reaches the decoder of its issuer is rejected. It stays a
  * {@code @TestConfiguration} so component scanning never picks it up next to the dev decoder.
  */
 @TestConfiguration
@@ -16,9 +16,11 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 public class SecuredWebMvcTestConfig {
 
   @Bean
-  JwtDecoder rejectingJwtDecoder() {
-    return token -> {
-      throw new BadJwtException("No token is valid in a web slice test");
-    };
+  TrustedIssuer rejectingIssuer() {
+    JwtDecoder rejecting =
+        token -> {
+          throw new BadJwtException("No token is valid in a web slice test");
+        };
+    return new TrustedIssuer("web-slice-test", rejecting);
   }
 }

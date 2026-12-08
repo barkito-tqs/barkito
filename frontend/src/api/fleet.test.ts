@@ -5,6 +5,7 @@ import {
   getState,
   loadBoats,
   loadDocks,
+  receiveDashboardChange,
   registerBoat,
   retireBoat,
   type BoatResponse,
@@ -189,5 +190,27 @@ describe('a fleet page opened before the docks are loaded (BRK-678)', () => {
     expect(store.getState().boats).toEqual([
       expect.objectContaining({ id: MOORED.id, dockId: DOCK_ID, berth: 2 }),
     ]);
+  });
+  it('reloads the fleet once for the changes that arrive together (US-30)', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchMock = vi
+        .fn()
+        .mockImplementation((url: string) =>
+          Promise.resolve(reply(200, url.endsWith('/boats') ? [MOORED] : [FISH_MARKET])),
+        );
+      vi.stubGlobal('fetch', fetchMock);
+      await loadDocks();
+
+      receiveDashboardChange({ what: 'FLEET', subjectId: MOORED.id });
+      receiveDashboardChange({ what: 'FLEET', subjectId: MOORED.id });
+      receiveDashboardChange({ what: 'FLEET', subjectId: MOORED.id });
+      await vi.runAllTimersAsync();
+
+      const boatLoads = fetchMock.mock.calls.filter(([url]) => url === '/api/v1/boats');
+      expect(boatLoads).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

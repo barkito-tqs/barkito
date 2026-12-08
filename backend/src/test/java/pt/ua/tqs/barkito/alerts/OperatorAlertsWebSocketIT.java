@@ -25,16 +25,19 @@ import org.springframework.web.socket.messaging.WebSocketStompClient;
 import pt.ua.tqs.barkito.ApiIntegrationTest;
 import pt.ua.tqs.barkito.accounts.models.Role;
 import pt.ua.tqs.barkito.alerts.models.AlertType;
+import pt.ua.tqs.barkito.alerts.models.DashboardChange;
+import pt.ua.tqs.barkito.alerts.models.DashboardChanged;
 import pt.ua.tqs.barkito.alerts.models.OperatorAlert;
 import pt.ua.tqs.barkito.bdd.DevTokens;
 
 /**
- * US-24: an operator signed in over WebSocket gets the operator alerts; another role cannot
- * subscribe to them.
+ * US-24, US-30: an operator signed in over WebSocket gets the operator alerts and the dashboard
+ * changes; another role cannot subscribe to them.
  */
 class OperatorAlertsWebSocketIT extends ApiIntegrationTest {
 
   private static final String OPERATOR_ALERTS = "/topic/operator/alerts";
+  private static final String OPERATOR_DASHBOARD = "/topic/operator/dashboard";
   private static final long WAIT_SECONDS = 5;
   private static final long RETRY_MILLIS = 200;
   private static final int ATTEMPTS = 25;
@@ -68,17 +71,25 @@ class OperatorAlertsWebSocketIT extends ApiIntegrationTest {
             "The CHARGE ticket missed its deadline.",
             clock.instant());
 
-    // The in-memory broker sends no receipt for a subscription, so the alert is raised until the
-    // subscription is in place and the alert arrives.
-    Map<?, ?> alert = null;
-    for (int attempt = 0; alert == null && attempt < ATTEMPTS; attempt++) {
-      events.publishEvent(raised);
-      alert = received.poll(RETRY_MILLIS, TimeUnit.MILLISECONDS);
-    }
+    Map<?, ?> alert = receiveAfterRaising(raised);
 
     assertThat(alert).isNotNull();
     assertThat(alert.get("type")).isEqualTo("TICKET_OVERDUE");
     assertThat(alert.get("subjectId")).isEqualTo(ticket.toString());
+  }
+
+  /** US-30: the body the web UI reads to know what to reload. */
+  @Test
+  void anOperatorIsToldWhatChangedOnTheDashboard() throws Exception {
+    StompSession session = connectAs(Role.OPERATOR);
+    session.subscribe(OPERATOR_DASHBOARD, new Collector());
+    UUID boat = UUID.randomUUID();
+
+    Map<?, ?> change = receiveAfterRaising(new DashboardChanged(DashboardChange.FLEET, boat));
+
+    assertThat(change).isNotNull();
+    assertThat(change.get("what")).isEqualTo("FLEET");
+    assertThat(change.get("subjectId")).isEqualTo(boat.toString());
   }
 
   @Test
@@ -88,6 +99,19 @@ class OperatorAlertsWebSocketIT extends ApiIntegrationTest {
     session.subscribe(OPERATOR_ALERTS, new Collector());
 
     assertThat(errors.poll(WAIT_SECONDS, TimeUnit.SECONDS)).isNotNull();
+  }
+
+  /**
+   * Raises the event until a message arrives: the in-memory broker sends no receipt for a
+   * subscription, so the first ones may be raised before the subscription is in place.
+   */
+  private Map<?, ?> receiveAfterRaising(Object event) throws InterruptedException {
+    Map<?, ?> message = null;
+    for (int attempt = 0; message == null && attempt < ATTEMPTS; attempt++) {
+      events.publishEvent(event);
+      message = received.poll(RETRY_MILLIS, TimeUnit.MILLISECONDS);
+    }
+    return message;
   }
 
   private StompSession connectAs(Role role) throws Exception {

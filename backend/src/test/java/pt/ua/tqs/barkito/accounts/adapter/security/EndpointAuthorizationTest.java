@@ -30,6 +30,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.accounts.models.Role;
 import pt.ua.tqs.barkito.fleet.application.AvailableBoatService;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
@@ -136,6 +137,8 @@ class EndpointAuthorizationTest {
   @MockitoBean private ReservationService reservationService;
 
   @MockitoBean private TripService tripService;
+
+  @MockitoBean private CustomerService customerService;
 
   @MockitoBean private RulesService rulesService;
 

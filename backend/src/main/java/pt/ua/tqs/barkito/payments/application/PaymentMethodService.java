@@ -32,7 +32,7 @@ public class PaymentMethodService {
 
   /** Starts a card setup, creating the account's customer at the gateway the first time. */
   public CardSetup startCardSetup(String idpSubject) {
-    Customer customer = customers.findOrRegister(idpSubject);
+    Customer customer = customers.find(idpSubject);
     if (customer.gatewayCustomerId() == null) {
       customer = customers.linkGatewayCustomer(idpSubject, gateway.createCustomer(customer.id()));
     }
@@ -47,7 +47,7 @@ public class PaymentMethodService {
    * @throws CardSetupRefusedException when the setup did not succeed or is not this user's
    */
   public CardSummary save(String idpSubject, String setupId) {
-    Customer customer = customers.findOrRegister(idpSubject);
+    Customer customer = customers.find(idpSubject);
     if (customer.gatewayCustomerId() == null) {
       throw new CardSetupRefusedException("Start a card setup before you save a card.");
     }
@@ -63,8 +63,7 @@ public class PaymentMethodService {
 
   /** The saved card, if there is one. */
   public Optional<CardSummary> current(String idpSubject) {
-    return Optional.ofNullable(customers.findOrRegister(idpSubject).paymentMethodId())
-        .map(gateway::describe);
+    return Optional.ofNullable(customers.find(idpSubject).paymentMethodId()).map(gateway::describe);
   }
 
   /**
@@ -72,7 +71,7 @@ public class PaymentMethodService {
    * the detach is best effort.
    */
   public void remove(String idpSubject) {
-    String paymentMethodId = customers.findOrRegister(idpSubject).paymentMethodId();
+    String paymentMethodId = customers.find(idpSubject).paymentMethodId();
     if (paymentMethodId != null) {
       customers.removePaymentMethod(idpSubject);
       detachQuietly(paymentMethodId);

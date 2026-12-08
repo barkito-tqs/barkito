@@ -1,20 +1,20 @@
 Project barkito {
   database_type: 'PostgreSQL'
-  Note: 'Barkito data model, from the Product Specification: conceptual model (3.1), business rules (3.2) and boat lifecycle (3.3). Money in cents; timestamps in UTC. The points balance is the sum of points_entry. Tables created by the Flyway migrations V1 to V4 (backend/src/main/resources/db/migration): boat_type, dock, berth, boat, field_technician, ticket, ticket_note, reservation, customer. The others are the target model and get their migration with the story named in their note. Columns that differ from the migrations are marked DEVIATION or PLANNED in their note; see er-diagram.md.'
+  Note: 'Barkito data model, from the Product Specification: conceptual model (3.1), business rules (3.2) and boat lifecycle (3.3). Money in cents; timestamps in UTC. The points balance is the sum of points_entry. Tables created by the Flyway migrations V1 to V13 (backend/src/main/resources/db/migration): boat_type, dock, berth, boat, field_technician, ticket, ticket_note, reservation, customer. The others are the target model and get their migration with the story named in their note. Columns that differ from the migrations are marked DEVIATION or PLANNED in their note; see er-diagram.md.'
 }
 
 // ---------- Accounts ----------
-Table customer { // V4__accounts.sql: the columns US-16 needs; the profile columns come with US-01
+Table customer { // V4__accounts.sql (US-16) and V15__end_user_profile.sql (US-01: the profile, copied from the token when the account is registered)
   id uuid [pk]
   idp_subject varchar [unique, not null, note: 'subject of the OpenID Connect token']
-  name varchar [not null, note: 'PLANNED: added with US-01']
-  email varchar [unique, not null, note: 'PLANNED: added with US-01']
-  birth_date date [not null, note: 'BR1 minimum age. PLANNED: added with US-01']
+  name varchar [not null, note: 'from the name claim of the token; rows from before V15 hold the placeholder Unknown']
+  email varchar [not null, note: 'DEVIATION: not unique; the account is linked by idp_subject, never by email; rows from before V15 hold idp_subject || @invalid']
+  birth_date date [not null, note: 'BR1 minimum age, from the birthdate claim of the token; rows from before V15 hold the placeholder 1990-01-01']
   gateway_customer_id varchar [note: 'Stripe customer the payment method is attached to, for off-session charges (US-16)']
   payment_method_id varchar [note: 'Stripe payment method, null until saved (BR2)']
   payment_method_expiry date [note: 'Last month the card can be charged in, read from Stripe when it is saved; null without a card (BR2)']
   debt_cents int [not null, default: 0, note: 'BR2: > 0 blocks reserve and unlock']
-  created_at timestamptz [not null, note: 'BR21, BR22 account age. PLANNED: added with US-01']
+  created_at timestamptz [not null, note: 'BR21, BR22 account age; the registration time']
 }
 
 // ---------- Fleet ----------
@@ -87,7 +87,7 @@ Table telemetry_reading { // PLANNED: no table yet, added with US-07
 // ---------- Trips ----------
 Table reservation {
   id uuid [pk]
-  customer_id varchar [not null, note: 'DEVIATION: the subject of the token, no FK until the customer table exists (US-01). It will become uuid > customer.id']
+  customer_id varchar [not null, note: 'DEVIATION: the subject of the token (customer.idp_subject), no FK. It will become uuid > customer.id']
   boat_id uuid [not null, ref: > boat.id]
   boat_type varchar [not null, ref: > boat_type.code, note: 'DEVIATION: not in the first ER; the type of the boat when it was held']
   status varchar [not null, note: 'ACTIVE, CANCELLED, EXPIRED, CONVERTED']
@@ -190,7 +190,7 @@ Table ticket_note {
 }
 
 // ---------- Rules ----------
-Table usage_rules { // V15 (US-26); DEVIATION: only id, max_trip_minutes, opens_at, closes_at, updated_at exist, the rest is PLANNED
+Table usage_rules { // V16 (US-26); DEVIATION: only id, max_trip_minutes, opens_at, closes_at, updated_at exist, the rest is PLANNED
   id uuid [pk, note: 'single row, set by the municipality']
   max_trip_minutes int [not null, default: 90, note: 'BR12']
   opens_at time [not null, default: '08:00', note: 'BR6']
@@ -203,7 +203,7 @@ Table usage_rules { // V15 (US-26); DEVIATION: only id, max_trip_minutes, opens_
   updated_at timestamptz [not null, note: 'new values apply to the next trips']
 }
 
-Table boat_type_rules { // V15 (US-26); DEVIATION: only type_code and min_driver_age exist, the rest is PLANNED
+Table boat_type_rules { // V16 (US-26); DEVIATION: only type_code and min_driver_age exist, the rest is PLANNED
   type_code varchar [pk, ref: - boat_type.code]
   min_driver_age int [not null, note: 'BR1: 18 / 21, set by the municipality']
   unlock_fee_cents int [not null, note: 'BR11; PLANNED']

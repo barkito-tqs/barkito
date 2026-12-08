@@ -1,21 +1,19 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { SessionProvider } from '../../auth/session';
+import { SignedInAs } from '../../test/session';
 import { FindBoats } from './FindBoats';
 
-const SESSION_KEY = 'barkito.session.userId';
 const FRANCISCA_ID = 'u-francisca';
 
 function openFindBoats() {
-  window.localStorage.setItem(SESSION_KEY, FRANCISCA_ID);
   render(
     <MemoryRouter initialEntries={['/boats']}>
-      <SessionProvider>
+      <SignedInAs userId={FRANCISCA_ID}>
         <Routes>
           <Route path="/boats" element={<FindBoats />} />
           <Route path="/trip" element={<h1>My Trip</h1>} />
         </Routes>
-      </SessionProvider>
+      </SignedInAs>
     </MemoryRouter>,
   );
 }
@@ -58,7 +56,6 @@ describe('selecting a dock on the map (US-09)', () => {
   });
 
   afterEach(() => {
-    window.localStorage.clear();
     vi.unstubAllGlobals();
   });
 
@@ -112,7 +109,6 @@ describe('reserving a boat through the API (US-10)', () => {
   });
 
   afterEach(() => {
-    window.localStorage.clear();
     vi.unstubAllGlobals();
   });
 

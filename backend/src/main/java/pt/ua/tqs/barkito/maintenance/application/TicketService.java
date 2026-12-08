@@ -14,6 +14,8 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.barkito.alerts.models.AlertType;
+import pt.ua.tqs.barkito.alerts.models.DashboardChange;
+import pt.ua.tqs.barkito.alerts.models.DashboardChanged;
 import pt.ua.tqs.barkito.alerts.models.OperatorAlert;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.application.DockDetails;
@@ -121,21 +123,23 @@ public class TicketService {
   private void closeTicketsOfRetired(Boat boat) {
     for (Ticket ticket : tickets.findLockedByBoatIdAndStatus(boat.id(), TicketStatus.OPEN)) {
       ticket.close(clock.instant());
-      tickets.save(ticket);
+      ticketsChanged(tickets.save(ticket));
     }
   }
 
   private void open(Boat boat, TicketType type) {
     Optional<FieldTechnician> technician = technicianFor(boat, type);
-    tickets.save(
-        Ticket.open(
-            boat.id(),
-            type,
-            technician.map(FieldTechnician::id).orElse(null),
-            clock.instant(),
-            rules.slaPolicyFor(type),
-            rulesOfUse.current().operatingHours(),
-            clock.getZone()));
+    Ticket ticket =
+        tickets.save(
+            Ticket.open(
+                boat.id(),
+                type,
+                technician.map(FieldTechnician::id).orElse(null),
+                clock.instant(),
+                rules.slaPolicyFor(type),
+                rulesOfUse.current().operatingHours(),
+                clock.getZone()));
+    ticketsChanged(ticket);
   }
 
   /**
@@ -177,7 +181,7 @@ public class TicketService {
           boats.findById(ticket.boatId()).flatMap(this::chooseTechnician).map(FieldTechnician::id);
       if (technician.isPresent()) {
         ticket.assignTo(technician.get());
-        tickets.save(ticket);
+        ticketsChanged(tickets.save(ticket));
         assigned++;
       }
     }
@@ -282,7 +286,9 @@ public class TicketService {
     if (!wasOverdue && ticket.isOverdue()) {
       alertOverdue(ticket);
     }
-    return details(tickets.save(ticket), technician.name());
+    Ticket closed = tickets.save(ticket);
+    ticketsChanged(closed);
+    return details(closed, technician.name());
   }
 
   /**
@@ -300,7 +306,9 @@ public class TicketService {
             .findLockedById(ticketId)
             .orElseThrow(() -> TicketNotFoundException.noSuchTicket(ticketId));
     ticket.reassignTo(technician.id());
-    return details(tickets.save(ticket), technician.name());
+    Ticket reassigned = tickets.save(ticket);
+    ticketsChanged(reassigned);
+    return details(reassigned, technician.name());
   }
 
   /** US-24: the open tickets past their SLA deadline that are not marked overdue yet. */
@@ -323,6 +331,11 @@ public class TicketService {
     if (ticket.isPresent() && ticket.get().markOverdueAt(clock.instant())) {
       alertOverdue(tickets.save(ticket.get()));
     }
+  }
+
+  /** US-30: the operator dashboard reloads the tickets once this transaction commits. */
+  private void ticketsChanged(Ticket ticket) {
+    events.publishEvent(new DashboardChanged(DashboardChange.TICKETS, ticket.id()));
   }
 
   private void alertOverdue(Ticket ticket) {

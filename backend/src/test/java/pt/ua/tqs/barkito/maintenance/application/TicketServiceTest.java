@@ -340,8 +340,13 @@ class TicketServiceTest {
     Boat available = boat(BoatState.AVAILABLE, mooredAt(MARKET_BERTH));
     when(boatRepository.findByCode("B-07")).thenReturn(Optional.of(available));
     when(boatRepository.saveAndFlush(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
+    // Like Spring, the maintenance listener gets only the state changes, not the other events.
     ApplicationEventPublisher events =
-        event -> service.onBoatStateChanged((BoatStateChanged) event);
+        event -> {
+          if (event instanceof BoatStateChanged change) {
+            service.onBoatStateChanged(change);
+          }
+        };
     BoatService fleet =
         new BoatService(
             boatRepository, mock(DockRepository.class), mock(BerthRepository.class), events);
