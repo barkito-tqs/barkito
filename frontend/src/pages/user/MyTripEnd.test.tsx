@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { SignedInAs } from '../../test/session';
 import { formatCents } from '../../domain/pricing';
@@ -80,6 +80,16 @@ function openMyTrip() {
   );
 }
 
+/** The body sent to end the trip, once the page sent it. */
+async function bodyOfTheEndRequest(fetchMock: ReturnType<typeof theApi>) {
+  return waitFor(() => {
+    const call = fetchMock.mock.calls.find(([url]) => url === '/api/v1/trips/current/end') as
+      [string, RequestInit] | undefined;
+    expect(call).toBeDefined();
+    return call?.[1].body;
+  });
+}
+
 describe('the trip in progress in My Trip (US-13)', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -110,16 +120,64 @@ describe('the trip in progress in My Trip (US-13)', () => {
     expect(await screen.findByText('Battery at 15 %.')).toBeInTheDocument();
   });
 
-  it('offers the free berths of the dock the boat is at, and nothing else to fill in (BR14)', async () => {
+  it('offers the free berths of the dock the boat is at (BR14)', async () => {
     theApi({});
 
     openMyTrip();
 
     const berth = await screen.findByRole('combobox', { name: /berth/i });
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Berth 2', 'Berth 3']);
+    expect(Array.from(berth.querySelectorAll('option')).map((o) => o.textContent)).toEqual([
+      'Berth 2',
+      'Berth 3',
+    ]);
     expect(berth).toHaveValue('berth-2');
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    expect(screen.queryByText(/report a problem/i)).not.toBeInTheDocument();
+  });
+
+  it('ends the trip without a problem unless the user reports one (US-38)', async () => {
+    const fetchMock = theApi({ ended: aTrip() });
+    openMyTrip();
+
+    expect(await screen.findByRole('checkbox', { name: /report a problem/i })).not.toBeChecked();
+    expect(screen.queryByRole('combobox', { name: /what is wrong/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /end trip/i }));
+
+    expect(await bodyOfTheEndRequest(fetchMock)).toBe(JSON.stringify({ berthId: 'berth-2' }));
+  });
+
+  it('ends the trip reporting a problem with its category and note (US-38)', async () => {
+    const fetchMock = theApi({ ended: aTrip() });
+    openMyTrip();
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: /report a problem/i }));
+    fireEvent.change(screen.getByRole('combobox', { name: /what is wrong/i }), {
+      target: { value: 'ENGINE' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /tell us more/i }), {
+      target: { value: 'Noisy when it speeds up' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /end trip/i }));
+
+    expect(await bodyOfTheEndRequest(fetchMock)).toBe(
+      JSON.stringify({
+        berthId: 'berth-2',
+        problem: { category: 'ENGINE', note: 'Noisy when it speeds up' },
+      }),
+    );
+  });
+
+  it('reports a problem without a note when the user writes none (US-38)', async () => {
+    const fetchMock = theApi({ ended: aTrip() });
+    openMyTrip();
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: /report a problem/i }));
+    fireEvent.change(screen.getByRole('combobox', { name: /what is wrong/i }), {
+      target: { value: 'HULL' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /end trip/i }));
+
+    expect(await bodyOfTheEndRequest(fetchMock)).toBe(
+      JSON.stringify({ berthId: 'berth-2', problem: { category: 'HULL' } }),
+    );
   });
 
   it('cannot end the trip while the boat is on the canal (BR14)', async () => {

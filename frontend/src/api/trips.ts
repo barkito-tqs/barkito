@@ -91,9 +91,21 @@ export function unlockBoat(unlockCode: string, passengers: number): Promise<ApiT
   return http.post<ApiTrip>('/trips', { unlockCode, passengers });
 }
 
-/** Ends the trip in the berth the user chose (BR14), and gives it back ended. */
-export function endCurrentTrip(berthId: string): Promise<ApiTrip> {
-  return http.post<ApiTrip>('/trips/current/end', { berthId });
+/** US-38: what the user says is wrong with the boat. */
+export type ProblemCategory = 'ENGINE' | 'HULL' | 'BATTERY' | 'OTHER';
+
+/** US-38: a problem the user reports with the boat when ending the trip; the note is optional. */
+export interface ReportedProblem {
+  category: ProblemCategory;
+  note?: string;
+}
+
+/**
+ * Ends the trip in the berth the user chose (BR14), reporting a problem with the boat if any
+ * (US-38), and gives it back ended.
+ */
+export function endCurrentTrip(berthId: string, problem?: ReportedProblem): Promise<ApiTrip> {
+  return http.post<ApiTrip>('/trips/current/end', problem ? { berthId, problem } : { berthId });
 }
 
 /** BR14: why the trip cannot end in the chosen berth. */

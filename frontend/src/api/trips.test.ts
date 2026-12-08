@@ -175,3 +175,27 @@ describe('unlocking a boat through the REST API (US-12)', () => {
     });
   });
 });
+
+describe('reporting a problem when ending a trip (US-38)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    [undefined, { berthId: 'berth-2' }],
+    [
+      { category: 'ENGINE' as const, note: 'Noisy' },
+      { berthId: 'berth-2', problem: { category: 'ENGINE', note: 'Noisy' } },
+    ],
+  ])('sends the problem only when there is one', async (problem, body) => {
+    const fetchMock = vi.fn().mockResolvedValue(reply(200, TRIP));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await endCurrentTrip('berth-2', problem);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/trips/current/end',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify(body) }),
+    );
+  });
+});
