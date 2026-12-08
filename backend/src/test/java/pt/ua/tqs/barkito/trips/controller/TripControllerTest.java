@@ -97,7 +97,9 @@ class TripControllerTest {
     mockMvc
         .perform(endTrip("{\"berthId\":\"%s\"}".formatted(BERTH)))
         .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.reason").value("NOT_AT_HUB"));
+        .andExpect(jsonPath("$.reason").value("NOT_AT_HUB"))
+        .andExpect(
+            jsonPath("$.detail").value("The boat did not carry out the command. Try again."));
   }
 
   /** The boat did not answer the lock, so the trip did not end and the user can try again. */
@@ -406,7 +408,9 @@ class TripControllerTest {
     mockMvc
         .perform(unlock(unlockBody("722692", 2)))
         .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.reason").value("LOW_BATTERY"));
+        .andExpect(jsonPath("$.reason").value("LOW_BATTERY"))
+        .andExpect(
+            jsonPath("$.detail").value("The boat did not carry out the command. Try again."));
   }
 
   @Test

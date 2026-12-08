@@ -58,10 +58,16 @@ public class TripExceptionHandler {
         HttpStatus.BAD_GATEWAY, "The payment could not be completed. Try again.");
   }
 
-  /** The boat refused the command, so nothing changed; the body has the boat's reason. */
+  /**
+   * The boat refused the command, so nothing changed; the body has the boat's reason. The detail
+   * names no boat, so an unlock code does not tell which boat it belongs to (US-12); the boat code
+   * stays in the exception, for the server's logs.
+   */
   @ExceptionHandler(BoatCommandRejectedException.class)
   ProblemDetail boatRefused(BoatCommandRejectedException e) {
-    ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+    ProblemDetail problem =
+        ProblemDetail.forStatusAndDetail(
+            HttpStatus.CONFLICT, "The boat did not carry out the command. Try again.");
     problem.setProperty("reason", e.reason());
     return problem;
   }
