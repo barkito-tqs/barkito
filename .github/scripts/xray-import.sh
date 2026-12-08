@@ -2,7 +2,9 @@
 # Imports the backend test results into Xray as one Test Execution (PM5, QA Manual 2.3).
 #   1. Cucumber JSON: each scenario carries the key of its Cucumber Test (for example @BRK-170),
 #      created in Xray beforehand and linked to the story; Xray rejects scenarios without one.
-#   2. JUnit XML of the other tests is added to the same Test Execution as extra evidence.
+#   2. JUnit XML of the other tests is added to the same Test Execution as extra evidence. It is
+#      written by xray-junit-extensions (target/TEST-<class>.xml), so the @Requirement of each test
+#      links its Xray Test to the story it covers.
 # Run from the backend folder after `mvn verify`. Needs XRAY_CLIENT_ID and XRAY_CLIENT_SECRET.
 set -euo pipefail
 
@@ -51,7 +53,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 merged = ET.Element("testsuites")
-for path in glob.glob("target/surefire-reports/TEST-*.xml") + glob.glob("target/failsafe-reports/TEST-*.xml"):
+for path in glob.glob("target/TEST-*.xml"):
     if ".bdd." in path:
         continue
     merged.append(ET.parse(path).getroot())
