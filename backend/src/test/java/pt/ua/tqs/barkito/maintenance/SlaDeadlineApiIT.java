@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.maintenance;
 
 import static org.hamcrest.Matchers.equalTo;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -15,6 +16,7 @@ import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 
 /** US-28, BR18: the client manager reads and changes the SLA deadlines over HTTP. */
+@Requirement("BRK-70")
 class SlaDeadlineApiIT extends ApiIntegrationTest {
 
   private static final String SLA_DEADLINES = "/api/v1/sla-deadlines";

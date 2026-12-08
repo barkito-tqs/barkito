@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.ua.tqs.barkito.accounts.adapter.security.TestRoles.as;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +27,7 @@ import pt.ua.tqs.barkito.maintenance.models.SlaDeadlines;
 import pt.ua.tqs.barkito.maintenance.models.TicketType;
 
 /** US-28: the client manager reads and changes the SLA deadlines, in minutes. */
+@Requirement("BRK-70")
 @WebMvcTest(SlaDeadlineController.class)
 @Import(SecuredWebMvcTestConfig.class)
 class SlaDeadlineControllerTest {

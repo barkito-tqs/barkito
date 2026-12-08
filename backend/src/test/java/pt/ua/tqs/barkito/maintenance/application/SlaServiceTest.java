@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -21,6 +22,7 @@ import pt.ua.tqs.barkito.maintenance.models.TicketType;
 import pt.ua.tqs.barkito.maintenance.repository.SlaDeadlineRepository;
 
 /** US-28: the SLA deadlines the client manager sets, read and replaced in the database. */
+@Requirement("BRK-70")
 class SlaServiceTest {
 
   private static final Instant NOW = Instant.parse("2026-12-01T10:00:00Z");

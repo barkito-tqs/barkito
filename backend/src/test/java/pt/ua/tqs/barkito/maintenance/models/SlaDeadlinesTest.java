@@ -3,12 +3,14 @@ package pt.ua.tqs.barkito.maintenance.models;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Duration;
 import java.util.EnumMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /** US-28, BR18: the limits of the SLA deadlines the client manager sets. */
+@Requirement("BRK-70")
 class SlaDeadlinesTest {
 
   private static Map<TicketType, Integer> minutes(int tow, int charge) {
