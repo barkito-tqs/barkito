@@ -3,16 +3,15 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ApiError, loadTechnicians, loadTickets, reassignTicket, useStore } from '../../api/store';
 import { Pagination, usePage } from '../../components/Pagination';
-import { Alert, Badge, Empty, PageHead, Stat } from '../../components/ui';
+import { TicketDeadline } from '../../components/TicketDeadline';
+import { Alert, Empty, PageHead, Stat } from '../../components/ui';
 import { isOverdue } from '../../domain/rules';
 import type { Ticket } from '../../domain/types';
-import { TICKET_LABEL, formatDuration, formatTime } from '../../lib/format';
+import { TICKET_LABEL, formatTime } from '../../lib/format';
 import { useNow } from '../../lib/useNow';
 
 /** Tickets from the API have a UUID; its first characters are enough to tell them apart here. */
 const SHORT_ID_LENGTH = 8;
-/** Less than this left on the SLA deadline is shown as a warning. */
-const DUE_SOON_MS = 30 * 60_000;
 
 /**
  * US-21, US-23, US-24: tickets from the REST API with technician and SLA deadline; overdue ones
@@ -136,20 +135,7 @@ export function Tickets() {
                     </td>
                     <td data-label="Deadline">
                       <span className="cell-stack">
-                        {t.closedAt ? (
-                          <Badge tone={t.closedAt <= t.dueAt ? 'ok' : 'danger'}>
-                            Closed {formatTime(t.closedAt)} ·{' '}
-                            {t.closedAt <= t.dueAt ? 'within SLA' : 'late'}
-                          </Badge>
-                        ) : late ? (
-                          <Badge tone="danger">
-                            Overdue by {formatDuration(Math.max(0, now - t.dueAt))}
-                          </Badge>
-                        ) : (
-                          <Badge tone={t.dueAt - now < DUE_SOON_MS ? 'warn' : 'info'}>
-                            {formatTime(t.dueAt)} · in {formatDuration(t.dueAt - now)}
-                          </Badge>
-                        )}
+                        <TicketDeadline ticket={t} now={now} />
                         {!t.closedAt && t.onSiteDueAt != null && (
                           <span className="small muted">
                             On site by {formatTime(t.onSiteDueAt)}

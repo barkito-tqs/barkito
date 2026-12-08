@@ -23,6 +23,44 @@ export const RULES = {
   maxBerthsPerDock: 10,
 } as const;
 
+/** Boats in service that a Field Technician must see to (US-21). */
+export const ATTENTION_STATES: BoatState[] = [
+  'CHARGE_REQUIRED',
+  'REPAIR_REQUIRED',
+  'TOW_REQUIRED',
+  'RETURN_REQUIRED',
+];
+
+/** US-30: the boats of one dock, or of the canal when `dock` is null, by what they need. */
+export interface DockFleet {
+  dock: Dock | null;
+  available: number;
+  charging: number;
+  attention: number;
+  /** Every boat there that is not retired. */
+  total: number;
+}
+
+/**
+ * US-30: the fleet by dock, in the order of the docks, then the boats out on the canal if any.
+ * Retired boats are left out.
+ */
+export function fleetByDock(docks: Dock[], boats: Boat[]): DockFleet[] {
+  const active = boats.filter((b) => b.state !== 'RETIRED');
+  const summary = (dock: Dock | null): DockFleet => {
+    const here = active.filter((b) => b.dockId === (dock?.id ?? null));
+    return {
+      dock,
+      available: here.filter((b) => b.state === 'AVAILABLE').length,
+      charging: here.filter((b) => b.state === 'CHARGING').length,
+      attention: here.filter((b) => ATTENTION_STATES.includes(b.state)).length,
+      total: here.length,
+    };
+  };
+  const canal = summary(null);
+  return [...docks.map(summary), ...(canal.total > 0 ? [canal] : [])];
+}
+
 /**
  * US-06, transitions 25 to 28: the states a boat can be retired from, each with the reasons that
  * fit it. The backend enforces the rule; this only fills the form.

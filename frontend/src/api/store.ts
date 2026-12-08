@@ -23,7 +23,7 @@ import type {
 } from '../domain/types';
 import { toMapPoint } from '../domain/geo';
 import { ApiError, http } from './http';
-import type { OperatorAlert } from './alerts';
+import type { DashboardChange, OperatorAlert } from './alerts';
 import { BOATS, DOCKS, TECHNICIANS, USERS, seedTickets, seedTrips } from './mockData';
 
 /**
@@ -145,6 +145,30 @@ function notify(audience: Notice['audience'], tone: Notice['tone'], text: string
 export function receiveOperatorAlert(alert: OperatorAlert) {
   set({ notices: [...state.notices, notify('OPERATOR', 'danger', alert.message)] });
   if (alert.type === 'TICKET_OVERDUE') void loadTickets();
+}
+
+/** US-30: however many changes arrive, each part of the dashboard reloads at most once in this. */
+const DASHBOARD_RELOAD_MS = 1000;
+
+const DASHBOARD_RELOADS: Record<DashboardChange['what'], () => Promise<void>> = {
+  FLEET: () => loadBoats(),
+  TICKETS: () => loadTickets(),
+};
+
+const pendingReloads = new Set<DashboardChange['what']>();
+
+/**
+ * US-30: something on the operator dashboard changed. The part that changed reloads after a short
+ * wait; the changes that arrive meanwhile join that reload, so telemetry readings do not reload the
+ * fleet for each boat.
+ */
+export function receiveDashboardChange(change: DashboardChange) {
+  if (pendingReloads.has(change.what)) return;
+  pendingReloads.add(change.what);
+  setTimeout(() => {
+    pendingReloads.delete(change.what);
+    void DASHBOARD_RELOADS[change.what]();
+  }, DASHBOARD_RELOAD_MS);
 }
 
 /** A notice pushed by the backend to the signed-in audience, such as an overtime warning (BR12). */

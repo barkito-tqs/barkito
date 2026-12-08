@@ -1,9 +1,14 @@
 import { AlertTriangle, Info, LogOut, Siren, X } from 'lucide-react';
 import { useEffect } from 'react';
 import { Link, NavLink, Navigate, Outlet } from 'react-router-dom';
-import { listenToOperatorAlerts } from '../api/alerts';
+import { listenToOperator } from '../api/alerts';
 import { connectNotices } from '../api/notices';
-import { dismissNotice, receiveOperatorAlert, useStore } from '../api/store';
+import {
+  dismissNotice,
+  receiveDashboardChange,
+  receiveOperatorAlert,
+  useStore,
+} from '../api/store';
 import markOnDark from '../assets/barkito-mark-on-dark.png';
 import mark from '../assets/barkito-mark.png';
 import { ROLE_LABEL, useSession } from '../auth/session';
@@ -24,7 +29,7 @@ const TONE_ICON = { info: Info, warning: AlertTriangle, danger: Siren };
 
 /**
  * WebSocket notices for the signed-in role: BR7 low-battery warnings and alerts, and the operator
- * alerts the backend pushes, such as an overdue ticket (US-24), and the end user's overtime warnings
+ * alerts and dashboard changes the backend pushes (US-24, US-30), and the end user's overtime warnings
  * (BR12).
  */
 function Notices() {
@@ -33,7 +38,10 @@ function Notices() {
   const role = user?.role;
   useEffect(() => {
     if (role !== 'OPERATOR') return;
-    return listenToOperatorAlerts(receiveOperatorAlert);
+    return listenToOperator({
+      onAlert: receiveOperatorAlert,
+      onDashboardChange: receiveDashboardChange,
+    });
   }, [role]);
   useEffect(() => (role === 'END_USER' ? connectNotices() : undefined), [role]);
   const audience =
