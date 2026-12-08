@@ -114,6 +114,11 @@ public class TripController {
       description = "The boat did not answer the lock command; the trip goes on, try again")
   @PostMapping("/current/end")
   public TripResponse end(@Valid @RequestBody EndTripRequest request, EndUserProfile user) {
-    return TripResponse.from(trips.endCurrentTrip(user.idpSubject(), request.berthId()));
+    ProblemRequest problem = request.problem();
+    return TripResponse.from(
+        problem == null
+            ? trips.endCurrentTrip(user.idpSubject(), request.berthId(), null, null)
+            : trips.endCurrentTrip(
+                user.idpSubject(), request.berthId(), problem.category(), problem.note()));
   }
 }

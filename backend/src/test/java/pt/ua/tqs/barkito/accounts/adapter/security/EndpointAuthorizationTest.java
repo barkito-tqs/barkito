@@ -203,7 +203,8 @@ class EndpointAuthorizationTest {
     when(reservationService.cancel(any(), any())).thenReturn(cancelled);
     Trip trip =
         Trip.start("user", ID, BoatType.XL, Instant.EPOCH, RulesOfUse.DEFAULT.maxTripMinutes(), 1);
-    when(tripService.endCurrentTrip(any(), any())).thenReturn(new TripDetails(trip, boat));
+    when(tripService.endCurrentTrip(any(), any(), any(), any()))
+        .thenReturn(new TripDetails(trip, boat));
     when(rulesService.current()).thenReturn(RulesOfUse.DEFAULT);
     when(slaService.current()).thenReturn(SlaDeadlines.DEFAULT);
   }

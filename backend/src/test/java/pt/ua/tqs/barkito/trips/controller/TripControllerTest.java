@@ -31,10 +31,12 @@ import pt.ua.tqs.barkito.accounts.models.Role;
 import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatProblemReported;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatTransitionRefusedException;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.fleet.models.ProblemCategory;
 import pt.ua.tqs.barkito.payments.models.DepositDeclinedException;
 import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
 import pt.ua.tqs.barkito.rules.models.RulesOfUse;
@@ -82,7 +84,7 @@ class TripControllerTest {
   @Test
   @Requirement("BRK-53")
   void aBoatChangedWhileItsTripEndsIsAConflictToRetry() throws Exception {
-    when(trips.endCurrentTrip(CUSTOMER, BERTH))
+    when(trips.endCurrentTrip(CUSTOMER, BERTH, null, null))
         .thenThrow(new ObjectOptimisticLockingFailureException(Boat.class, "boat-id"));
 
     mockMvc
@@ -96,7 +98,7 @@ class TripControllerTest {
   @Test
   @Requirement("BRK-53")
   void aBoatThatRefusesTheLockIsAConflict() throws Exception {
-    when(trips.endCurrentTrip(CUSTOMER, BERTH))
+    when(trips.endCurrentTrip(CUSTOMER, BERTH, null, null))
         .thenThrow(new BoatCommandRejectedException("T-01", "lock", "NOT_AT_HUB"));
 
     mockMvc
@@ -111,7 +113,7 @@ class TripControllerTest {
   @Test
   @Requirement("BRK-53")
   void aBoatThatDoesNotAnswerTheLockIsAGatewayTimeout() throws Exception {
-    when(trips.endCurrentTrip(CUSTOMER, BERTH))
+    when(trips.endCurrentTrip(CUSTOMER, BERTH, null, null))
         .thenThrow(new BoatCommandTimeoutException("T-01", "lock"));
 
     mockMvc
@@ -133,11 +135,11 @@ class TripControllerTest {
             Instant.EPOCH,
             RulesOfUse.DEFAULT.maxTripMinutes(),
             1);
-    when(trips.endCurrentTrip(CUSTOMER, BERTH)).thenReturn(new TripDetails(trip, boat));
+    when(trips.endCurrentTrip(CUSTOMER, BERTH, null, null)).thenReturn(new TripDetails(trip, boat));
 
     mockMvc.perform(endTrip("{\"berthId\":\"%s\"}".formatted(BERTH))).andExpect(status().isOk());
 
-    verify(trips).endCurrentTrip(CUSTOMER, BERTH);
+    verify(trips).endCurrentTrip(CUSTOMER, BERTH, null, null);
   }
 
   /** BR4: the trip shows how many people are on board. */
@@ -153,7 +155,7 @@ class TripControllerTest {
             Instant.EPOCH,
             RulesOfUse.DEFAULT.maxTripMinutes(),
             4);
-    when(trips.endCurrentTrip(CUSTOMER, BERTH)).thenReturn(new TripDetails(trip, boat));
+    when(trips.endCurrentTrip(CUSTOMER, BERTH, null, null)).thenReturn(new TripDetails(trip, boat));
 
     mockMvc
         .perform(endTrip("{\"berthId\":\"%s\"}".formatted(BERTH)))
@@ -445,5 +447,63 @@ class TripControllerTest {
         .perform(unlock(unlockBody("722692", 2)))
         .andExpect(status().isGatewayTimeout())
         .andExpect(jsonPath("$.detail").value("The boat did not answer. Try again."));
+  }
+
+  // --- US-38: reporting a problem when ending the trip ---
+
+  @Requirement("BRK-61")
+  @Test
+  void aReportedProblemReachesTheService() throws Exception {
+    Boat boat = Boat.register("T-01", BoatType.STANDARD, UUID.randomUUID());
+    Trip trip =
+        Trip.start(
+            CUSTOMER,
+            boat.id(),
+            BoatType.STANDARD,
+            Instant.EPOCH,
+            RulesOfUse.DEFAULT.maxTripMinutes(),
+            1);
+    when(trips.endCurrentTrip(CUSTOMER, BERTH, ProblemCategory.ENGINE, "Noisy"))
+        .thenReturn(new TripDetails(trip, boat));
+
+    mockMvc
+        .perform(
+            endTrip(
+                "{\"berthId\":\"%s\",\"problem\":{\"category\":\"ENGINE\",\"note\":\"Noisy\"}}"
+                    .formatted(BERTH)))
+        .andExpect(status().isOk());
+
+    verify(trips).endCurrentTrip(CUSTOMER, BERTH, ProblemCategory.ENGINE, "Noisy");
+  }
+
+  @Requirement("BRK-61")
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "{\"category\":\"engine\"}",
+        "{\"category\":\"WHEEL\"}",
+        "{\"note\":\"No category\"}"
+      })
+  void aProblemWithoutAKnownCategoryIsRefusedWith400(String problem) throws Exception {
+    mockMvc
+        .perform(endTrip("{\"berthId\":\"%s\",\"problem\":%s}".formatted(BERTH, problem)))
+        .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(trips);
+  }
+
+  @Requirement("BRK-61")
+  @Test
+  void aNoteLongerThanAThousandCharactersIsRefusedWith400() throws Exception {
+    String note = "x".repeat(BoatProblemReported.MAX_NOTE_LENGTH + 1);
+
+    mockMvc
+        .perform(
+            endTrip(
+                "{\"berthId\":\"%s\",\"problem\":{\"category\":\"HULL\",\"note\":\"%s\"}}"
+                    .formatted(BERTH, note)))
+        .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(trips);
   }
 }

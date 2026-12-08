@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiError, addMyTicketNote, closeMyTicket, loadMyTickets, useStore } from '../../api/store';
 import { Alert, Badge, Empty, PageHead } from '../../components/ui';
-import type { TechnicianTicket } from '../../domain/types';
+import type { ProblemCategory, ReportedProblem, TechnicianTicket } from '../../domain/types';
 import { TICKET_LABEL, formatDuration, formatTime } from '../../lib/format';
 import { useNow } from '../../lib/useNow';
 
@@ -167,6 +167,8 @@ function TicketCard({ ticket, now }: { ticket: TechnicianTicket; now: number }) 
         </Badge>
       )}
 
+      {ticket.reportedProblem && <ReportedByTheUser problem={ticket.reportedProblem} />}
+
       {ticket.notes.length > 0 && (
         <ul className="notes">
           {ticket.notes.map((n) => (
@@ -211,5 +213,30 @@ function TicketCard({ ticket, now }: { ticket: TechnicianTicket; now: number }) 
         <CheckCircle2 aria-hidden="true" /> Close Ticket
       </button>
     </article>
+  );
+}
+
+const CATEGORY_LABEL: Record<ProblemCategory, string> = {
+  ENGINE: 'Engine',
+  HULL: 'Hull',
+  BATTERY: 'Battery',
+  OTHER: 'Other',
+};
+
+/**
+ * US-38: what the end user reported when ending the trip, apart from the technician's own notes.
+ * The box stays, empty, when they wrote no note.
+ */
+function ReportedByTheUser({ problem }: { problem: ReportedProblem }) {
+  return (
+    <section className="stack-sm" aria-labelledby="reported-title">
+      <h3 id="reported-title" className="small">
+        Reported by the user
+      </h3>
+      <Badge tone="warn">{CATEGORY_LABEL[problem.category]}</Badge>
+      <p className="input" aria-label="The user's note" style={{ minHeight: '3em', margin: 0 }}>
+        {problem.note ?? ''}
+      </p>
+    </section>
   );
 }

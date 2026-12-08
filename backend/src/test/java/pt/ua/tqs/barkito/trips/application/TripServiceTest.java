@@ -25,17 +25,20 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.application.DockDetails;
 import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.application.NearestDock;
 import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatProblemReported;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.models.Dock;
 import pt.ua.tqs.barkito.fleet.models.Position;
+import pt.ua.tqs.barkito.fleet.models.ProblemCategory;
 import pt.ua.tqs.barkito.payments.application.DepositService;
 import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
 import pt.ua.tqs.barkito.rules.models.RulesOfUse;
@@ -77,6 +80,8 @@ class TripServiceTest {
 
   @Mock private TripNotifier notifier;
 
+  @Mock private ApplicationEventPublisher events;
+
   private final Clock clock = Clock.fixed(ENDED, ZoneId.of("Europe/Lisbon"));
   private TripService service;
   private Boat boat;
@@ -85,7 +90,8 @@ class TripServiceTest {
   @BeforeEach
   void aCustomerOnATripInABoatMooredInABerth() {
     service =
-        new TripService(trips, reservations, boats, docks, boatControl, deposits, notifier, clock);
+        new TripService(
+            trips, reservations, boats, docks, boatControl, deposits, notifier, clock, events);
     BoatStatus moored = new BoatStatus(80, DOCK, null, true, true, List.of());
     boat =
         Boat.restore(
@@ -125,7 +131,7 @@ class TripServiceTest {
 
   @Test
   void endingATripRecordsTheBerthTheTimeAndThePrice() {
-    TripDetails ended = service.endCurrentTrip(CUSTOMER, BERTH);
+    TripDetails ended = service.endCurrentTrip(CUSTOMER, BERTH, null, null);
 
     assertThat(ended.trip().status()).isEqualTo(TripStatus.ENDED);
     assertThat(ended.trip().endBerthId()).isEqualTo(BERTH);
@@ -136,7 +142,7 @@ class TripServiceTest {
 
   @Test
   void endingATripLocksTheBoatAndSettlesThePriceFromTheDeposit() {
-    service.endCurrentTrip(CUSTOMER, BERTH);
+    service.endCurrentTrip(CUSTOMER, BERTH, null, null);
 
     verify(boatControl).lock("T-01");
     verify(deposits).settle(trip.id(), PRICE_OF_12_MIN_20_S);
@@ -149,7 +155,7 @@ class TripServiceTest {
         .when(boatControl)
         .lock("T-01");
 
-    assertThatThrownBy(() -> service.endCurrentTrip(CUSTOMER, BERTH))
+    assertThatThrownBy(() -> service.endCurrentTrip(CUSTOMER, BERTH, null, null))
         .isInstanceOf(BoatCommandRejectedException.class);
     verify(deposits, never()).settle(any(), anyInt());
   }
@@ -164,7 +170,7 @@ class TripServiceTest {
         .when(deposits)
         .settle(trip.id(), PRICE_OF_12_MIN_20_S);
 
-    assertThatThrownBy(() -> service.endCurrentTrip(CUSTOMER, BERTH))
+    assertThatThrownBy(() -> service.endCurrentTrip(CUSTOMER, BERTH, null, null))
         .isInstanceOf(PaymentGatewayException.class);
     InOrder commands = inOrder(boatControl);
     commands.verify(boatControl).lock("T-01");
@@ -182,7 +188,7 @@ class TripServiceTest {
         .thenReturn(Optional.of(fromReservation));
     when(reservations.findById(reservation.id())).thenReturn(Optional.of(reservation));
 
-    service.endCurrentTrip(CUSTOMER, BERTH);
+    service.endCurrentTrip(CUSTOMER, BERTH, null, null);
 
     verify(deposits).settle(fromReservation.id(), PRICE_OF_12_MIN_20_S + HOLD_FEE_OF_4_MIN_20_S);
   }
@@ -192,7 +198,7 @@ class TripServiceTest {
     when(trips.findLockedByCustomerIdAndStatus(CUSTOMER, TripStatus.IN_PROGRESS))
         .thenReturn(Optional.empty());
 
-    assertThatThrownBy(() -> service.endCurrentTrip(CUSTOMER, BERTH))
+    assertThatThrownBy(() -> service.endCurrentTrip(CUSTOMER, BERTH, null, null))
         .isInstanceOf(NoTripInProgressException.class);
     verify(boats, never()).endTrip(any(), any(), anyBoolean());
     verify(boatControl, never()).lock(any());
@@ -210,7 +216,7 @@ class TripServiceTest {
 
   private TripEndRefusedException refusal() {
     try {
-      service.endCurrentTrip(CUSTOMER, BERTH);
+      service.endCurrentTrip(CUSTOMER, BERTH, null, null);
     } catch (TripEndRefusedException e) {
       return e;
     }
@@ -226,7 +232,7 @@ class TripServiceTest {
 
   @Test
   void endingATripMoorsTheBoatInTheBerthTheUserChose() {
-    TripDetails ended = service.endCurrentTrip(CUSTOMER, BERTH);
+    TripDetails ended = service.endCurrentTrip(CUSTOMER, BERTH, null, null);
 
     assertThat(ended.boat().berthId()).contains(BERTH);
   }
@@ -277,7 +283,7 @@ class TripServiceTest {
         .thenReturn(Optional.of(new Berth(elsewhere, UUID.randomUUID(), 1, true)));
     TripEndRefusedException refused;
     try {
-      service.endCurrentTrip(CUSTOMER, elsewhere);
+      service.endCurrentTrip(CUSTOMER, elsewhere, null, null);
       throw new AssertionError("the end of the trip was not refused");
     } catch (TripEndRefusedException e) {
       refused = e;
@@ -293,7 +299,7 @@ class TripServiceTest {
     UUID unknown = UUID.randomUUID();
     when(docks.lockBerth(unknown)).thenReturn(Optional.empty());
 
-    assertThatThrownBy(() -> service.endCurrentTrip(CUSTOMER, unknown))
+    assertThatThrownBy(() -> service.endCurrentTrip(CUSTOMER, unknown, null, null))
         .isInstanceOf(TripEndRefusedException.class)
         .extracting(e -> ((TripEndRefusedException) e).reason())
         .isEqualTo(TripEndRefusal.WRONG_DOCK);
@@ -306,5 +312,59 @@ class TripServiceTest {
 
     assertThat(refusal().reason()).isEqualTo(TripEndRefusal.BERTH_TAKEN);
     nothingWasEndedLockedOrCharged();
+  }
+
+  // --- US-38: a problem reported when ending the trip ---
+
+  private void theBoatGoesToRepairWhenAProblemIsReported() {
+    when(boats.endTrip(boat.id(), BERTH, true))
+        .thenAnswer(
+            call -> {
+              boat.endTrip(BERTH, true);
+              return boat;
+            });
+  }
+
+  @Requirement("BRK-61")
+  @Test
+  void aReportedProblemSendsTheBoatToRepairAndIsAnnounced() {
+    theBoatGoesToRepairWhenAProblemIsReported();
+
+    TripDetails ended = service.endCurrentTrip(CUSTOMER, BERTH, ProblemCategory.ENGINE, "Noisy");
+
+    assertThat(ended.boat().state()).isEqualTo(BoatState.REPAIR_REQUIRED);
+    verify(events)
+        .publishEvent(new BoatProblemReported(boat.id(), ProblemCategory.ENGINE, "Noisy"));
+  }
+
+  @Requirement("BRK-61")
+  @Test
+  void withoutAProblemNothingIsAnnounced() {
+    service.endCurrentTrip(CUSTOMER, BERTH, null, null);
+
+    verify(boats).endTrip(boat.id(), BERTH, false);
+    verify(events, never()).publishEvent(any(BoatProblemReported.class));
+  }
+
+  @Requirement("BRK-61")
+  @Test
+  void aReportedProblemDoesNotChangeThePrice() {
+    theBoatGoesToRepairWhenAProblemIsReported();
+
+    TripDetails ended = service.endCurrentTrip(CUSTOMER, BERTH, ProblemCategory.HULL, null);
+
+    assertThat(ended.trip().priceCents()).isEqualTo(PRICE_OF_12_MIN_20_S);
+    verify(deposits).settle(trip.id(), PRICE_OF_12_MIN_20_S);
+  }
+
+  @Requirement("BRK-61")
+  @Test
+  void aRefusedEndPublishesNoProblem() {
+    when(boats.isBerthTakenByAnotherBoat(BERTH, boat.id())).thenReturn(true);
+
+    assertThatThrownBy(
+            () -> service.endCurrentTrip(CUSTOMER, BERTH, ProblemCategory.ENGINE, "Noisy"))
+        .isInstanceOf(TripEndRefusedException.class);
+    verify(events, never()).publishEvent(any(BoatProblemReported.class));
   }
 }

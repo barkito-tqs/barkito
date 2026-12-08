@@ -21,6 +21,7 @@ const CHARGE: TicketResponse = {
   closedAt: null,
   overdue: false,
   notes: [],
+  reportedProblem: null,
 };
 
 const TOW: TicketResponse = {
@@ -61,6 +62,7 @@ describe("the technician's tickets from the REST API (US-22)", () => {
         onSiteDueAt: null,
         closedAt: null,
         notes: [],
+        reportedProblem: null,
       },
       expect.objectContaining({
         id: 't-tow',
@@ -84,6 +86,7 @@ describe("the technician's tickets from the REST API (US-22)", () => {
     const withNote = {
       ...CHARGE,
       notes: [{ technicianId: 'tiago', text: 'On my way', createdAt: '2026-11-26T08:10:00Z' }],
+      reportedProblem: null,
     };
     const fetchMock = vi.fn().mockResolvedValue(reply(201, withNote));
     vi.stubGlobal('fetch', fetchMock);

@@ -26,10 +26,12 @@ import pt.ua.tqs.barkito.PostgresTestcontainer;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.models.Dock;
+import pt.ua.tqs.barkito.fleet.models.ProblemCategory;
 import pt.ua.tqs.barkito.fleet.models.TestDocks;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
+import pt.ua.tqs.barkito.maintenance.models.ReportedProblem;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
 import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
 import pt.ua.tqs.barkito.maintenance.models.TicketType;
@@ -275,5 +277,24 @@ class TicketRepositoryIT {
 
     assertThat(tickets.findById(ticket.id())).contains(ticket);
     assertThat(tickets.findById(UUID.randomUUID())).isEmpty();
+  }
+
+  @Requirement("BRK-61")
+  @Test
+  void storesTheReportedProblemAndFindsTheOpenRepairTicketOfABoat() {
+    Boat boat = aBoat();
+    Ticket repair = aTicket(boat, TicketType.REPAIR, TicketStatus.OPEN, null, 60);
+    aTicket(boat, TicketType.REPAIR, TicketStatus.CLOSED, null, 60);
+    repair.reportProblem(ProblemCategory.BATTERY, "Drains fast");
+    tickets.saveAndFlush(repair);
+
+    Ticket found =
+        tickets
+            .findByBoatIdAndTypeAndStatus(boat.id(), TicketType.REPAIR, TicketStatus.OPEN)
+            .orElseThrow();
+
+    assertThat(found.id()).isEqualTo(repair.id());
+    assertThat(found.reportedProblem())
+        .contains(new ReportedProblem(ProblemCategory.BATTERY, "Drains fast"));
   }
 }

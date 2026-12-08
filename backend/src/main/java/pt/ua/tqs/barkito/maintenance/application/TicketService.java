@@ -21,6 +21,7 @@ import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.application.DockDetails;
 import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatProblemReported;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStateChanged;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
@@ -84,6 +85,25 @@ public class TicketService {
     this.rulesOfUse = rulesOfUse;
     this.clock = clock;
     this.events = events;
+  }
+
+  /**
+   * US-38: an end user reported a problem when ending a trip, after which the boat went to
+   * REPAIR_REQUIRED, so its REPAIR ticket is open: opened by {@link #onBoatStateChanged} in the
+   * same transaction, or already open because of a fault. The report goes on that ticket.
+   */
+  @EventListener
+  public void onBoatProblemReported(BoatProblemReported event) {
+    tickets
+        .findByBoatIdAndTypeAndStatus(event.boatId(), TicketType.REPAIR, TicketStatus.OPEN)
+        .ifPresentOrElse(
+            ticket -> {
+              ticket.reportProblem(event.category(), event.note());
+              tickets.save(ticket);
+            },
+            () ->
+                LOG.warn(
+                    "No open REPAIR ticket for boat {} to report a problem on", event.boatId()));
   }
 
   /**

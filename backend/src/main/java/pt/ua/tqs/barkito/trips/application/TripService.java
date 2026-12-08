@@ -9,6 +9,7 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.barkito.fleet.application.BoatNotFoundException;
@@ -16,8 +17,10 @@ import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatProblemReported;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.Position;
+import pt.ua.tqs.barkito.fleet.models.ProblemCategory;
 import pt.ua.tqs.barkito.payments.application.DepositService;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.Trip;
@@ -49,6 +52,7 @@ public class TripService {
   private final DepositService deposits;
   private final TripNotifier notifier;
   private final Clock clock;
+  private final ApplicationEventPublisher events;
 
   public TripService(
       TripRepository trips,
@@ -58,7 +62,8 @@ public class TripService {
       BoatControl boatControl,
       DepositService deposits,
       TripNotifier notifier,
-      Clock clock) {
+      Clock clock,
+      ApplicationEventPublisher events) {
     this.trips = trips;
     this.reservations = reservations;
     this.boats = boats;
@@ -67,6 +72,7 @@ public class TripService {
     this.deposits = deposits;
     this.notifier = notifier;
     this.clock = clock;
+    this.events = events;
   }
 
   /** The customer's trip in progress, with its boat. */
@@ -81,20 +87,26 @@ public class TripService {
    * Ends the customer's trip in progress in the berth they chose. BR14: the boat must report being
    * at a dock, and the berth must be of that dock, in service and free; otherwise nothing changes
    * and the refusal names the nearest dock with a free berth, measured from the boat, or from the
-   * dock it is at.
+   * dock it is at. US-38: with a {@code problem} (and an optional {@code note}) the boat goes to
+   * REPAIR_REQUIRED whatever its charger and battery (BR20), and {@link BoatProblemReported} is
+   * published so its REPAIR ticket gets the report; the price does not change.
    *
    * @throws NoTripInProgressException when the customer has no trip in progress
    * @throws TripEndRefusedException when the berth cannot take the boat
    */
   @Transactional
-  public TripDetails endCurrentTrip(String customerId, UUID berthId) {
+  public TripDetails endCurrentTrip(
+      String customerId, UUID berthId, ProblemCategory problem, String note) {
     Trip trip =
         trips
             .findLockedByCustomerIdAndStatus(customerId, TripStatus.IN_PROGRESS)
             .orElseThrow(NoTripInProgressException::new);
     Boat boat = boatOf(trip);
     requireFreeBerthAtTheBoatsDock(boat, berthId);
-    Boat afterTrip = boats.endTrip(boat.id(), berthId, false);
+    Boat afterTrip = boats.endTrip(boat.id(), berthId, problem != null);
+    if (problem != null) {
+      events.publishEvent(new BoatProblemReported(boat.id(), problem, note));
+    }
     trip.end(berthId, clock.instant(), holdFeeOf(trip));
     Trip ended = trips.saveAndFlush(trip);
     boatControl.lock(afterTrip.code());

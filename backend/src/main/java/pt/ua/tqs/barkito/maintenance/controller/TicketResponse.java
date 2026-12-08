@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import pt.ua.tqs.barkito.maintenance.application.TicketDetails;
+import pt.ua.tqs.barkito.maintenance.models.ReportedProblem;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
 import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
 import pt.ua.tqs.barkito.maintenance.models.TicketType;
@@ -26,7 +27,8 @@ public record TicketResponse(
     Instant onSiteDueAt,
     Instant closedAt,
     boolean overdue,
-    List<TicketNoteResponse> notes) {
+    List<TicketNoteResponse> notes,
+    ReportedProblem reportedProblem) {
 
   static TicketResponse from(TicketDetails details) {
     Ticket ticket = details.ticket();
@@ -43,6 +45,7 @@ public record TicketResponse(
         ticket.onSiteDueAt(),
         ticket.closedAt(),
         ticket.isOverdue(),
-        details.notes().stream().map(TicketNoteResponse::from).toList());
+        details.notes().stream().map(TicketNoteResponse::from).toList(),
+        ticket.reportedProblem().orElse(null));
   }
 }

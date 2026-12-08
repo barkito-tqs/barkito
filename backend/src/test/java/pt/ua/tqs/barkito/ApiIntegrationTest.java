@@ -97,6 +97,12 @@ public abstract class ApiIntegrationTest {
           code);
       jdbc.update(
           "delete from reservation where boat_id in (select id from boat where code = ?)", code);
+      // A boat that went to repair has a ticket (US-21, US-38), and its notes refer to it.
+      jdbc.update(
+          "delete from ticket_note where ticket_id in (select id from ticket where boat_id"
+              + " in (select id from boat where code = ?))",
+          code);
+      jdbc.update("delete from ticket where boat_id in (select id from boat where code = ?)", code);
       jdbc.update("delete from boat where code = ?", code);
     }
     for (UUID dock : createdDocks) {

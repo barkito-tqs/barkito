@@ -11,6 +11,7 @@ import { ApiError, useStore } from '../../api/store';
 import {
   currentTrip,
   endCurrentTrip,
+  type ProblemCategory,
   freeBerthsPerDock,
   tripEndRefusalOf,
   type ApiTrip,
@@ -447,6 +448,9 @@ function TripInProgress({ trip, onEnded }: { trip: ApiTrip; onEnded: (t: ApiTrip
   const [error, setError] = useState<string | null>(null);
   const [nearest, setNearest] = useState<NearestDock | null>(null);
   const [chosenBerth, setChosenBerth] = useState('');
+  const [reporting, setReporting] = useState(false);
+  const [category, setCategory] = useState<ProblemCategory>('ENGINE');
+  const [note, setNote] = useState('');
   // The free berths change as the trip is read again: a berth no longer free falls back to the first.
   const berthId = trip.freeBerths.some((b) => b.id === chosenBerth)
     ? chosenBerth
@@ -467,7 +471,9 @@ function TripInProgress({ trip, onEnded }: { trip: ApiTrip; onEnded: (t: ApiTrip
     setError(null);
     setNearest(null);
     try {
-      onEnded(await endCurrentTrip(berthId));
+      const trimmed = note.trim();
+      const problem = reporting ? { category, ...(trimmed ? { note: trimmed } : {}) } : undefined;
+      onEnded(await endCurrentTrip(berthId, problem));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
       setNearest(tripEndRefusalOf(e)?.nearestDock ?? null);
@@ -576,6 +582,16 @@ function TripInProgress({ trip, onEnded }: { trip: ApiTrip; onEnded: (t: ApiTrip
               This dock has no free berth. Head to another dock on the map.
             </p>
           )}
+          {canEnd && (
+            <ProblemReport
+              reporting={reporting}
+              onReporting={setReporting}
+              category={category}
+              onCategory={setCategory}
+              note={note}
+              onNote={setNote}
+            />
+          )}
           <dl className="facts">
             <div>
               <dt>Unlock fee</dt>
@@ -630,5 +646,81 @@ function TripInProgress({ trip, onEnded }: { trip: ApiTrip; onEnded: (t: ApiTrip
         </p>
       )}
     </>
+  );
+}
+
+const PROBLEM_CATEGORIES: { value: ProblemCategory; label: string }[] = [
+  { value: 'ENGINE', label: 'Engine' },
+  { value: 'HULL', label: 'Hull' },
+  { value: 'BATTERY', label: 'Battery' },
+  { value: 'OTHER', label: 'Other' },
+];
+
+/** The most a note may say, as the server accepts (US-38). */
+const MAX_NOTE_LENGTH = 1000;
+
+interface ProblemReportProps {
+  reporting: boolean;
+  onReporting: (reporting: boolean) => void;
+  category: ProblemCategory;
+  onCategory: (category: ProblemCategory) => void;
+  note: string;
+  onNote: (note: string) => void;
+}
+
+/**
+ * US-38: the user can report a problem with the boat as they end the trip, so the next user does
+ * not get a broken boat. It sends the boat to repair; the price does not change.
+ */
+function ProblemReport({
+  reporting,
+  onReporting,
+  category,
+  onCategory,
+  note,
+  onNote,
+}: ProblemReportProps) {
+  return (
+    <div className="stack-sm">
+      <label className="row" style={{ gap: 8 }}>
+        <input
+          type="checkbox"
+          checked={reporting}
+          onChange={(e) => onReporting(e.target.checked)}
+        />
+        Report a problem with the boat
+      </label>
+      {reporting && (
+        <>
+          <div className="field">
+            <label htmlFor="problem-category">What is wrong?</label>
+            <select
+              id="problem-category"
+              className="select"
+              value={category}
+              onChange={(e) => onCategory(e.target.value as ProblemCategory)}
+            >
+              {PROBLEM_CATEGORIES.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="problem-note">Tell us more (optional)</label>
+            <textarea
+              id="problem-note"
+              className="input"
+              rows={3}
+              maxLength={MAX_NOTE_LENGTH}
+              value={note}
+              onChange={(e) => onNote(e.target.value)}
+            />
+          </div>
+          <p className="small muted">The boat goes to repair. Your price does not change.</p>
+        </>
+      )}
+    </div>
   );
 }

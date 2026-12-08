@@ -102,7 +102,7 @@ class TripEndConcurrencyIT {
         Callable<TripDetails> end =
             () -> {
               start.await();
-              return service.endCurrentTrip(user, berth);
+              return service.endCurrentTrip(user, berth, null, null);
             };
         results.add(pool.submit(end));
       }
