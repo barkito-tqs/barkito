@@ -58,6 +58,7 @@ public class TicketService {
   private final DockService docks;
   private final BoatService boats;
   private final MaintenanceRules rules;
+  private final SlaService slaDeadlines;
   private final RulesService rulesOfUse;
   private final Clock clock;
   private final ApplicationEventPublisher events;
@@ -69,6 +70,7 @@ public class TicketService {
       DockService docks,
       BoatService boats,
       MaintenanceRules rules,
+      SlaService slaDeadlines,
       RulesService rulesOfUse,
       Clock clock,
       ApplicationEventPublisher events) {
@@ -78,6 +80,7 @@ public class TicketService {
     this.docks = docks;
     this.boats = boats;
     this.rules = rules;
+    this.slaDeadlines = slaDeadlines;
     this.rulesOfUse = rulesOfUse;
     this.clock = clock;
     this.events = events;
@@ -136,7 +139,7 @@ public class TicketService {
                 type,
                 technician.map(FieldTechnician::id).orElse(null),
                 clock.instant(),
-                rules.slaPolicyFor(type),
+                slaDeadlines.policyFor(type),
                 rulesOfUse.current().operatingHours(),
                 clock.getZone()));
     ticketsChanged(ticket);

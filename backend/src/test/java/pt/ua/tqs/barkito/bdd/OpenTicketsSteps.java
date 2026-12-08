@@ -30,6 +30,7 @@ import pt.ua.tqs.barkito.fleet.models.Position;
 import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
+import pt.ua.tqs.barkito.maintenance.application.SlaService;
 import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
 import pt.ua.tqs.barkito.maintenance.models.MaintenanceRules;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
@@ -61,6 +62,8 @@ public class OpenTicketsSteps {
   @Autowired private ScenarioFleet fleet;
 
   @Autowired private RulesService rulesOfUse;
+
+  @Autowired private SlaService slaDeadlines;
 
   private final Map<String, UUID> dockIds = new HashMap<>();
 
@@ -121,7 +124,7 @@ public class OpenTicketsSteps {
               TicketType.REPAIR,
               technicianId(name),
               clock.instant(),
-              rules.slaPolicyFor(TicketType.REPAIR),
+              slaDeadlines.policyFor(TicketType.REPAIR),
               rulesOfUse.current().operatingHours(),
               clock.getZone()));
     }
