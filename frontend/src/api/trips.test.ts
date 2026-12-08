@@ -5,6 +5,7 @@ import {
   endCurrentTrip,
   freeBerthsPerDock,
   tripEndRefusalOf,
+  unlockBoat,
   type ApiTrip,
 } from './trips';
 
@@ -26,6 +27,7 @@ const TRIP: ApiTrip = {
   startedAt: '2026-11-30T10:00:00Z',
   endedAt: null,
   maxMinutes: 90,
+  passengers: 1,
   priceCents: null,
   price: null,
   dockId: 'd-1',
@@ -134,5 +136,42 @@ describe('ending a trip through the REST API (US-13)', () => {
 
   it('treats any other error as something other than a refusal', () => {
     expect(tripEndRefusalOf(new ApiError(502, 'Gateway down.'))).toBeNull();
+  });
+});
+
+describe('unlocking a boat through the REST API (US-12)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('sends the code below the QR code and the passengers, and gives back the trip', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(reply(201, { ...TRIP, passengers: 3 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await unlockBoat('722692', 3)).toEqual({ ...TRIP, passengers: 3 });
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/trips',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ unlockCode: '722692', passengers: 3 }),
+      }),
+    );
+  });
+
+  it('passes on why the boat was not unlocked', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        reply(409, {
+          status: 409,
+          detail: 'This boat is reserved by someone else.',
+        }),
+      ),
+    );
+
+    await expect(unlockBoat('722692', 1)).rejects.toMatchObject({
+      status: 409,
+      message: 'This boat is reserved by someone else.',
+    });
   });
 });

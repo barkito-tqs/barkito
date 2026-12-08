@@ -10,6 +10,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.security.SecureRandom;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Objects;
@@ -28,6 +29,8 @@ public class Boat {
   /** Business rule BR5: the minimum battery level for a boat to be bookable. */
   public static final int MIN_BOOKABLE_BATTERY_PERCENT = 30;
 
+  private static final SecureRandom RANDOM = new SecureRandom();
+
   /**
    * Lifecycle transitions 25 to 28 (US-06): the states a boat can be retired from, each with the
    * reasons that fit it. An INACTIVE boat is retired for any reason.
@@ -43,6 +46,10 @@ public class Boat {
 
   @Column(nullable = false, unique = true)
   private String code;
+
+  /** US-12: printed below the boat's QR code, which holds it too; never sent to end users. */
+  @Column(name = "unlock_code", nullable = false, unique = true)
+  private String unlockCode;
 
   @Enumerated(EnumType.STRING)
   @Column(name = "type_code", nullable = false)
@@ -86,9 +93,19 @@ public class Boat {
   protected Boat() {}
 
   public Boat(
-      UUID id, String code, BoatType type, UUID homeDockId, BoatState state, BoatStatus status) {
+      UUID id,
+      String code,
+      BoatType type,
+      UUID homeDockId,
+      BoatState state,
+      BoatStatus status,
+      String unlockCode) {
+    if (!UnlockCode.isValid(unlockCode)) {
+      throw new IllegalArgumentException("Not an unlock code: " + unlockCode);
+    }
     this.id = Objects.requireNonNull(id);
     this.code = Objects.requireNonNull(code);
+    this.unlockCode = unlockCode;
     this.type = Objects.requireNonNull(type);
     this.homeDockId = Objects.requireNonNull(homeDockId);
     this.state = Objects.requireNonNull(state);
@@ -100,7 +117,8 @@ public class Boat {
    * it.
    */
   public static Boat register(String code, BoatType type, UUID homeDockId) {
-    return new Boat(UUID.randomUUID(), code, type, homeDockId, BoatState.INACTIVE, null);
+    return new Boat(
+        UUID.randomUUID(), code, type, homeDockId, BoatState.INACTIVE, null, newUnlockCode());
   }
 
   /**
@@ -109,7 +127,23 @@ public class Boat {
    */
   public static Boat restore(
       UUID id, String code, BoatType type, UUID homeDockId, BoatState state, BoatStatus status) {
-    return new Boat(id, code, type, homeDockId, state, status);
+    return new Boat(id, code, type, homeDockId, state, status, newUnlockCode());
+  }
+
+  /** Rebuilds a boat in a known state with a known unlock code, for persistence and tests. */
+  public static Boat restore(
+      UUID id,
+      String code,
+      BoatType type,
+      UUID homeDockId,
+      BoatState state,
+      BoatStatus status,
+      String unlockCode) {
+    return new Boat(id, code, type, homeDockId, state, status, unlockCode);
+  }
+
+  private static String newUnlockCode() {
+    return UnlockCode.random(RANDOM);
   }
 
   /**
@@ -179,6 +213,20 @@ public class Boat {
           "%s is not available to reserve; pick another boat.".formatted(code));
     }
     this.state = BoatState.RESERVED;
+  }
+
+  /**
+   * Lifecycle transitions 7 and 8: an end user unlocks the boat at the start of a trip (US-12),
+   * either the RESERVED boat they reserved or, without a reservation, a {@linkplain #isBookable()
+   * bookable} boat (BR5). Whose reservation it is, is checked by the caller.
+   */
+  public void unlock() {
+    if (state != BoatState.RESERVED && !isBookable()) {
+      throw new BoatTransitionRefusedException(
+          "%s is %s; only a RESERVED boat or an AVAILABLE boat with at least %d %% battery is unlocked."
+              .formatted(code, state, MIN_BOOKABLE_BATTERY_PERCENT));
+    }
+    this.state = BoatState.IN_USE;
   }
 
   /**
@@ -327,6 +375,10 @@ public class Boat {
 
   public String code() {
     return code;
+  }
+
+  public String unlockCode() {
+    return unlockCode;
   }
 
   public BoatType type() {

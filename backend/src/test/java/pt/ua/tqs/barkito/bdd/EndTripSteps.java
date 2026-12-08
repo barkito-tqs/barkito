@@ -168,7 +168,7 @@ public class EndTripSteps {
     trip =
         trips.save(
             Trip.start(
-                subject, boat.id(), boatType, unlocked, RulesOfUse.DEFAULT.maxTripMinutes()));
+                subject, boat.id(), boatType, unlocked, RulesOfUse.DEFAULT.maxTripMinutes(), 1));
     deposits.hold(subject, trip.id(), boatType);
   }
 

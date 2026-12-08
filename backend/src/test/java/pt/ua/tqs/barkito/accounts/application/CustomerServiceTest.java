@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
@@ -107,5 +108,17 @@ class CustomerServiceTest {
   @Test
   void findOfASubjectThatNeverMadeARequestFails() {
     assertThatThrownBy(() -> service.find("sub-nobody")).isInstanceOf(NoSuchElementException.class);
+  }
+
+  /** BR3: reserving and unlocking queue on the account, so only one of them gives it a boat. */
+  @Test
+  void lockingTheAccountLocksItsRow() {
+    CustomerRepository repository = mock(CustomerRepository.class);
+    when(repository.findLockedByIdpSubject("sub-ana"))
+        .thenReturn(Optional.of(mock(Customer.class)));
+
+    new CustomerService(repository, Clock.systemUTC()).lockAccount("sub-ana");
+
+    verify(repository).findLockedByIdpSubject("sub-ana");
   }
 }

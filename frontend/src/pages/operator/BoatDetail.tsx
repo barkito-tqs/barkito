@@ -1,5 +1,6 @@
 import { ArrowLeft, Archive, Power, PowerOff, Ship } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   ApiError,
@@ -174,8 +175,14 @@ export function BoatDetail() {
               <dd>{boat.pluggedIn ? 'Plugged in' : 'Unplugged'}</dd>
             </div>
             <div>
-              <dt>Code below the QR code</dt>
-              <dd className="num">{boat.unlockCode || '—'}</dd>
+              <dt>QR code to print on the boat</dt>
+              <dd>
+                {boat.unlockCode ? (
+                  <UnlockLabel boatCode={boat.code} unlockCode={boat.unlockCode} />
+                ) : (
+                  '—'
+                )}
+              </dd>
             </div>
           </dl>
           {open.length > 0 && (
@@ -358,5 +365,34 @@ function ActionRow({
         {title}
       </button>
     </div>
+  );
+}
+
+/** Pixels of the QR code on screen, large enough to scan from a phone held at arm's length. */
+const QR_SIZE = 144;
+
+/**
+ * US-12: the label printed on the boat, as on a Bolt scooter: the QR code, which holds the unlock
+ * code, and the same six digits below it for a user without a camera. Always dark on light, so it
+ * scans in the dark theme too.
+ */
+function UnlockLabel({ boatCode, unlockCode }: { boatCode: string; unlockCode: string }) {
+  return (
+    <figure
+      role="img"
+      aria-label={`QR code of ${boatCode}`}
+      style={{ margin: 0, display: 'inline-grid', justifyItems: 'center', gap: 4 }}
+    >
+      <QRCodeSVG
+        value={unlockCode}
+        size={QR_SIZE}
+        marginSize={2}
+        bgColor="#ffffff"
+        fgColor="#000000"
+      />
+      <figcaption className="num" translate="no">
+        {unlockCode}
+      </figcaption>
+    </figure>
   );
 }

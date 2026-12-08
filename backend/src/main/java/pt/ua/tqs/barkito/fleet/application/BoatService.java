@@ -5,6 +5,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -49,6 +50,12 @@ public class BoatService {
    */
   static final long READING_RETRY_JITTER_MILLIS = 10;
 
+  /** The unique constraint on the boats' unlock codes (US-12). */
+  static final String UNLOCK_CODE_CONSTRAINT = "boat_unlock_code_unique";
+
+  /** How many random unlock codes a registration tries before giving up. */
+  static final int UNLOCK_CODE_ATTEMPTS = 3;
+
   private final BoatRepository boats;
   private final DockRepository docks;
   private final BerthRepository berths;
@@ -77,12 +84,30 @@ public class BoatService {
     if (!docks.existsById(homeDockId)) {
       throw new DockNotFoundException(homeDockId);
     }
-    try {
-      return boats.saveAndFlush(Boat.register(normalisedCode, type, homeDockId));
-    } catch (DataIntegrityViolationException e) {
-      // Another request registered the code between the check and the insert.
-      throw new DuplicateBoatCodeException(normalisedCode);
+    for (int attempt = 1; ; attempt++) {
+      try {
+        return boats.saveAndFlush(Boat.register(normalisedCode, type, homeDockId));
+      } catch (DataIntegrityViolationException e) {
+        if (!violates(e, UNLOCK_CODE_CONSTRAINT) || attempt == UNLOCK_CODE_ATTEMPTS) {
+          // Another request registered the code between the check and the insert.
+          throw new DuplicateBoatCodeException(normalisedCode);
+        }
+        // The random unlock code was taken (US-12): the next attempt draws another.
+      }
     }
+  }
+
+  /**
+   * Whether the violated constraint is the one named. Hibernate reads the constraint name from the
+   * database's error, so this does not depend on the wording or the language of its message.
+   */
+  private static boolean violates(DataIntegrityViolationException e, String constraint) {
+    for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+      if (cause instanceof ConstraintViolationException violation) {
+        return constraint.equals(violation.getConstraintName());
+      }
+    }
+    return false;
   }
 
   /**
@@ -156,6 +181,25 @@ public class BoatService {
    */
   public Boat release(UUID id) {
     return change(find(id), Boat::release);
+  }
+
+  /** US-12: the boat whose QR code holds this unlock code. */
+  @Transactional(readOnly = true)
+  public Optional<Boat> findByUnlockCode(String unlockCode) {
+    return boats.findByUnlockCode(unlockCode);
+  }
+
+  /**
+   * US-12: an end user unlocks the boat (lifecycle transitions 7 and 8). Of several simultaneous
+   * unlocks of one boat, exactly one succeeds: the others find the boat changed.
+   */
+  public Boat unlock(UUID id) {
+    Boat boat = find(id);
+    try {
+      return change(boat, Boat::unlock);
+    } catch (OptimisticLockingFailureException e) {
+      throw new BoatTransitionRefusedException("This boat was just taken by someone else.");
+    }
   }
 
   /** US-22: the Field Technician plugged in a CHARGE_REQUIRED boat (lifecycle transition 14). */

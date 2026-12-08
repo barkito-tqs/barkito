@@ -49,7 +49,7 @@ The boats are played by the course's [fleet telemetry simulator](https://github.
 docker compose exec broker mosquitto_sub -v -t 'fleet/barkito/#'
 ```
 
-**Load mode (SLO3).** [`simulator/load.yml`](simulator/load.yml) plays the same boats at 40 readings/s (one every 0.475 s each), with no scripted faults. Switch the simulator to it, and back:
+**Load mode (SLO3).** [`simulator/load.yml`](simulator/load.yml) plays the same boats at 40 readings/s (one every 0.45 s each), with no scripted faults. Switch the simulator to it, and back:
 
 ```bash
 SIMULATOR_SCENARIO_FILE=file:/config/load.yml docker compose up -d simulator

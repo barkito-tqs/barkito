@@ -8,9 +8,10 @@ package pt.ua.tqs.barkito.fleet.models;
  * (BR12).
  */
 public enum BoatType {
-  STANDARD(25, 3000, 100, 50, 75),
-  XL(50, 6000, 200, 100, 150);
+  STANDARD(5, 25, 3000, 100, 50, 75),
+  XL(10, 50, 6000, 200, 100, 150);
 
+  private final int capacity;
   private final int holdCentsPerMinute;
   private final int depositCents;
   private final int unlockFeeCents;
@@ -18,11 +19,13 @@ public enum BoatType {
   private final int overtimeCentsPerMinute;
 
   BoatType(
+      int capacity,
       int holdCentsPerMinute,
       int depositCents,
       int unlockFeeCents,
       int tripCentsPerMinute,
       int overtimeCentsPerMinute) {
+    this.capacity = capacity;
     this.holdCentsPerMinute = holdCentsPerMinute;
     this.depositCents = depositCents;
     this.unlockFeeCents = unlockFeeCents;
@@ -52,5 +55,10 @@ public enum BoatType {
 
   public int holdCentsPerMinute() {
     return holdCentsPerMinute;
+  }
+
+  /** BR4: the most people the boat carries, driver included. */
+  public int capacity() {
+    return capacity;
   }
 }

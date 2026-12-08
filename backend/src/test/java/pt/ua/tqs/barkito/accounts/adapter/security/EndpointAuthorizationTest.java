@@ -60,6 +60,7 @@ import pt.ua.tqs.barkito.rules.models.RulesOfUse;
 import pt.ua.tqs.barkito.trips.application.ReservationService;
 import pt.ua.tqs.barkito.trips.application.TripDetails;
 import pt.ua.tqs.barkito.trips.application.TripService;
+import pt.ua.tqs.barkito.trips.application.UnlockService;
 import pt.ua.tqs.barkito.trips.controller.ReservationController;
 import pt.ua.tqs.barkito.trips.controller.TripController;
 import pt.ua.tqs.barkito.trips.models.Reservation;
@@ -112,6 +113,7 @@ class EndpointAuthorizationTest {
     new Endpoint(HttpMethod.POST, "/api/v1/reservations/" + ID + "/cancel", Role.END_USER),
     new Endpoint(HttpMethod.GET, "/api/v1/trips/current", Role.END_USER),
     new Endpoint(HttpMethod.POST, "/api/v1/trips/current/end", Role.END_USER),
+    new Endpoint(HttpMethod.POST, "/api/v1/trips", Role.END_USER),
     new Endpoint(HttpMethod.GET, "/api/v1/technicians", Role.OPERATOR),
     new Endpoint(HttpMethod.PUT, "/api/v1/technicians/" + ID + "/dock", Role.OPERATOR),
     new Endpoint(HttpMethod.GET, "/api/v1/technician/tickets", Role.TECHNICIAN),
@@ -137,6 +139,8 @@ class EndpointAuthorizationTest {
   @MockitoBean private ReservationService reservationService;
 
   @MockitoBean private TripService tripService;
+
+  @MockitoBean private UnlockService unlockService;
 
   @MockitoBean private CustomerService customerService;
 
@@ -188,7 +192,7 @@ class EndpointAuthorizationTest {
     cancelled.cancel(Instant.EPOCH);
     when(reservationService.cancel(any(), any())).thenReturn(cancelled);
     Trip trip =
-        Trip.start("user", ID, BoatType.XL, Instant.EPOCH, RulesOfUse.DEFAULT.maxTripMinutes());
+        Trip.start("user", ID, BoatType.XL, Instant.EPOCH, RulesOfUse.DEFAULT.maxTripMinutes(), 1);
     when(tripService.endCurrentTrip(any(), any())).thenReturn(new TripDetails(trip, boat));
     when(rulesService.current()).thenReturn(RulesOfUse.DEFAULT);
   }

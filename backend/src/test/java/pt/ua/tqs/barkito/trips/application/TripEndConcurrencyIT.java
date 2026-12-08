@@ -82,7 +82,8 @@ class TripEndConcurrencyIT {
                 boat.id(),
                 BoatType.STANDARD,
                 UNLOCKED,
-                RulesOfUse.DEFAULT.maxTripMinutes()));
+                RulesOfUse.DEFAULT.maxTripMinutes(),
+                1));
     deposits.hold(subject, trip.id(), BoatType.STANDARD);
     return subject;
   }

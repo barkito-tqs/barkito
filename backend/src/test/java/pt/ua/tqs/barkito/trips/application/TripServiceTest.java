@@ -95,7 +95,12 @@ class TripServiceTest {
             moored);
     trip =
         Trip.start(
-            CUSTOMER, boat.id(), BoatType.STANDARD, UNLOCKED, RulesOfUse.DEFAULT.maxTripMinutes());
+            CUSTOMER,
+            boat.id(),
+            BoatType.STANDARD,
+            UNLOCKED,
+            RulesOfUse.DEFAULT.maxTripMinutes(),
+            1);
     lenient()
         .when(trips.findByCustomerIdAndStatus(CUSTOMER, TripStatus.IN_PROGRESS))
         .thenReturn(Optional.of(trip));
@@ -168,7 +173,8 @@ class TripServiceTest {
   void aTripFromAReservationSettlesItsPricePlusTheHoldFee() {
     Reservation reservation = Reservation.start(CUSTOMER, boat.id(), BoatType.STANDARD, UNLOCKED);
     reservation.convert(UNLOCKED.plusSeconds(260));
-    Trip fromReservation = Trip.start(reservation, UNLOCKED, RulesOfUse.DEFAULT.maxTripMinutes());
+    Trip fromReservation =
+        Trip.start(reservation, UNLOCKED, RulesOfUse.DEFAULT.maxTripMinutes(), 1);
     when(trips.findLockedByCustomerIdAndStatus(CUSTOMER, TripStatus.IN_PROGRESS))
         .thenReturn(Optional.of(fromReservation));
     when(reservations.findById(reservation.id())).thenReturn(Optional.of(reservation));

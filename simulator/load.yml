@@ -1,11 +1,11 @@
-# SLO3 load mode (BRK-1263): the scenario.yml fleet at 40 readings/s (19 boats / 0.475 s), with no
+# SLO3 load mode (BRK-1263): the scenario.yml fleet at 40 readings/s (18 boats / 0.45 s), with no
 # scripted faults, so the load is telemetry alone. LoadScenarioTest keeps it the same fleet.
 # Turn it on:   SIMULATOR_SCENARIO_FILE=file:/config/load.yml docker compose up -d simulator
 # Turn it off:  docker compose up -d simulator
 #
 # Scenario of the fleet telemetry simulator (o-reis/tqs-telemetry-simulator) for Barkito.
 # The fleet is the one the dev profile seeds: each hub is a seeded dock (DevDockSeeder), by its id,
-# and each vehicle a seeded boat (DevBoatSeeder, DevTripSeeder), by its code. ScenarioMatchesSeedersTest
+# and each vehicle a seeded boat (DevBoatSeeder), by its code. ScenarioMatchesSeedersTest
 # fails when the two drift apart. Every field is described in the simulator's README.
 #
 # The simulator speaks of vehicles and hubs; Barkito reads a vehicle as a boat and a hub as a dock.
@@ -16,7 +16,7 @@
 fleetId: barkito
 
 simulation:
-  emissionIntervalSeconds: 0.475  # one reading per boat every 0.475 s: 19 / 0.475 = 40 readings/s
+  emissionIntervalSeconds: 0.45  # one reading per boat every 0.45 s: 18 / 0.45 = 40 readings/s
   seed: 1263                    # the same seed gives the same run
   faultProbability: 0           # no faults at all in load mode
   tripProbability: 0            # boats move only when Barkito unlocks them
@@ -69,5 +69,3 @@ vehicles:
   - { id: BK-016, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000006, battery: 80 }
   - { id: BK-017, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000006, battery: 80 }
   - { id: BK-018, type: E_SCOOTER, hub: d0c0a000-0000-4000-8000-000000000006, battery: 80 }
-  # The dev end user's trip (DevTripSeeder) is on this boat; it waits at Old Market.
-  - { id: BK-T01, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000001, battery: 60 }

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -44,8 +46,11 @@ import pt.ua.tqs.barkito.rules.models.RulesOfUse;
 import pt.ua.tqs.barkito.trips.models.CustomerProfile;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.ReservationStatus;
+import pt.ua.tqs.barkito.trips.models.Trip;
+import pt.ua.tqs.barkito.trips.models.TripStatus;
 import pt.ua.tqs.barkito.trips.port.CustomerProfiles;
 import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
+import pt.ua.tqs.barkito.trips.repository.TripRepository;
 
 @ExtendWith(MockitoExtension.class)
 class ReservationServiceTest {
@@ -63,6 +68,8 @@ class ReservationServiceTest {
   @Mock private CustomerService customers;
 
   @Mock private HoldFeeService holdFees;
+
+  @Mock private TripRepository trips;
 
   @Mock private ApplicationEventPublisher events;
 
@@ -94,6 +101,7 @@ class ReservationServiceTest {
         profiles,
         customers,
         holdFees,
+        trips,
         Clock.fixed(now.toInstant(), LISBON),
         events,
         rulesOfUse);
@@ -207,6 +215,36 @@ class ReservationServiceTest {
     assertThatThrownBy(() -> serviceAt("10:00").reserve(CUSTOMER, standard.id()))
         .isInstanceOf(ActiveBoatExistsException.class);
     verify(boats, never()).reserve(any());
+  }
+
+  @Test
+  void aCustomerOnATripCannotReserve() {
+    boatExists(standard);
+    when(trips.findByCustomerIdAndStatus(CUSTOMER, TripStatus.IN_PROGRESS))
+        .thenReturn(
+            Optional.of(
+                Trip.start(
+                    CUSTOMER,
+                    UUID.randomUUID(),
+                    BoatType.STANDARD,
+                    TODAY.atTime(9, 30).atZone(LISBON).toInstant(),
+                    RulesOfUse.DEFAULT.maxTripMinutes(),
+                    1)));
+
+    assertThatThrownBy(() -> serviceAt("10:00").reserve(CUSTOMER, standard.id()))
+        .isInstanceOf(ActiveBoatExistsException.class);
+    verify(boats, never()).reserve(any());
+  }
+
+  @Test
+  void theAccountIsLockedBeforeCheckingItsActiveBoat() {
+    boatExists(standard);
+
+    serviceAt("10:00").reserve(CUSTOMER, standard.id());
+
+    InOrder order = inOrder(customers, reservations, trips);
+    order.verify(customers).lockAccount(CUSTOMER);
+    order.verify(trips).findByCustomerIdAndStatus(CUSTOMER, TripStatus.IN_PROGRESS);
   }
 
   @Test
