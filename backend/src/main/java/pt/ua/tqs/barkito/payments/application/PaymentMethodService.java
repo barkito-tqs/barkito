@@ -82,7 +82,9 @@ public class PaymentMethodService {
     try {
       gateway.detach(paymentMethodId);
     } catch (PaymentGatewayException e) {
-      LOG.warn("Could not detach payment method {} at the gateway", paymentMethodId, e);
+      // The id refers to an end user's card, so it is not logged (Quality Manual 3.1); the request
+      // id of the log line finds the request.
+      LOG.warn("Could not detach a payment method at the gateway", e);
     }
   }
 }
