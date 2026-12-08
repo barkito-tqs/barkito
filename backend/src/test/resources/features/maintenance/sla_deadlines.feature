@@ -12,7 +12,7 @@ Feature: Set SLA deadlines
     And the boat "SLA-1" is AVAILABLE in a berth of the dock "Alfama"
     And the boat "SLA-2" is AVAILABLE in a berth of the dock "Alfama"
 
-  @BR18
+  @BR18 @BRK-1689
   Scenario: A new SLA deadline applies to the tickets opened afterwards
     Given telemetry reports a fault on the boat "SLA-1"
     When the client manager sets the REPAIR SLA deadline to 3 hours
