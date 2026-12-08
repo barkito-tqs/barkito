@@ -22,6 +22,18 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the deployment env file}
     ports: !reset []
 
+  # Grafana is public behind its own login, through the web's nginx at /grafana/. Prometheus has no
+  # auth, so it is never proxied and stays inside the Compose network.
+  prometheus:
+    ports: !reset []
+
+  grafana:
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in the deployment env file}
+      GF_SERVER_ROOT_URL: ${BARKITO_PUBLIC_URL:-https://deti-tqs-03.ua.pt}/grafana/
+      # The deployment serves HTTPS only.
+      GF_SECURITY_COOKIE_SECURE: "true"
+
   # No volume and no external database. Each deploy recreates the container, which imports
   # the realm from the JSON again, so the registered accounts do not survive a deploy (BRK-1299).
   keycloak:
