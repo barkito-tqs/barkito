@@ -11,7 +11,7 @@ import java.time.Instant;
 
 /** The SLA deadline of one ticket type, as the client manager set it (US-28, BR18). */
 @Entity
-@Table(name = "sla_deadline")
+@Table(name = "sla_policy")
 public class SlaDeadline {
 
   @Id
