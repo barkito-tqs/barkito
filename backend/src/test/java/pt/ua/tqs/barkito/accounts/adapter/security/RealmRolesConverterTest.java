@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.accounts.adapter.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -9,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 
+@Requirement("BRK-41")
 class RealmRolesConverterTest {
 
   private final RealmRolesConverter converter = new RealmRolesConverter();

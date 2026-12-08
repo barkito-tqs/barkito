@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.ua.tqs.barkito.accounts.adapter.security.TestRoles.as;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.RequestDispatcher;
 import java.time.Instant;
@@ -41,11 +42,14 @@ import pt.ua.tqs.barkito.fleet.controller.DockController;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.maintenance.application.FieldTechnicianService;
+import pt.ua.tqs.barkito.maintenance.application.SlaService;
 import pt.ua.tqs.barkito.maintenance.application.TicketDetails;
 import pt.ua.tqs.barkito.maintenance.application.TicketService;
 import pt.ua.tqs.barkito.maintenance.controller.FieldTechnicianController;
+import pt.ua.tqs.barkito.maintenance.controller.SlaDeadlineController;
 import pt.ua.tqs.barkito.maintenance.controller.TechnicianTicketController;
 import pt.ua.tqs.barkito.maintenance.controller.TicketController;
+import pt.ua.tqs.barkito.maintenance.models.SlaDeadlines;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
 import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
 import pt.ua.tqs.barkito.maintenance.models.TicketType;
@@ -80,9 +84,11 @@ import pt.ua.tqs.barkito.trips.models.Trip;
   FieldTechnicianController.class,
   ReservationController.class,
   TripController.class,
-  RulesOfUseController.class
+  RulesOfUseController.class,
+  SlaDeadlineController.class
 })
 @Import(SecuredWebMvcTestConfig.class)
+@Requirement("BRK-41")
 class EndpointAuthorizationTest {
 
   private static final UUID ID = UUID.fromString("7c9e6679-7425-40de-944b-e07fc1f90ae7");
@@ -121,6 +127,8 @@ class EndpointAuthorizationTest {
     new Endpoint(HttpMethod.POST, "/api/v1/technician/tickets/" + ID + "/closure", Role.TECHNICIAN),
     new Endpoint(HttpMethod.GET, "/api/v1/rules-of-use", Role.CLIENT_MANAGER),
     new Endpoint(HttpMethod.PUT, "/api/v1/rules-of-use", Role.CLIENT_MANAGER),
+    new Endpoint(HttpMethod.GET, "/api/v1/sla-deadlines", Role.CLIENT_MANAGER),
+    new Endpoint(HttpMethod.PUT, "/api/v1/sla-deadlines", Role.CLIENT_MANAGER),
   };
 
   @Autowired private MockMvc mockMvc;
@@ -145,6 +153,8 @@ class EndpointAuthorizationTest {
   @MockitoBean private CustomerService customerService;
 
   @MockitoBean private RulesService rulesService;
+
+  @MockitoBean private SlaService slaService;
 
   private record Endpoint(HttpMethod method, String path, Role allowed) {
 
@@ -196,6 +206,7 @@ class EndpointAuthorizationTest {
     when(tripService.endCurrentTrip(any(), any(), any(), any()))
         .thenReturn(new TripDetails(trip, boat));
     when(rulesService.current()).thenReturn(RulesOfUse.DEFAULT);
+    when(slaService.current()).thenReturn(SlaDeadlines.DEFAULT);
   }
 
   @ParameterizedTest

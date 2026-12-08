@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.maintenance.models;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.UUID;
@@ -13,6 +14,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import pt.ua.tqs.barkito.fleet.models.ProblemCategory;
 import pt.ua.tqs.barkito.rules.models.OperatingHours;
 
+@Requirement("BRK-58")
 class TicketTest {
 
   private static final ZoneId ZONE = ZoneId.of("Europe/Lisbon");
@@ -29,7 +31,7 @@ class TicketTest {
             TicketType.TOW,
             technician,
             TEN_AM,
-            MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.TOW),
+            SlaPolicy.DEFAULTS.get(TicketType.TOW),
             OperatingHours.DEFAULT,
             ZONE);
 
@@ -49,7 +51,7 @@ class TicketTest {
             TicketType.REPAIR,
             null,
             TEN_AM,
-            MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.REPAIR),
+            SlaPolicy.DEFAULTS.get(TicketType.REPAIR),
             OperatingHours.DEFAULT,
             ZONE);
     UUID technician = UUID.randomUUID();
@@ -82,7 +84,7 @@ class TicketTest {
             TicketType.CHARGE,
             null,
             TEN_AM,
-            MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.CHARGE),
+            SlaPolicy.DEFAULTS.get(TicketType.CHARGE),
             OperatingHours.DEFAULT,
             ZONE);
 
@@ -91,6 +93,7 @@ class TicketTest {
   }
 
   @Test
+  @Requirement("BRK-59")
   void closingATicketRecordsTheClosingTime() {
     Ticket ticket =
         Ticket.open(
@@ -98,7 +101,7 @@ class TicketTest {
             TicketType.CHARGE,
             UUID.randomUUID(),
             TEN_AM,
-            MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.CHARGE),
+            SlaPolicy.DEFAULTS.get(TicketType.CHARGE),
             OperatingHours.DEFAULT,
             ZONE);
     Instant closingTime = TEN_AM.plusSeconds(40 * 60);
@@ -111,6 +114,7 @@ class TicketTest {
   }
 
   @Test
+  @Requirement("BRK-59")
   void aClosedTicketCannotBeClosedAgain() {
     Ticket closed =
         Ticket.open(
@@ -118,7 +122,7 @@ class TicketTest {
             TicketType.CHARGE,
             UUID.randomUUID(),
             TEN_AM,
-            MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.CHARGE),
+            SlaPolicy.DEFAULTS.get(TicketType.CHARGE),
             OperatingHours.DEFAULT,
             ZONE);
     closed.close(TEN_AM);
@@ -127,6 +131,7 @@ class TicketTest {
   }
 
   @Test
+  @Requirement("BRK-66")
   void aTicketClosedAtItsDeadlineMeetsTheSlaAndOneSecondLaterIsOverdue() {
     Instant deadline = Instant.parse("2026-11-26T12:00:00Z");
     Ticket onTime = charge();
@@ -141,6 +146,7 @@ class TicketTest {
   }
 
   @Test
+  @Requirement("BRK-66")
   void anOpenTicketIsMarkedOverdueOnlyOnceAfterItsDeadline() {
     Ticket ticket = charge();
     Instant deadline = ticket.dueAt();
@@ -158,12 +164,13 @@ class TicketTest {
         TicketType.CHARGE,
         UUID.randomUUID(),
         TEN_AM,
-        MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.CHARGE),
+        SlaPolicy.DEFAULTS.get(TicketType.CHARGE),
         OperatingHours.DEFAULT,
         ZONE);
   }
 
   @Test
+  @Requirement("BRK-60")
   void aClosedTicketCannotBeReassigned() {
     Ticket closed = charge();
     closed.close(TEN_AM);
@@ -180,16 +187,18 @@ class TicketTest {
         TicketType.REPAIR,
         null,
         TEN_AM,
-        MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.REPAIR),
+        SlaPolicy.DEFAULTS.get(TicketType.REPAIR),
         OperatingHours.DEFAULT,
         ZONE);
   }
 
+  @Requirement("BRK-61")
   @Test
   void aNewTicketHasNoReportedProblem() {
     assertThat(aRepairTicket().reportedProblem()).isEmpty();
   }
 
+  @Requirement("BRK-61")
   @Test
   void aReportedProblemIsKept() {
     Ticket ticket = aRepairTicket();
@@ -200,6 +209,7 @@ class TicketTest {
         .contains(new ReportedProblem(ProblemCategory.ENGINE, "Noisy when it speeds up"));
   }
 
+  @Requirement("BRK-61")
   @ParameterizedTest
   @NullSource
   @ValueSource(strings = {"", "   "})
@@ -211,6 +221,7 @@ class TicketTest {
     assertThat(ticket.reportedProblem()).contains(new ReportedProblem(ProblemCategory.HULL, null));
   }
 
+  @Requirement("BRK-61")
   @Test
   void aLaterReportReplacesTheEarlierOne() {
     Ticket ticket = aRepairTicket();

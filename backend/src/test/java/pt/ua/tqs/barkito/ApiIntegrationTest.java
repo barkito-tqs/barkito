@@ -16,6 +16,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.micrometer.metrics.test.autoconfigure.AutoConfigureMetrics;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.context.ImportTestcontainers;
@@ -38,8 +39,11 @@ import pt.ua.tqs.barkito.trips.application.ReservationExpiryJob;
  * dev tokens, so the requests go through security, validation, the controllers and the database.
  * The clock is set to 10:00 in Lisbon, inside opening hours (BR6), and the expiry and overtime
  * warning jobs are off. Every test removes what it stored, because the integration tests share one
- * database.
+ * database. BRK-1264: the metrics export is on, as in production (a {@code @SpringBootTest} turns
+ * it off otherwise), here and not in a single test class: one separate context would push the
+ * context cache past its limit, and closing a context closes the shared PostgreSQL container.
  */
+@AutoConfigureMetrics
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {ReservationExpiryJob.ENABLED + "=false", OvertimeWarningJob.ENABLED + "=false"})

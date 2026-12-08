@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.ua.tqs.barkito.accounts.adapter.security.TestRoles.as;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -30,6 +31,7 @@ import pt.ua.tqs.barkito.maintenance.models.TicketType;
 
 @WebMvcTest(TechnicianTicketController.class)
 @Import(SecuredWebMvcTestConfig.class)
+@Requirement("BRK-59")
 class TechnicianTicketControllerTest {
 
   private static final String TIAGO = "dev-technician";

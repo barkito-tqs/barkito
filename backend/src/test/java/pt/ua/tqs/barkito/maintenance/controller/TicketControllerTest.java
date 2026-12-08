@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.ua.tqs.barkito.accounts.adapter.security.TestRoles.as;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -29,6 +30,7 @@ import pt.ua.tqs.barkito.maintenance.models.TicketType;
 
 @WebMvcTest(TicketController.class)
 @Import(SecuredWebMvcTestConfig.class)
+@Requirement("BRK-58")
 class TicketControllerTest {
 
   private static final Instant OPENED = Instant.parse("2026-11-26T17:20:00Z");
@@ -86,6 +88,7 @@ class TicketControllerTest {
 
   /** BRK-1309 covers a reassignment; this one covers a reassignment refused by the ticket. */
   @Test
+  @Requirement("BRK-60")
   void reassigningAClosedTicketIs409() throws Exception {
     UUID id = UUID.randomUUID();
     UUID rui = UUID.randomUUID();
@@ -103,6 +106,7 @@ class TicketControllerTest {
   }
 
   /** US-38: a REPAIR ticket shows what the end user reported, and nothing when they did not. */
+  @Requirement("BRK-61")
   @Test
   void aRepairTicketShowsTheProblemTheUserReported() throws Exception {
     Ticket reported = repairTicket();

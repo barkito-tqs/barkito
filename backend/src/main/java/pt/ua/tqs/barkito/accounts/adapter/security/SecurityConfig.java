@@ -43,7 +43,10 @@ class SecurityConfig {
                         "/actuator/health/**",
                         "/v3/api-docs/**",
                         "/swagger-ui/**",
-                        "/swagger-ui.html")
+                        "/swagger-ui.html",
+                        // BRK-1264: Prometheus scrapes this inside the Compose network and nginx
+                        // never proxies /actuator, so it needs no token
+                        "/actuator/prometheus")
                     .permitAll()
                     // SLO3: the admin reads the metrics, where the telemetry lag is published
                     .requestMatchers("/actuator/metrics", "/actuator/metrics/**")
@@ -82,6 +85,9 @@ class SecurityConfig {
                     .hasRole(Role.TECHNICIAN.name())
                     // US-26: the client manager sets the rules of use
                     .requestMatchers("/api/v1/rules-of-use")
+                    .hasRole(Role.CLIENT_MANAGER.name())
+                    // US-28: the client manager sets the SLA deadlines
+                    .requestMatchers("/api/v1/sla-deadlines")
                     .hasRole(Role.CLIENT_MANAGER.name())
                     .anyRequest()
                     .denyAll())

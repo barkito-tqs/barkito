@@ -10,12 +10,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -63,6 +63,7 @@ import pt.ua.tqs.barkito.rules.models.RulesOfUse;
 /** US-21: a ticket is opened, assigned (BR17) and given a deadline (BR18) when a boat needs one. */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
+@Requirement("BRK-58")
 class TicketServiceTest {
 
   private static final ZoneId ZONE = ZoneId.of("Europe/Lisbon");
@@ -92,11 +93,15 @@ class TicketServiceTest {
 
   @Mock private RulesService rulesOfUse;
 
+  @Mock private SlaService slaDeadlines;
+
   private TicketService service;
 
   @BeforeEach
   void setUp() {
     when(rulesOfUse.current()).thenReturn(RulesOfUse.DEFAULT);
+    when(slaDeadlines.policyFor(any(TicketType.class)))
+        .thenAnswer(call -> SlaPolicy.DEFAULTS.get(call.<TicketType>getArgument(0)));
     service = serviceWith(MaintenanceRules.DEFAULT);
     when(docks.findAll())
         .thenReturn(
@@ -120,6 +125,7 @@ class TicketServiceTest {
         docks,
         boats,
         rules,
+        slaDeadlines,
         rulesOfUse,
         Clock.fixed(now, ZONE),
         mock(ApplicationEventPublisher.class));
@@ -237,6 +243,7 @@ class TicketServiceTest {
 
   /** US-26: a new ticket counts its SLA within the hours in force; 19:00 is 19:00Z in winter. */
   @Test
+  @Requirement("BRK-70")
   void aNewTicketUsesTheHoursInForce() {
     when(rulesOfUse.current())
         .thenReturn(
@@ -257,14 +264,13 @@ class TicketServiceTest {
   }
 
   @Test
-  void theDeadlineComesFromTheConfiguredRules() {
-    Map<TicketType, SlaPolicy> policies = new EnumMap<>(SlaPolicy.DEFAULTS);
-    policies.put(
-        TicketType.REPAIR, new SlaPolicy(TicketType.REPAIR, Duration.ofHours(1), null, false));
-    MaintenanceRules rules = new MaintenanceRules(5, policies);
+  @Requirement("BRK-70")
+  void theDeadlineComesFromTheSlaTheClientManagerSet() {
+    when(slaDeadlines.policyFor(TicketType.REPAIR))
+        .thenReturn(SlaPolicy.of(TicketType.REPAIR, Duration.ofHours(1)));
     Boat boat = boat(BoatState.REPAIR_REQUIRED, mooredAt(MARKET_BERTH));
 
-    serviceWith(rules).onBoatStateChanged(new BoatStateChanged(boat, BoatState.AVAILABLE));
+    service.onBoatStateChanged(new BoatStateChanged(boat, BoatState.AVAILABLE));
 
     assertThat(openedTicket().dueAt()).isEqualTo(Instant.parse("2026-11-26T11:00:00Z"));
   }
@@ -324,6 +330,7 @@ class TicketServiceTest {
    * failure is thrown, so the boat is not retired with its tickets still open.
    */
   @Test
+  @Requirement("BRK-48")
   void aFailureWhileClosingTheTicketsOfARetiredBoatFailsTheRetirement() {
     Boat retired = boat(BoatState.RETIRED, mooredAt(MARKET_BERTH));
     when(tickets.findLockedByBoatIdAndStatus(retired.id(), TicketStatus.OPEN))
@@ -362,6 +369,7 @@ class TicketServiceTest {
   }
 
   @Test
+  @Requirement("BRK-62")
   void anUnassignedTicketIsAssignedOnceATechnicianCanTakeIt() {
     Boat boat = boat(BoatState.REPAIR_REQUIRED, mooredAt(MARKET_BERTH));
     Ticket pending = ticketForBoat(boat.id(), null);
@@ -379,6 +387,7 @@ class TicketServiceTest {
   }
 
   @Test
+  @Requirement("BRK-62")
   void aTicketStaysUnassignedWhileNoTechnicianExists() {
     when(technicians.findAllLockedForAssignment()).thenReturn(List.of());
     Boat boat = boat(BoatState.REPAIR_REQUIRED, mooredAt(MARKET_BERTH));
@@ -411,11 +420,12 @@ class TicketServiceTest {
         TicketType.REPAIR,
         null,
         TEN_AM,
-        MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.REPAIR),
+        SlaPolicy.DEFAULTS.get(TicketType.REPAIR),
         RulesOfUse.DEFAULT.operatingHours(),
         ZONE);
   }
 
+  @Requirement("BRK-61")
   @Test
   void aReportGoesOnTheRepairTicketOfTheBoat() {
     UUID boat = UUID.randomUUID();
@@ -430,6 +440,7 @@ class TicketServiceTest {
     verify(tickets).save(repair);
   }
 
+  @Requirement("BRK-61")
   @Test
   void aReportGoesOnTheRepairTicketAlreadyOpen() {
     UUID boat = UUID.randomUUID();
@@ -444,6 +455,7 @@ class TicketServiceTest {
     verify(tickets, never()).save(argThat(t -> t != alreadyOpen));
   }
 
+  @Requirement("BRK-61")
   @Test
   void aReportWithoutARepairTicketChangesNothing() {
     UUID boat = UUID.randomUUID();

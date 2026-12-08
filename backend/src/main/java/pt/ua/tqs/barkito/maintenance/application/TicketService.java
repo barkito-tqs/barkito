@@ -59,6 +59,7 @@ public class TicketService {
   private final DockService docks;
   private final BoatService boats;
   private final MaintenanceRules rules;
+  private final SlaService slaDeadlines;
   private final RulesService rulesOfUse;
   private final Clock clock;
   private final ApplicationEventPublisher events;
@@ -70,6 +71,7 @@ public class TicketService {
       DockService docks,
       BoatService boats,
       MaintenanceRules rules,
+      SlaService slaDeadlines,
       RulesService rulesOfUse,
       Clock clock,
       ApplicationEventPublisher events) {
@@ -79,22 +81,12 @@ public class TicketService {
     this.docks = docks;
     this.boats = boats;
     this.rules = rules;
+    this.slaDeadlines = slaDeadlines;
     this.rulesOfUse = rulesOfUse;
     this.clock = clock;
     this.events = events;
   }
 
-  /**
-   * Opens the ticket for the state the boat entered, unless the state needs none or the boat
-   * already has an open ticket of that type. The boat's version keeps two state changes of the same
-   * boat from running together, so they cannot open the same ticket twice.
-   *
-   * <p>The listener runs inside the fleet's state change, in its transaction, so the boat and its
-   * ticket commit together. A failure that is not a database error is logged and not thrown, so
-   * that a maintenance problem does not fail a telemetry reading or an operator action. A database
-   * error is rethrown: it leaves the transaction unable to commit, so the boat change fails as a
-   * whole.
-   */
   /**
    * US-38: an end user reported a problem when ending a trip, after which the boat went to
    * REPAIR_REQUIRED, so its REPAIR ticket is open: opened by {@link #onBoatStateChanged} in the
@@ -114,6 +106,17 @@ public class TicketService {
                     "No open REPAIR ticket for boat {} to report a problem on", event.boatId()));
   }
 
+  /**
+   * Opens the ticket for the state the boat entered, unless the state needs none or the boat
+   * already has an open ticket of that type. The boat's version keeps two state changes of the same
+   * boat from running together, so they cannot open the same ticket twice.
+   *
+   * <p>The listener runs inside the fleet's state change, in its transaction, so the boat and its
+   * ticket commit together. A failure that is not a database error is logged and not thrown, so
+   * that a maintenance problem does not fail a telemetry reading or an operator action. A database
+   * error is rethrown: it leaves the transaction unable to commit, so the boat change fails as a
+   * whole.
+   */
   @EventListener
   public void onBoatStateChanged(BoatStateChanged event) {
     Boat boat = event.boat();
@@ -156,7 +159,7 @@ public class TicketService {
                 type,
                 technician.map(FieldTechnician::id).orElse(null),
                 clock.instant(),
-                rules.slaPolicyFor(type),
+                slaDeadlines.policyFor(type),
                 rulesOfUse.current().operatingHours(),
                 clock.getZone()));
     ticketsChanged(ticket);

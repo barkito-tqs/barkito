@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.telemetry.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -26,6 +27,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /** Readings in the format of the fleet telemetry contract (o-reis/tqs-telemetry-simulator). */
 @ExtendWith(OutputCaptureExtension.class)
+@Requirement("BRK-45")
 class TelemetryReadingParserTest {
 
   private static final UUID DOCK = UUID.fromString("d0c0a000-0000-4000-8000-000000000001");

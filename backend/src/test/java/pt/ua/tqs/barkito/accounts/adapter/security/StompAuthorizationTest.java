@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.accounts.adapter.security;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.messaging.Message;
@@ -14,6 +15,7 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 
 /** US-24: a WebSocket connection needs a valid bearer token in its CONNECT frame. */
+@Requirement("BRK-66")
 class StompAuthorizationTest {
 
   private final StompSecurityConfig.StompAuthorization authorization =

@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.trips;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -14,6 +15,7 @@ import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 
 /** US-38 over HTTP: the end user reports a problem when ending the trip; the operator sees it. */
+@Requirement("BRK-61")
 class ReportProblemApiIT extends ApiIntegrationTest {
 
   @Autowired private BoatService boats;

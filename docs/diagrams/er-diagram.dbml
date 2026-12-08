@@ -1,6 +1,6 @@
 Project barkito {
   database_type: 'PostgreSQL'
-  Note: 'Barkito data model, from the Product Specification: conceptual model (3.1), business rules (3.2) and boat lifecycle (3.3). Money in cents; timestamps in UTC. The points balance is the sum of points_entry. Tables created by the Flyway migrations V1 to V13 (backend/src/main/resources/db/migration): boat_type, dock, berth, boat, field_technician, ticket, ticket_note, reservation, customer. The others are the target model and get their migration with the story named in their note. Columns that differ from the migrations are marked DEVIATION or PLANNED in their note; see er-diagram.md.'
+  Note: 'Barkito data model, from the Product Specification: conceptual model (3.1), business rules (3.2) and boat lifecycle (3.3). Money in cents; timestamps in UTC. The points balance is the sum of points_entry. Tables created by the Flyway migrations V1 to V19 (backend/src/main/resources/db/migration): boat_type, dock, berth, boat, field_technician, ticket, ticket_note, sla_policy, reservation, customer, payment, trip, usage_rules, boat_type_rules. The others are the target model and get their migration with the story named in their note. Columns that differ from the migrations are marked DEVIATION or PLANNED in their note; see er-diagram.md.'
 }
 
 // ---------- Accounts ----------
@@ -126,7 +126,7 @@ Table trip { // V7__trip.sql (US-13); DEVIATION: see er-diagram.md for the colum
   Note: 'BR3: partial unique index on (customer_id) WHERE status = IN_PROGRESS'
 }
 
-Table problem_report { // PLANNED: no table yet; US-38 keeps the report on the ticket (V18), BRK-1094 may add this table
+Table problem_report { // PLANNED: no table yet; US-38 keeps the report on the ticket (V19), BRK-1094 may add this table
   id uuid [pk]
   trip_id uuid [not null, ref: > trip.id]
   category varchar [not null, note: 'ENGINE, HULL, BATTERY, OTHER (US-38)']
@@ -155,18 +155,19 @@ Table field_technician {
   dock_id uuid [unique, not null, ref: > dock.id, note: 'assigned dock: one per technician, at most one technician per dock (BR17)']
 }
 
-Table sla_policy { // PLANNED: no table yet; SLA deadlines are in MaintenanceRules (code) until the rules story, US-26
+Table sla_policy { // V18 (US-28); DEVIATION: on_site_minutes and clock_runs_outside_hours are not stored, they are fixed in SlaPolicy
   ticket_type varchar [pk, note: 'CHARGE, REPAIR, TOW, RETURN']
-  deadline_minutes int [not null, note: 'BR18']
-  on_site_minutes int [note: 'TOW only: 30 (BR18)']
-  clock_runs_outside_hours boolean [not null, default: false, note: 'true only for TOW (BR18)']
+  deadline_minutes int [not null, note: 'BR18, set by the client manager: more than 0, TOW more than 30']
+  updated_at timestamptz [not null]
+  on_site_minutes int [note: 'PLANNED (DEVIATION). TOW only: 30 (BR18)']
+  clock_runs_outside_hours boolean [not null, default: false, note: 'PLANNED (DEVIATION). true only for TOW (BR18)']
 }
 
 Table ticket {
   id uuid [pk]
   boat_id uuid [not null, ref: > boat.id]
   technician_id uuid [ref: > field_technician.id, note: 'DEVIATION: nullable, a ticket is open and unassigned while no technician has room (BR17)']
-  type varchar [not null, note: 'CHARGE, REPAIR, TOW, RETURN. No FK to sla_policy until that table exists (US-26)']
+  type varchar [not null, ref: > sla_policy.ticket_type, note: 'CHARGE, REPAIR, TOW, RETURN']
   status varchar [not null, note: 'OPEN, CLOSED']
   opened_at timestamptz [not null]
   due_at timestamptz [not null, note: 'from sla_policy (BR18)']
@@ -174,8 +175,8 @@ Table ticket {
   arrived_at timestamptz [note: 'PLANNED, added with US-25. TOW only']
   closed_at timestamptz [note: 'time-to-repair KPI']
   overdue_at timestamptz [note: 'when it missed its SLA deadline (BR18, US-24); null while within it']
-  reported_category varchar [note: 'US-38 (V18): ENGINE, HULL, BATTERY, OTHER; what the end user reported when ending a trip, null when nobody did']
-  reported_note varchar(1000) [note: 'US-38 (V18): the end user\'s note, null when they wrote none']
+  reported_category varchar [note: 'US-38 (V19): ENGINE, HULL, BATTERY, OTHER; what the end user reported when ending a trip, null when nobody did']
+  reported_note varchar(1000) [note: 'US-38 (V19): the end user\'s note, null when they wrote none']
 
   indexes {
     technician_id [name: 'ticket_open_by_technician', note: 'partial: WHERE status = OPEN']

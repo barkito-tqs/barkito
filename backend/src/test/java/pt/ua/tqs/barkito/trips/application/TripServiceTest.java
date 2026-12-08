@@ -12,6 +12,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -52,6 +53,7 @@ import pt.ua.tqs.barkito.trips.repository.TripRepository;
 
 /** US-13: ending a trip at a dock. */
 @ExtendWith(MockitoExtension.class)
+@Requirement("BRK-53")
 class TripServiceTest {
 
   private static final String CUSTOMER = "user-1";
@@ -176,6 +178,7 @@ class TripServiceTest {
   }
 
   @Test
+  @Requirement("BRK-56")
   void aTripFromAReservationSettlesItsPricePlusTheHoldFee() {
     Reservation reservation = Reservation.start(CUSTOMER, boat.id(), BoatType.STANDARD, UNLOCKED);
     reservation.convert(UNLOCKED.plusSeconds(260));
@@ -322,6 +325,7 @@ class TripServiceTest {
             });
   }
 
+  @Requirement("BRK-61")
   @Test
   void aReportedProblemSendsTheBoatToRepairAndIsAnnounced() {
     theBoatGoesToRepairWhenAProblemIsReported();
@@ -333,6 +337,7 @@ class TripServiceTest {
         .publishEvent(new BoatProblemReported(boat.id(), ProblemCategory.ENGINE, "Noisy"));
   }
 
+  @Requirement("BRK-61")
   @Test
   void withoutAProblemNothingIsAnnounced() {
     service.endCurrentTrip(CUSTOMER, BERTH, null, null);
@@ -341,6 +346,7 @@ class TripServiceTest {
     verify(events, never()).publishEvent(any(BoatProblemReported.class));
   }
 
+  @Requirement("BRK-61")
   @Test
   void aReportedProblemDoesNotChangeThePrice() {
     theBoatGoesToRepairWhenAProblemIsReported();
@@ -351,6 +357,7 @@ class TripServiceTest {
     verify(deposits).settle(trip.id(), PRICE_OF_12_MIN_20_S);
   }
 
+  @Requirement("BRK-61")
   @Test
   void aRefusedEndPublishesNoProblem() {
     when(boats.isBerthTakenByAnotherBoat(BERTH, boat.id())).thenReturn(true);

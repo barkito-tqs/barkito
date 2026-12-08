@@ -14,7 +14,7 @@ Needs Docker with the Compose plugin; no Java or Node installation.
 
 ```bash
 docker compose up --build -d   # build the images and start the system
-docker compose ps              # all six services should be running, the backend "healthy"
+docker compose ps              # all eight services should be running, the backend "healthy"
 docker compose down            # stop and remove the containers
 ```
 
@@ -23,8 +23,10 @@ docker compose down            # stop and remove the containers
 | Web UI | <http://localhost:3000> (calls to `/api` are proxied to the backend) |
 | Backend API | <http://localhost:8080> (Swagger UI at `/swagger-ui.html`, health at `/actuator/health`) |
 | Keycloak | <http://localhost:8180/auth> (the realm `barkito`; admin console at `/auth/admin`, user `admin`, password `admin`, development only) |
+| Grafana | <http://localhost:3000/grafana/> (admin / admin; dashboard *Barkito backend*) |
+| Prometheus | <http://localhost:9090> |
 
-`docker compose up` also starts Keycloak (the `keycloak` service, port 8180) and PostgreSQL (the `db` service, port 5432). The backend creates its tables with Flyway migrations on start, and the data lives in the `barkito-db` volume, so it survives `docker compose restart` and `docker compose down`. `docker compose down -v` deletes the volume and with it all data.
+`docker compose up` also starts Keycloak (the `keycloak` service, port 8180), PostgreSQL (the `db` service, port 5432), Prometheus (the `prometheus` service, port 9090 on localhost) and Grafana (the `grafana` service, reached only through the web at `/grafana/`). The backend creates its tables with Flyway migrations on start, and the data lives in the `barkito-db` volume, so it survives `docker compose restart` and `docker compose down`. `docker compose down -v` deletes the volumes and with them all data, including the Prometheus samples (`barkito-prometheus`).
 
 ### Sign in and test users
 
@@ -56,7 +58,7 @@ SIMULATOR_SCENARIO_FILE=file:/config/load.yml docker compose up -d simulator
 docker compose up -d simulator
 ```
 
-The backend records the lag between a reading's `timestamp` and the moment its boat is updated in the timer `barkito.telemetry.lag`, with its p95 (SLO3 asks for < 2 s). The admin reads it at `/actuator/metrics/barkito.telemetry.lag.percentile?tag=phi:0.95` (token of the ADMIN role). The timestamp comes from the simulator's clock and the update from the backend's, so the lag is right only while both run on the same machine (as in Compose and on the deployment VM); a reading stamped in the future records nothing.
+The backend records the lag between a reading's `timestamp` and the moment its boat is updated in the timer `barkito.telemetry.lag`, with its p95 (SLO3 asks for < 2 s). The admin reads it at `/actuator/metrics/barkito.telemetry.lag.percentile?tag=phi:0.95` (token of the ADMIN role). The same p95 is on the Grafana dashboard *Barkito backend*. The timestamp comes from the simulator's clock and the update from the backend's, so the lag is right only while both run on the same machine (as in Compose and on the deployment VM); a reading stamped in the future records nothing.
 
 The simulator is pinned to a release (`SIMULATOR_VERSION`, default `1.0.1`). A backend run outside Compose has MQTT off (`BARKITO_MQTT_ENABLED=false`) and uses in-process stand-ins, as the tests do.
 

@@ -31,8 +31,8 @@ import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
+import pt.ua.tqs.barkito.maintenance.application.SlaService;
 import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
-import pt.ua.tqs.barkito.maintenance.models.MaintenanceRules;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
 import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
 import pt.ua.tqs.barkito.maintenance.models.TicketType;
@@ -63,10 +63,11 @@ public class TechnicianTicketsSteps {
   private final FieldTechnicianRepository technicians;
   private final SimulatedTelemetrySource telemetry;
   private final ScenarioFleet fleet;
-  private final MaintenanceRules rules;
   private final TestClock clock;
 
   @Autowired private RulesService rulesOfUse;
+
+  @Autowired private SlaService slaDeadlines;
 
   /** The ticket each scenario gave each boat; a boat may get more tickets later. */
   private final Map<String, UUID> ticketOfBoat = new HashMap<>();
@@ -81,7 +82,6 @@ public class TechnicianTicketsSteps {
       FieldTechnicianRepository technicians,
       SimulatedTelemetrySource telemetry,
       ScenarioFleet fleet,
-      MaintenanceRules rules,
       TestClock clock) {
     this.mockMvc = mockMvc;
     this.devTokens = devTokens;
@@ -90,7 +90,6 @@ public class TechnicianTicketsSteps {
     this.technicians = technicians;
     this.telemetry = telemetry;
     this.fleet = fleet;
-    this.rules = rules;
     this.clock = clock;
   }
 
@@ -113,7 +112,7 @@ public class TechnicianTicketsSteps {
                 ticketType,
                 me.id(),
                 today(time),
-                rules.slaPolicyFor(ticketType),
+                slaDeadlines.policyFor(ticketType),
                 rulesOfUse.current().operatingHours(),
                 clock.getZone()));
     ticketOfBoat.put(code, ticket.id());

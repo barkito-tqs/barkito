@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static pt.ua.tqs.barkito.accounts.adapter.security.IssuerTestTokens.DEV_ISSUER;
 import static pt.ua.tqs.barkito.accounts.adapter.security.IssuerTestTokens.KEYCLOAK_ISSUER;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -22,6 +23,7 @@ import pt.ua.tqs.barkito.fleet.controller.DockController;
 @WebMvcTest(DockController.class)
 @Import({SecurityConfig.class, KeycloakJwtConfig.class, DevJwtConfig.class})
 @ActiveProfiles("dev")
+@Requirement("BRK-47")
 class IssuerValidationInDevTest {
 
   private static final String DOCKS = "/api/v1/docks";

@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.fleet.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,7 @@ import pt.ua.tqs.barkito.fleet.models.TestDocks;
 
 @DataJpaTest
 @ImportTestcontainers(PostgresTestcontainer.class)
+@Requirement("BRK-53")
 class BerthRepositoryIT {
 
   private static final int FULL_BATTERY = 100;
@@ -36,6 +38,7 @@ class BerthRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-43")
   void findsTheBerthsOfADockOrderedByNumber() {
     Dock dock = aDock();
     Dock other = aDock();
@@ -100,6 +103,7 @@ class BerthRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-43")
   void refusesTwoBerthsWithOneNumberInOneDock() {
     Dock dock = aDock();
     berths.saveAndFlush(Berth.create(dock.id(), 1));

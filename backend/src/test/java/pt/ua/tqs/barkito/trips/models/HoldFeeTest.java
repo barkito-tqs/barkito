@@ -2,12 +2,14 @@ package pt.ua.tqs.barkito.trips.models;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 
+@Requirement("BRK-57")
 class HoldFeeTest {
 
   @ParameterizedTest(name = "{0} s held → {1} minutes")

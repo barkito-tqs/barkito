@@ -2,12 +2,14 @@ package pt.ua.tqs.barkito.maintenance.models;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 
+@Requirement("BRK-58")
 class TicketTypeTest {
 
   @ParameterizedTest
@@ -33,7 +35,7 @@ class TicketTypeTest {
   @Test
   void everyTypeHasADefaultSlaPolicy() {
     for (TicketType type : TicketType.values()) {
-      assertThat(MaintenanceRules.DEFAULT.slaPolicyFor(type).type()).isEqualTo(type);
+      assertThat(SlaPolicy.DEFAULTS.get(type).type()).isEqualTo(type);
     }
   }
 

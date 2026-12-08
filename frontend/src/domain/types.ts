@@ -1,5 +1,10 @@
 export type BoatType = 'STANDARD' | 'XL';
 
+/** US-28: the SLA deadline of each ticket type, in whole minutes, as the API serves it (BR18). */
+export interface SlaDeadlines {
+  deadlineMinutes: Record<TicketType, number>;
+}
+
 /** US-26: the rules of use the client manager sets; times are "HH:mm". */
 export interface RulesOfUse {
   maxTripMinutes: number;

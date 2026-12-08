@@ -7,6 +7,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,6 +32,7 @@ import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 
 /** Every change of a boat's state is published for the other modules (Product Spec 4.3). */
 @ExtendWith(MockitoExtension.class)
+@Requirement("BRK-72")
 class BoatServiceEventsTest {
 
   private static final int BATTERY_PERCENT = 80;

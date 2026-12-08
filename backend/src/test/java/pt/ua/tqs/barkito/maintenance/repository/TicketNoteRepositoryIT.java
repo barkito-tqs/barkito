@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.maintenance.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,7 @@ import pt.ua.tqs.barkito.maintenance.models.TicketType;
 
 @DataJpaTest
 @ImportTestcontainers(PostgresTestcontainer.class)
+@Requirement("BRK-59")
 class TicketNoteRepositoryIT {
 
   private static final Instant NOW = Instant.parse("2026-11-26T10:00:00Z");

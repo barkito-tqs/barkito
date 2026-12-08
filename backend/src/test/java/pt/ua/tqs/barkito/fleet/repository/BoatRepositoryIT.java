@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.UUID;
@@ -64,6 +65,7 @@ class BoatRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-42")
   void findsBoatsOrderedByCode() {
     String suffix = UUID.randomUUID().toString().substring(0, 5);
     boats.saveAndFlush(aBoat("B2-" + suffix));
@@ -76,6 +78,7 @@ class BoatRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-42")
   void findsByCodeAndTellsWhetherACodeExists() {
     String code = code();
     Boat boat = boats.saveAndFlush(aBoat(code));
@@ -87,6 +90,7 @@ class BoatRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-52")
   void findsABoatByItsUnlockCode() {
     Boat boat = boats.saveAndFlush(aBoat(code()));
 
@@ -95,6 +99,7 @@ class BoatRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-52")
   void twoBoatsCannotShareAnUnlockCode() {
     Boat first = boats.saveAndFlush(aBoat(code()));
     Boat second =
@@ -112,6 +117,7 @@ class BoatRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-45")
   void storesTheLatestReadingAndReadsItBack() {
     BoatStatus reading =
         new BoatStatus(
@@ -133,6 +139,7 @@ class BoatRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-45")
   void aBoatWithNoReadingHasNoStatus() {
     Boat boat = boats.saveAndFlush(aBoat(code()));
 
@@ -140,6 +147,7 @@ class BoatRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-45")
   void storesAReadingWithAnUnknownDock() {
     UUID unknownDock = UUID.randomUUID();
     BoatStatus reading = new BoatStatus(80, unknownDock, null, true, false, List.of());
@@ -151,6 +159,7 @@ class BoatRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-45")
   void twoBoatsMayReportTheSameDock() {
     BoatStatus reading = new BoatStatus(80, aDock().id(), null, true, true, List.of());
     Boat first = aBoat(code());
@@ -208,6 +217,7 @@ class BoatRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-44")
   void storesTheBerthABoatIsMooredIn() {
     Berth berth = aBerth();
     Boat boat = boats.saveAndFlush(mooredIn(berth));
@@ -216,6 +226,7 @@ class BoatRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-53")
   void aBerthIsTakenByAnotherBoatMooredInIt() {
     Berth berth = aBerth();
     boats.saveAndFlush(mooredIn(berth));
@@ -224,6 +235,7 @@ class BoatRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-53")
   void aBerthIsNotTakenByTheBoatMooredInIt() {
     Berth berth = aBerth();
     Boat boat = boats.saveAndFlush(mooredIn(berth));
@@ -232,6 +244,7 @@ class BoatRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-53")
   void twoBoatsCannotBeMooredInOneBerth() {
     Berth berth = aBerth();
     boats.saveAndFlush(mooredIn(berth));

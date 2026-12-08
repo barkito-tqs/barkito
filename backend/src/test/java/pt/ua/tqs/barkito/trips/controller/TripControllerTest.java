@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.ua.tqs.barkito.accounts.adapter.security.TestRoles.as;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -58,6 +59,7 @@ import pt.ua.tqs.barkito.trips.port.BoatCommandTimeoutException;
 /** Answers the Cucumber scenarios cannot provoke on demand (US-13). */
 @WebMvcTest(TripController.class)
 @Import(SecuredWebMvcTestConfig.class)
+@Requirement("BRK-52")
 class TripControllerTest {
 
   private static final String CUSTOMER = "user-42";
@@ -80,6 +82,7 @@ class TripControllerTest {
    * is told to try again instead of getting a 500.
    */
   @Test
+  @Requirement("BRK-53")
   void aBoatChangedWhileItsTripEndsIsAConflictToRetry() throws Exception {
     when(trips.endCurrentTrip(CUSTOMER, BERTH, null, null))
         .thenThrow(new ObjectOptimisticLockingFailureException(Boat.class, "boat-id"));
@@ -93,6 +96,7 @@ class TripControllerTest {
 
   /** The boat refused the lock, so the trip did not end. */
   @Test
+  @Requirement("BRK-53")
   void aBoatThatRefusesTheLockIsAConflict() throws Exception {
     when(trips.endCurrentTrip(CUSTOMER, BERTH, null, null))
         .thenThrow(new BoatCommandRejectedException("T-01", "lock", "NOT_AT_HUB"));
@@ -107,6 +111,7 @@ class TripControllerTest {
 
   /** The boat did not answer the lock, so the trip did not end and the user can try again. */
   @Test
+  @Requirement("BRK-53")
   void aBoatThatDoesNotAnswerTheLockIsAGatewayTimeout() throws Exception {
     when(trips.endCurrentTrip(CUSTOMER, BERTH, null, null))
         .thenThrow(new BoatCommandTimeoutException("T-01", "lock"));
@@ -119,6 +124,7 @@ class TripControllerTest {
 
   /** BR14: the end user chooses the berth the trip ends in. */
   @Test
+  @Requirement("BRK-53")
   void theTripEndsInTheBerthTheUserChose() throws Exception {
     Boat boat = Boat.register("T-01", BoatType.STANDARD, UUID.randomUUID());
     Trip trip =
@@ -138,6 +144,7 @@ class TripControllerTest {
 
   /** BR4: the trip shows how many people are on board. */
   @Test
+  @Requirement("BRK-53")
   void theTripShowsItsPassengers() throws Exception {
     Boat boat = Boat.register("T-01", BoatType.STANDARD, UUID.randomUUID());
     Trip trip =
@@ -158,6 +165,7 @@ class TripControllerTest {
   }
 
   @Test
+  @Requirement("BRK-53")
   void endingATripWithoutABerthIsRefusedWith400() throws Exception {
     mockMvc.perform(endTrip("{}")).andExpect(status().isBadRequest());
 
@@ -175,6 +183,7 @@ class TripControllerTest {
    * BR14: the trip in progress shows the dock the boat is at and its free berths to choose from.
    */
   @Test
+  @Requirement("BRK-53")
   void theTripInProgressShowsTheFreeBerthsOfTheDockTheBoatIsAt() throws Exception {
     UUID dock = UUID.randomUUID();
     Boat boat =
@@ -205,6 +214,7 @@ class TripControllerTest {
   }
 
   @Test
+  @Requirement("BRK-53")
   void aBoatOnTheCanalHasNoDockAndNoBerthsToChoose() throws Exception {
     Boat boat =
         Boat.restore(
@@ -399,6 +409,7 @@ class TripControllerTest {
   }
 
   @Test
+  @Requirement("BRK-55")
   void aDeclinedDepositIs422() throws Exception {
     unlockingThrows(new DepositDeclinedException("Your card declined the deposit."));
 
@@ -406,6 +417,7 @@ class TripControllerTest {
   }
 
   @Test
+  @Requirement("BRK-55")
   void aFailedPaymentGatewayIs502() throws Exception {
     unlockingThrows(new PaymentGatewayException("down", null));
 
@@ -439,6 +451,7 @@ class TripControllerTest {
 
   // --- US-38: reporting a problem when ending the trip ---
 
+  @Requirement("BRK-61")
   @Test
   void aReportedProblemReachesTheService() throws Exception {
     Boat boat = Boat.register("T-01", BoatType.STANDARD, UUID.randomUUID());
@@ -463,6 +476,7 @@ class TripControllerTest {
     verify(trips).endCurrentTrip(CUSTOMER, BERTH, ProblemCategory.ENGINE, "Noisy");
   }
 
+  @Requirement("BRK-61")
   @ParameterizedTest
   @ValueSource(
       strings = {
@@ -478,6 +492,7 @@ class TripControllerTest {
     verifyNoInteractions(trips);
   }
 
+  @Requirement("BRK-61")
   @Test
   void aNoteLongerThanAThousandCharactersIsRefusedWith400() throws Exception {
     String note = "x".repeat(BoatProblemReported.MAX_NOTE_LENGTH + 1);

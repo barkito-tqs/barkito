@@ -16,6 +16,7 @@ Feature: Boat state updated from telemetry
     When telemetry reports the boat "B-71" unlocked at its home dock
     Then the operator sees the boat "B-71" at its home dock, not plugged in
 
+  @BRK-1700
   Scenario: A boat on the canal reports no dock
     Given the boat "B-85" is in the state "IN_USE"
     When telemetry reports the boat "B-85" on the canal

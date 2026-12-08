@@ -18,7 +18,7 @@ The source is [`er-diagram.dbml`](er-diagram.dbml). To update the image, paste i
 
 ## What exists now
 
-The Flyway migrations in `backend/src/main/resources/db/migration` create 13 of the tables, one script per module:
+The Flyway migrations in `backend/src/main/resources/db/migration` create 14 of the tables, one script per module:
 
 | Script | Tables |
 |---|---|
@@ -35,9 +35,10 @@ The Flyway migrations in `backend/src/main/resources/db/migration` create 13 of 
 | `V12__trip_overtime_checks.sql` | drops the default of `trip.max_minutes` and checks that it is more than 10, that the price breakdown is stored whole or not at all, and that it adds up to `price_cents` (BRK-65) |
 | `V16__rules.sql` | `usage_rules` (one row: `max_trip_minutes`, `opens_at`, `closes_at`, `updated_at`) and `boat_type_rules` (`type_code`, `min_driver_age`), seeded with the defaults and checked against the limits of the rules of use (US-26: BR1, BR6, BR8, BR12) |
 | `V17__unlock.sql` | `boat.unlock_code` (six digits, unique, printed below the QR code; existing boats get a random one), `trip.passengers` (BR4) and the index `trip_one_in_progress_per_customer` (BR3) (US-12) |
-| `V18__reported_problem.sql` | `ticket.reported_category` and `reported_note`: the problem an end user reported when ending a trip, kept on the boat's REPAIR ticket (US-38) |
+| `V18__sla_policy.sql` | `sla_policy` (`ticket_type`, `deadline_minutes`, `updated_at`), seeded with the BR18 defaults and checked against the limits of the SLA deadlines (US-28: more than 0 minutes, TOW more than 30); `ticket.type` now references it |
+| `V19__reported_problem.sql` | `ticket.reported_category` and `reported_note`: the problem an end user reported when ending a trip, kept on the boat's REPAIR ticket (US-38) |
 
-The other tables in the DBML (`telemetry_reading`, `problem_report`, `sla_policy`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
+The other tables in the DBML (`telemetry_reading`, `problem_report`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
 
 ## Tables by module
 
@@ -50,7 +51,7 @@ The "Tables" column is the target; the ones marked (planned) do not exist yet.
 | Telemetry | `telemetry_reading` (planned) | US-07, US-08 |
 | Trips | `reservation`, `trip`; `problem_report` (planned, BRK-1094) | US-09 to US-15 |
 | Payments | `payment` (debt in `customer.debt_cents`) | US-16 to US-20 |
-| Maintenance | `field_technician` (with its assigned `dock_id`), `ticket`, `ticket_note`; `sla_policy` (planned) | US-21 to US-25, US-28, US-39 |
+| Maintenance | `field_technician` (with its assigned `dock_id`), `ticket`, `ticket_note`, `sla_policy` | US-21 to US-25, US-28, US-39 |
 | Rules | `usage_rules`, `boat_type_rules` (in code with the columns of US-26; the other columns planned) | US-26 |
 | Extensions | `promotion`, `points_entry`, `trip_discount` (planned; the points balance is the sum of `points_entry`) | US-33 to US-36 |
 
@@ -82,16 +83,16 @@ The migrations follow the code, which reached some tables before the stories tha
 | `payment.trip_id` | no FK | references `trip.id` | The deposit tests hold deposits for trip ids with no `trip` row; the FK can come once unlocking (US-12) creates every trip. |
 | `trip` | `customer_id` as the token subject, `boat_type`, `end_berth_id`, `price_cents` (the total), `version`, `reservation_id` (V8); `max_minutes`, the warning times and the breakdown as `unlock_cents`, `normal_minutes`, `minutes_cents`, `overtime_minutes`, `overtime_cents`, `hold_fee_cents` (V11); `passengers` (V17); no docks or `end_reason` | the DBML `trip` | US-13 needed only the end in a berth and the BR11 price, and overtime (US-20) added the maximum, the warnings and the breakdown; unlocking (US-12) added the passengers, and the trip-ending stories (US-14, US-15) add the rest. |
 | `ticket.technician_id` | nullable | `not null` | A ticket stays open and unassigned while no technician has room (BR17). |
-| `ticket.type` | no FK | FK to `sla_policy.ticket_type` | `sla_policy` is planned (US-26); the SLA values are code constants until then. |
 | `boat` status columns (`battery_level`, `latitude`, `longitude`, `plugged_in`) | nullable | `not null` battery and charger | A boat has no reading until the first telemetry arrives. |
 | `boat.locked`, `boat.faults` | added; `faults` is `text[]` | not in the first ER | They are part of the last reading the boat keeps. Fault strings are free text; an array keeps a comma inside a fault. |
 | Coordinates (`dock`, `boat`) | `double precision` | `decimal(9,6)` | The code reads and writes doubles. |
 | `boat.dock_id` | plain index `boat_dock`, no FK | absent | Part of the last telemetry reading (V13): the dock the boat reports being at, stored as reported even when Barkito does not know the dock. Telemetry never reports the berth. |
 | `boat.last_reading_at` | absent | in the DBML | Added with US-07. |
 | `ticket.arrived_at` | absent | in the DBML | Added with US-25. |
-| `ticket.reported_category`, `ticket.reported_note` | on `ticket` (V18) | the DBML planned a `problem_report` table with `ticket.problem_report_id` | US-38 only needs the report on the REPAIR ticket the technician reads; a `problem_report` table, with its own history, can come with BRK-1094 if reporting before unlocking needs it. |
+| `ticket.reported_category`, `ticket.reported_note` | on `ticket` (V19) | the DBML planned a `problem_report` table with `ticket.problem_report_id` | US-38 only needs the report on the REPAIR ticket the technician reads; a `problem_report` table, with its own history, can come with BRK-1094 if reporting before unlocking needs it. |
 | `ticket_note.text` | `varchar(1000)` | `varchar` | A length limit on a note. |
 | `usage_rules` | `id`, `max_trip_minutes`, `opens_at`, `closes_at`, `updated_at` | also the hold, battery thresholds and maximum of open tickets | US-26 sets only the maximum trip, the hours and the minimum ages; the other values stay code constants until a story lets someone change them. |
+| `sla_policy` | `ticket_type`, `deadline_minutes`, `updated_at` | also `on_site_minutes` and `clock_runs_outside_hours` | US-28 lets the client manager change only the closing deadline; the 30 min on site and the clock of towing are fixed in `SlaPolicy`. |
 | `boat_type_rules` | `type_code`, `min_driver_age` | also the prices, deposit and recovery fee | The prices stay on `BoatType` until a story lets the client change them. |
 
 ## Names agreed with the class diagram

@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.trips.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Instant;
 import java.util.UUID;
 import org.hibernate.exception.ConstraintViolationException;
@@ -24,6 +25,7 @@ import pt.ua.tqs.barkito.trips.models.ReservationStatus;
 
 @DataJpaTest
 @ImportTestcontainers(PostgresTestcontainer.class)
+@Requirement("BRK-50")
 class ReservationRepositoryIT {
 
   private static final Instant TEN_O_CLOCK = Instant.parse("2026-12-01T10:00:00Z");
@@ -83,6 +85,7 @@ class ReservationRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-51")
   void findsTheExpiredReservationsMostRecentFirst() {
     Reservation morning = ended(customer, ReservationStatus.EXPIRED, "2026-12-01T09:15:00Z");
     Reservation noon = ended(customer, ReservationStatus.EXPIRED, "2026-12-01T12:15:00Z");
@@ -110,6 +113,7 @@ class ReservationRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-51")
   void allowsManyEndedReservationsForOneCustomer() {
     ended(customer, ReservationStatus.EXPIRED, "2026-12-01T09:15:00Z");
     ended(customer, ReservationStatus.EXPIRED, "2026-12-01T10:15:00Z");

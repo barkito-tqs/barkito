@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.fleet.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -20,6 +21,7 @@ import pt.ua.tqs.barkito.fleet.models.TestDocks;
 /** The database, not a lock in the service, keeps two docks from taking one name. */
 @SpringBootTest
 @ImportTestcontainers(PostgresTestcontainer.class)
+@Requirement("BRK-43")
 class DockServiceIT {
 
   private static final int REQUESTS = 10;

@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.fleet.models;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -34,6 +35,7 @@ class BoatTest {
   }
 
   @Test
+  @Requirement("BRK-42")
   void newlyRegisteredBoatStartsInactive() {
     UUID dock = UUID.randomUUID();
 
@@ -47,12 +49,14 @@ class BoatTest {
   }
 
   @Test
+  @Requirement("BRK-42")
   void aNewlyRegisteredBoatHasNoStatus() {
     assertThat(Boat.register("B-16", BoatType.XL, UUID.randomUUID()).status()).isEmpty();
   }
 
   @ParameterizedTest
   @CsvSource({"29, CHARGING", "30, AVAILABLE", "100, AVAILABLE"})
+  @Requirement("BRK-44")
   void activatingABoatPluggedInAtADockChargesItUntilThirtyPercent(
       int batteryPercent, BoatState expected) {
     Boat boat = inactiveBoatReporting(DOCK, true, batteryPercent);
@@ -66,6 +70,7 @@ class BoatTest {
   }
 
   @Test
+  @Requirement("BRK-44")
   void anActivatedBoatIsMooredInTheBerthTheOperatorChose() {
     Boat boat = inactiveBoatReporting(DOCK, true, FULL_BATTERY);
 
@@ -75,6 +80,7 @@ class BoatTest {
   }
 
   @Test
+  @Requirement("BRK-44")
   void aBoatNotPluggedInIsNotActivated() {
     Boat boat = inactiveBoatReporting(DOCK, false, FULL_BATTERY);
 
@@ -84,6 +90,7 @@ class BoatTest {
   }
 
   @Test
+  @Requirement("BRK-44")
   void aBoatNotAtADockIsNotActivated() {
     Boat boat = inactiveBoatReporting(null, true, FULL_BATTERY);
 
@@ -92,6 +99,7 @@ class BoatTest {
   }
 
   @Test
+  @Requirement("BRK-44")
   void aBoatIsNotActivatedInABerthOfAnotherDock() {
     Boat boat = inactiveBoatReporting(DOCK, true, FULL_BATTERY);
     Berth elsewhere = new Berth(UUID.randomUUID(), UUID.randomUUID(), 1, true);
@@ -104,6 +112,7 @@ class BoatTest {
   }
 
   @Test
+  @Requirement("BRK-44")
   void aBoatIsNotActivatedInABerthOutOfService() {
     Boat boat = inactiveBoatReporting(DOCK, true, FULL_BATTERY);
     Berth outOfService = new Berth(UUID.randomUUID(), DOCK, 2, false);
@@ -114,6 +123,7 @@ class BoatTest {
   }
 
   @Test
+  @Requirement("BRK-44")
   void aBoatWithoutTelemetryIsNotActivated() {
     Boat boat = Boat.register("B-16", BoatType.XL, UUID.randomUUID());
 
@@ -123,6 +133,7 @@ class BoatTest {
 
   @ParameterizedTest
   @EnumSource(value = BoatState.class, names = "INACTIVE", mode = EnumSource.Mode.EXCLUDE)
+  @Requirement("BRK-44")
   void onlyAnInactiveBoatIsActivated(BoatState state) {
     Boat boat =
         Boat.restore(
@@ -142,6 +153,7 @@ class BoatTest {
   @EnumSource(
       value = BoatState.class,
       names = {"AVAILABLE", "CHARGING"})
+  @Requirement("BRK-44")
   void anAvailableOrChargingBoatIsDeactivated(BoatState state) {
     BoatStatus status = reading(FULL_BATTERY, List.of());
     Boat boat =
@@ -161,6 +173,7 @@ class BoatTest {
       value = BoatState.class,
       names = {"AVAILABLE", "CHARGING"},
       mode = EnumSource.Mode.EXCLUDE)
+  @Requirement("BRK-44")
   void onlyAnAvailableOrChargingBoatIsDeactivated(BoatState state) {
     Boat boat = boatIn(state);
 
@@ -193,11 +206,13 @@ class BoatTest {
   }
 
   @Test
+  @Requirement("BRK-50")
   void anAvailableBoatWithNoReadingYetIsNotBookable() {
     assertThat(boatIn(BoatState.AVAILABLE).isBookable()).isFalse();
   }
 
   @Test
+  @Requirement("BRK-50")
   void aBookableBoatIsReserved() {
     Boat boat =
         Boat.restore(
@@ -218,6 +233,7 @@ class BoatTest {
 
   @ParameterizedTest
   @CsvSource({"AVAILABLE, 29", "CHARGING, 80", "RESERVED, 80", "IN_USE, 80", "INACTIVE, 80"})
+  @Requirement("BRK-50")
   void aBoatThatIsNotBookableIsNotReserved(BoatState state, int battery) {
     Boat boat =
         Boat.restore(
@@ -234,6 +250,7 @@ class BoatTest {
   }
 
   @Test
+  @Requirement("BRK-51")
   void releasingAReservedBoatMakesItAvailable() {
     Boat boat = boatIn(BoatState.RESERVED);
 
@@ -247,6 +264,7 @@ class BoatTest {
       value = BoatState.class,
       names = {"RESERVED"},
       mode = EnumSource.Mode.EXCLUDE)
+  @Requirement("BRK-51")
   void onlyAReservedBoatIsReleased(BoatState state) {
     Boat boat = boatIn(state);
 
@@ -261,6 +279,7 @@ class BoatTest {
 
   @ParameterizedTest
   @CsvSource({"10, CHARGING", "29, CHARGING", "30, AVAILABLE"})
+  @Requirement("BRK-59")
   void aBoatPluggedInByATechnicianStartsCharging(int batteryPercent, BoatState expected) {
     Boat boat = boatReporting(BoatState.CHARGE_REQUIRED, true, batteryPercent, List.of());
 
@@ -270,6 +289,7 @@ class BoatTest {
   }
 
   @Test
+  @Requirement("BRK-59")
   void aBoatThatDoesNotReportBeingPluggedInIsNotChargedByATechnician() {
     Boat boat = boatReporting(BoatState.CHARGE_REQUIRED, false, 10, List.of());
 
@@ -280,6 +300,7 @@ class BoatTest {
 
   @ParameterizedTest
   @EnumSource(value = BoatState.class, names = "CHARGE_REQUIRED", mode = EnumSource.Mode.EXCLUDE)
+  @Requirement("BRK-59")
   void onlyAChargeRequiredBoatIsPluggedInByATechnician(BoatState state) {
     Boat boat = boatReporting(state, true, 10, List.of());
 
@@ -289,6 +310,7 @@ class BoatTest {
   }
 
   @Test
+  @Requirement("BRK-59")
   void aBoatWithoutTelemetryIsNotPluggedInByATechnician() {
     Boat boat = boatIn(BoatState.CHARGE_REQUIRED);
 
@@ -316,6 +338,7 @@ class BoatTest {
   }
 
   @Test
+  @Requirement("BRK-59")
   void aBoatThatStillReportsAFaultIsNotRepaired() {
     Boat boat = boatReporting(BoatState.REPAIR_REQUIRED, true, FULL_BATTERY, List.of("MOTOR"));
 
@@ -325,6 +348,7 @@ class BoatTest {
   }
 
   @Test
+  @Requirement("BRK-59")
   void aBoatWithoutTelemetryIsNotRepaired() {
     assertThatThrownBy(boatIn(BoatState.REPAIR_REQUIRED)::repaired)
         .isInstanceOf(BoatTransitionRefusedException.class)
@@ -333,6 +357,7 @@ class BoatTest {
 
   @ParameterizedTest
   @EnumSource(value = BoatState.class, names = "REPAIR_REQUIRED", mode = EnumSource.Mode.EXCLUDE)
+  @Requirement("BRK-59")
   void onlyARepairRequiredBoatIsRepaired(BoatState state) {
     Boat boat = boatReporting(state, true, FULL_BATTERY, List.of());
 
@@ -366,6 +391,7 @@ class BoatTest {
   }
 
   @Test
+  @Requirement("BRK-53")
   void aTripEndsWithTheBoatMooredInTheBerthTheUserChose() {
     Boat boat = boatReporting(BoatState.IN_USE, true, FULL_BATTERY, List.of());
 
@@ -375,6 +401,7 @@ class BoatTest {
   }
 
   @Test
+  @Requirement("BRK-52")
   void aRegisteredBoatHasASixDigitUnlockCode() {
     Boat boat = Boat.register("B-16", BoatType.XL, UUID.randomUUID());
 
@@ -382,6 +409,7 @@ class BoatTest {
   }
 
   @Test
+  @Requirement("BRK-52")
   void aRestoredBoatKeepsItsUnlockCode() {
     Boat boat =
         Boat.restore(
@@ -397,12 +425,14 @@ class BoatTest {
   }
 
   @Test
+  @Requirement("BRK-42")
   void eachTypeCarriesItsCapacity() {
     assertThat(BoatType.STANDARD.capacity()).isEqualTo(5);
     assertThat(BoatType.XL.capacity()).isEqualTo(10);
   }
 
   @Test
+  @Requirement("BRK-52")
   void unlockingAnAvailableBoatPutsItInUse() {
     Boat boat =
         boatReporting(BoatState.AVAILABLE, false, Boat.MIN_BOOKABLE_BATTERY_PERCENT, List.of());
@@ -413,6 +443,7 @@ class BoatTest {
   }
 
   @Test
+  @Requirement("BRK-52")
   void unlockingAReservedBoatPutsItInUse() {
     Boat boat = boatReporting(BoatState.RESERVED, false, FULL_BATTERY, List.of());
 
@@ -422,6 +453,7 @@ class BoatTest {
   }
 
   @Test
+  @Requirement("BRK-52")
   void anAvailableBoatBelowTheMinimumBatteryIsNotUnlocked() {
     Boat boat =
         boatReporting(BoatState.AVAILABLE, false, Boat.MIN_BOOKABLE_BATTERY_PERCENT - 1, List.of());
@@ -435,6 +467,7 @@ class BoatTest {
       value = BoatState.class,
       names = {"AVAILABLE", "RESERVED"},
       mode = EnumSource.Mode.EXCLUDE)
+  @Requirement("BRK-52")
   void onlyAnAvailableOrReservedBoatIsUnlocked(BoatState state) {
     Boat boat = boatReporting(state, false, FULL_BATTERY, List.of());
 
@@ -446,6 +479,7 @@ class BoatTest {
 
   @ParameterizedTest
   @EnumSource(value = BoatState.class, names = "IN_USE", mode = EnumSource.Mode.EXCLUDE)
+  @Requirement("BRK-53")
   void onlyABoatInUseEndsATrip(BoatState state) {
     Boat boat = boatReporting(state, true, FULL_BATTERY, List.of());
 
@@ -455,6 +489,7 @@ class BoatTest {
   }
 
   @Test
+  @Requirement("BRK-48")
   void aRetiredBoatLeavesItsBerthWithItsReason() {
     Boat boat = inactiveBoatReporting(DOCK, true, FULL_BATTERY);
     boat.activate(BERTH_IN_SERVICE);
@@ -469,6 +504,7 @@ class BoatTest {
 
   /** Transitions 25 to 28: only these states, each for the reasons that fit it. */
   @Test
+  @Requirement("BRK-48")
   void aBoatIsNotRetiredFromAnotherStateOrForAReasonThatDoesNotFitItsState() {
     Boat available = boatIn(BoatState.AVAILABLE);
     Boat toTow = boatIn(BoatState.TOW_REQUIRED);
@@ -483,6 +519,7 @@ class BoatTest {
 
   /** Transition 29: RETIRED is final. */
   @Test
+  @Requirement("BRK-48")
   void noReadingOrActionMovesARetiredBoat() {
     Boat boat = boatIn(BoatState.REPAIR_REQUIRED);
     boat.retire(RetirementReason.IRREPARABLE);
