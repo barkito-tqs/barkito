@@ -5,11 +5,14 @@
 #   2. JUnit XML of the other tests is added to the same Test Execution as extra evidence. It is
 #      written by xray-junit-extensions (target/TEST-<class>.xml), so the @Requirement of each test
 #      links its Xray Test to the story it covers.
+# The Test Execution belongs to the Test Plan of the CI pipeline and records the commit it tested.
 # Run from the backend folder after `mvn verify`. Needs XRAY_CLIENT_ID and XRAY_CLIENT_SECRET.
 set -euo pipefail
 
 XRAY_API=https://xray.cloud.getxray.app/api/v2
 PROJECT_KEY=BRK
+TEST_PLAN_KEY=BRK-1703
+REVISION=${GITHUB_SHA:-local}
 CUCUMBER_REPORT=target/cucumber.json
 JUNIT_REPORT=target/xray-junit.xml
 
@@ -30,7 +33,8 @@ if [ -s "$CUCUMBER_REPORT" ]; then
     "project": { "key": "$PROJECT_KEY" },
     "summary": "CI ${GITHUB_REF_NAME:-local} ${GITHUB_SHA:0:7}",
     "issuetype": { "name": "Test Execution" }
-  }
+  },
+  "xrayFields": { "testPlanKey": "$TEST_PLAN_KEY" }
 }
 JSON
   code=$(curl --silent --show-error -o target/xray-cucumber.txt -w '%{http_code}' -X POST \
@@ -61,7 +65,7 @@ for path in glob.glob("target/TEST-*.xml"):
 ET.ElementTree(merged).write(sys.argv[1])
 PY
 
-url="$XRAY_API/import/execution/junit?projectKey=$PROJECT_KEY"
+url="$XRAY_API/import/execution/junit?projectKey=$PROJECT_KEY&testPlanKey=$TEST_PLAN_KEY&revision=$REVISION"
 if [ -n "$test_exec_key" ]; then
   url="$url&testExecKey=$test_exec_key"
 fi
