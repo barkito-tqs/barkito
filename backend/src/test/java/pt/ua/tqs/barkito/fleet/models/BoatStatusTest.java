@@ -3,11 +3,13 @@ package pt.ua.tqs.barkito.fleet.models;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+@Requirement("BRK-45")
 class BoatStatusTest {
 
   private static BoatStatus withBattery(int batteryPercent) {
