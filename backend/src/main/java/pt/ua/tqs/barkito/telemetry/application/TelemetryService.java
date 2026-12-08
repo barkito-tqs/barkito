@@ -57,15 +57,18 @@ public class TelemetryService {
     this.boats = boats;
     this.clock = clock;
     this.lag = Timer.builder(LAG_METRIC).publishPercentiles(LAG_PERCENTILE).register(meters);
-    Gauge.builder(LAG_PERCENTILE_METRIC, lag, this::lagAtPercentile)
+    Gauge.builder(LAG_PERCENTILE_METRIC, lag, timer -> secondsAtPercentile(timer, LAG_PERCENTILE))
         .tag(PERCENTILE_TAG, String.valueOf(LAG_PERCENTILE))
         .baseUnit(LAG_BASE_UNIT)
         .register(meters);
   }
 
-  private double lagAtPercentile(Timer timer) {
+  /**
+   * The timer's value in seconds at the given percentile, or NaN if the timer does not publish it.
+   */
+  static double secondsAtPercentile(Timer timer, double percentile) {
     for (ValueAtPercentile value : timer.takeSnapshot().percentileValues()) {
-      if (value.percentile() == LAG_PERCENTILE) {
+      if (value.percentile() == percentile) {
         return value.value(TimeUnit.SECONDS);
       }
     }
