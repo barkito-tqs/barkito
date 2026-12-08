@@ -24,9 +24,7 @@ class SlaPolicyTest {
   }
 
   private static Instant dueAt(TicketType type, String openedAt) {
-    return MaintenanceRules.DEFAULT
-        .slaPolicyFor(type)
-        .dueAt(at(openedAt), OperatingHours.DEFAULT, ZONE);
+    return SlaPolicy.DEFAULTS.get(type).dueAt(at(openedAt), OperatingHours.DEFAULT, ZONE);
   }
 
   @ParameterizedTest(name = "{0} opened at {1} is due at {2}")
@@ -64,10 +62,9 @@ class SlaPolicyTest {
   void onlyTowingHasToBeOnSiteWithin30Minutes() {
     Instant opened = at("2026-11-26T17:20");
 
-    assertThat(MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.TOW).onSiteDueAt(opened))
+    assertThat(SlaPolicy.DEFAULTS.get(TicketType.TOW).onSiteDueAt(opened))
         .contains(at("2026-11-26T17:50"));
-    assertThat(MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.CHARGE).onSiteDueAt(opened))
-        .isEmpty();
+    assertThat(SlaPolicy.DEFAULTS.get(TicketType.CHARGE).onSiteDueAt(opened)).isEmpty();
   }
 
   @Test

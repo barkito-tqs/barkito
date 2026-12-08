@@ -19,6 +19,7 @@ import { toMapPoint } from '../domain/geo';
 import { ApiError, http } from './http';
 import type { DashboardChange, OperatorAlert } from './alerts';
 import { getRulesOfUse, saveRulesOfUse } from './rules';
+import { getSlaDeadlines, saveSlaDeadlines, type SlaDeadlines } from './sla';
 import { BOATS, DOCKS, TECHNICIANS, USERS, seedTickets, seedTrips } from './mockData';
 
 /**
@@ -68,6 +69,8 @@ export interface State {
   settings: Settings;
   /** Why the rules of use could not be loaded from the API, if they could not (US-26). */
   rulesOfUseError: string | null;
+  /** Why the SLA deadlines could not be loaded from the API, if they could not (US-28). */
+  slaDeadlinesError: string | null;
   notices: Notice[];
   /** Expired reservations per user, for BR9. */
   expiredReservations: Record<string, number[]>;
@@ -99,6 +102,7 @@ let state: State = {
     slaHours: { TOW: 2, CHARGE: 2, RETURN: 4, REPAIR: 24 },
   },
   rulesOfUseError: null,
+  slaDeadlinesError: null,
   notices: [],
   expiredReservations: {},
   sentAlerts: {},
@@ -615,9 +619,38 @@ export async function changeRulesOfUse(next: RulesOfUse): Promise<void> {
   set({ settings: withRulesOfUse(rules), rulesOfUseError: null });
 }
 
-/** US-28 (mock until it is built): the SLA deadline of each ticket type, in hours. */
-export function updateSlaHours(slaHours: Record<TicketType, number>) {
-  set({ settings: { ...state.settings, slaHours } });
+const MINUTES_PER_HOUR = 60;
+
+/** US-28: the API keeps whole minutes; the screen shows hours. */
+function withSlaDeadlines(deadlines: SlaDeadlines): Settings {
+  const slaHours = { ...state.settings.slaHours };
+  for (const type of Object.keys(deadlines.deadlineMinutes) as TicketType[]) {
+    slaHours[type] = deadlines.deadlineMinutes[type] / MINUTES_PER_HOUR;
+  }
+  return { ...state.settings, slaHours };
+}
+
+/** US-28: loads the SLA deadlines in force into the settings. */
+export async function loadSlaDeadlines(): Promise<void> {
+  try {
+    const deadlines = await getSlaDeadlines();
+    set({ settings: withSlaDeadlines(deadlines), slaDeadlinesError: null });
+  } catch (e) {
+    set({ slaDeadlinesError: failedWith(e, 'The SLA deadlines could not be loaded.') });
+  }
+}
+
+/**
+ * US-28: changes the SLA deadline of every ticket type, given in hours. A refusal (400, or 422 for
+ * a value outside the limits) comes back as ApiError and leaves the settings as they were.
+ */
+export async function changeSlaHours(slaHours: Record<TicketType, number>): Promise<void> {
+  const deadlineMinutes = { ...slaHours };
+  for (const type of Object.keys(slaHours) as TicketType[]) {
+    deadlineMinutes[type] = Math.round(slaHours[type] * MINUTES_PER_HOUR);
+  }
+  const deadlines = await saveSlaDeadlines({ deadlineMinutes });
+  set({ settings: withSlaDeadlines(deadlines), slaDeadlinesError: null });
 }
 
 export function setBerthsInService(dockId: string, berthsInService: number) {

@@ -15,7 +15,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -90,11 +89,15 @@ class TicketServiceTest {
 
   @Mock private RulesService rulesOfUse;
 
+  @Mock private SlaService slaDeadlines;
+
   private TicketService service;
 
   @BeforeEach
   void setUp() {
     when(rulesOfUse.current()).thenReturn(RulesOfUse.DEFAULT);
+    when(slaDeadlines.policyFor(any(TicketType.class)))
+        .thenAnswer(call -> SlaPolicy.DEFAULTS.get(call.<TicketType>getArgument(0)));
     service = serviceWith(MaintenanceRules.DEFAULT);
     when(docks.findAll())
         .thenReturn(
@@ -118,6 +121,7 @@ class TicketServiceTest {
         docks,
         boats,
         rules,
+        slaDeadlines,
         rulesOfUse,
         Clock.fixed(now, ZONE),
         mock(ApplicationEventPublisher.class));
@@ -257,14 +261,12 @@ class TicketServiceTest {
 
   @Test
   @Requirement("BRK-70")
-  void theDeadlineComesFromTheConfiguredRules() {
-    Map<TicketType, SlaPolicy> policies = new EnumMap<>(SlaPolicy.DEFAULTS);
-    policies.put(
-        TicketType.REPAIR, new SlaPolicy(TicketType.REPAIR, Duration.ofHours(1), null, false));
-    MaintenanceRules rules = new MaintenanceRules(5, policies);
+  void theDeadlineComesFromTheSlaTheClientManagerSet() {
+    when(slaDeadlines.policyFor(TicketType.REPAIR))
+        .thenReturn(SlaPolicy.of(TicketType.REPAIR, Duration.ofHours(1)));
     Boat boat = boat(BoatState.REPAIR_REQUIRED, mooredAt(MARKET_BERTH));
 
-    serviceWith(rules).onBoatStateChanged(new BoatStateChanged(boat, BoatState.AVAILABLE));
+    service.onBoatStateChanged(new BoatStateChanged(boat, BoatState.AVAILABLE));
 
     assertThat(openedTicket().dueAt()).isEqualTo(Instant.parse("2026-11-26T11:00:00Z"));
   }

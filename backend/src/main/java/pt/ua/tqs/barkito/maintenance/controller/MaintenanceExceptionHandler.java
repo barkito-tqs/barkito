@@ -9,6 +9,7 @@ import pt.ua.tqs.barkito.fleet.models.BoatTransitionRefusedException;
 import pt.ua.tqs.barkito.maintenance.application.DockAlreadyAssignedException;
 import pt.ua.tqs.barkito.maintenance.application.FieldTechnicianNotFoundException;
 import pt.ua.tqs.barkito.maintenance.application.TicketNotFoundException;
+import pt.ua.tqs.barkito.maintenance.models.InvalidSlaDeadlinesException;
 import pt.ua.tqs.barkito.maintenance.models.TicketActionRefusedException;
 
 /** Maps maintenance errors to RFC 9457 problem details. */
@@ -16,7 +17,8 @@ import pt.ua.tqs.barkito.maintenance.models.TicketActionRefusedException;
     assignableTypes = {
       TicketController.class,
       TechnicianTicketController.class,
-      FieldTechnicianController.class
+      FieldTechnicianController.class,
+      SlaDeadlineController.class
     })
 public class MaintenanceExceptionHandler {
 
@@ -37,5 +39,11 @@ public class MaintenanceExceptionHandler {
   })
   ProblemDetail conflict(RuntimeException e) {
     return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+  }
+
+  /** SLA deadlines outside their limits (US-28, BR18). */
+  @ExceptionHandler(InvalidSlaDeadlinesException.class)
+  ProblemDetail invalidSlaDeadlines(InvalidSlaDeadlinesException e) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
   }
 }

@@ -27,7 +27,7 @@ class TicketTest {
             TicketType.TOW,
             technician,
             TEN_AM,
-            MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.TOW),
+            SlaPolicy.DEFAULTS.get(TicketType.TOW),
             OperatingHours.DEFAULT,
             ZONE);
 
@@ -47,7 +47,7 @@ class TicketTest {
             TicketType.REPAIR,
             null,
             TEN_AM,
-            MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.REPAIR),
+            SlaPolicy.DEFAULTS.get(TicketType.REPAIR),
             OperatingHours.DEFAULT,
             ZONE);
     UUID technician = UUID.randomUUID();
@@ -80,7 +80,7 @@ class TicketTest {
             TicketType.CHARGE,
             null,
             TEN_AM,
-            MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.CHARGE),
+            SlaPolicy.DEFAULTS.get(TicketType.CHARGE),
             OperatingHours.DEFAULT,
             ZONE);
 
@@ -97,7 +97,7 @@ class TicketTest {
             TicketType.CHARGE,
             UUID.randomUUID(),
             TEN_AM,
-            MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.CHARGE),
+            SlaPolicy.DEFAULTS.get(TicketType.CHARGE),
             OperatingHours.DEFAULT,
             ZONE);
     Instant closingTime = TEN_AM.plusSeconds(40 * 60);
@@ -118,7 +118,7 @@ class TicketTest {
             TicketType.CHARGE,
             UUID.randomUUID(),
             TEN_AM,
-            MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.CHARGE),
+            SlaPolicy.DEFAULTS.get(TicketType.CHARGE),
             OperatingHours.DEFAULT,
             ZONE);
     closed.close(TEN_AM);
@@ -160,7 +160,7 @@ class TicketTest {
         TicketType.CHARGE,
         UUID.randomUUID(),
         TEN_AM,
-        MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.CHARGE),
+        SlaPolicy.DEFAULTS.get(TicketType.CHARGE),
         OperatingHours.DEFAULT,
         ZONE);
   }

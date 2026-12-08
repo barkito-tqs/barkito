@@ -93,6 +93,8 @@ class TicketServiceTechnicianTest {
 
   @Mock private RulesService rulesOfUse;
 
+  @Mock private SlaService slaDeadlines;
+
   private TicketService service;
 
   @BeforeEach
@@ -105,6 +107,7 @@ class TicketServiceTechnicianTest {
             docks,
             boats,
             MaintenanceRules.DEFAULT,
+            slaDeadlines,
             rulesOfUse,
             Clock.fixed(NINE_FORTY, ZONE),
             events);

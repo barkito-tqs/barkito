@@ -83,6 +83,9 @@ class SecurityConfig {
                     // US-26: the client manager sets the rules of use
                     .requestMatchers("/api/v1/rules-of-use")
                     .hasRole(Role.CLIENT_MANAGER.name())
+                    // US-28: the client manager sets the SLA deadlines
+                    .requestMatchers("/api/v1/sla-deadlines")
+                    .hasRole(Role.CLIENT_MANAGER.name())
                     .anyRequest()
                     .denyAll())
         .oauth2ResourceServer(

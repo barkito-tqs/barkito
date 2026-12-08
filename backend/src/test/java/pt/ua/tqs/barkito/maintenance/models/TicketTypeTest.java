@@ -35,7 +35,7 @@ class TicketTypeTest {
   @Test
   void everyTypeHasADefaultSlaPolicy() {
     for (TicketType type : TicketType.values()) {
-      assertThat(MaintenanceRules.DEFAULT.slaPolicyFor(type).type()).isEqualTo(type);
+      assertThat(SlaPolicy.DEFAULTS.get(type).type()).isEqualTo(type);
     }
   }
 
