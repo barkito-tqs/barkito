@@ -27,16 +27,23 @@ token=$(tr -d '"' < target/xray-auth.txt)
 
 test_exec_key=""
 if [ -s "$CUCUMBER_REPORT" ]; then
-  cat > target/xray-info.json <<JSON
-{
-  "fields": {
-    "project": { "key": "$PROJECT_KEY" },
-    "summary": "CI ${GITHUB_REF_NAME:-local} ${GITHUB_SHA:0:7}",
-    "issuetype": { "name": "Test Execution" }
-  },
-  "xrayFields": { "testPlanKey": "$TEST_PLAN_KEY" }
-}
-JSON
+  # The summary names the merge: on develop the subject of a squash commit is the PR title, Jira key included.
+  summary="CI ${GITHUB_REF_NAME:-local} ${GITHUB_SHA:0:7} - $(git log -1 --format=%s)"
+  python3 - "$PROJECT_KEY" "$summary" "$TEST_PLAN_KEY" > target/xray-info.json <<'PY'
+import json
+import sys
+
+JIRA_SUMMARY_MAX = 255
+project, summary, test_plan = sys.argv[1:]
+print(json.dumps({
+    "fields": {
+        "project": {"key": project},
+        "summary": summary[:JIRA_SUMMARY_MAX],
+        "issuetype": {"name": "Test Execution"},
+    },
+    "xrayFields": {"testPlanKey": test_plan},
+}))
+PY
   code=$(curl --silent --show-error -o target/xray-cucumber.txt -w '%{http_code}' -X POST \
     -H "Authorization: Bearer $token" \
     -F "info=@target/xray-info.json;type=application/json" \
