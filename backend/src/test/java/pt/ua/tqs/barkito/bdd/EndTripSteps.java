@@ -34,10 +34,16 @@ import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.models.Dock;
 import pt.ua.tqs.barkito.fleet.models.Position;
+import pt.ua.tqs.barkito.fleet.models.ProblemCategory;
 import pt.ua.tqs.barkito.fleet.models.TestDocks;
 import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
+import pt.ua.tqs.barkito.maintenance.models.ReportedProblem;
+import pt.ua.tqs.barkito.maintenance.models.Ticket;
+import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
+import pt.ua.tqs.barkito.maintenance.models.TicketType;
+import pt.ua.tqs.barkito.maintenance.repository.TicketRepository;
 import pt.ua.tqs.barkito.payments.application.DepositService;
 import pt.ua.tqs.barkito.payments.models.Payment;
 import pt.ua.tqs.barkito.payments.models.PaymentKind;
@@ -86,6 +92,8 @@ public class EndTripSteps {
   @Autowired private TestClock clock;
 
   @Autowired private ScenarioFleet fleet;
+
+  @Autowired private TicketRepository tickets;
 
   private final String subject = "bdd-end-trip-user-" + UUID.randomUUID();
   private final Map<String, UUID> berthIds = new HashMap<>();
@@ -219,6 +227,40 @@ public class EndTripSteps {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"berthId\":\"%s\"}".formatted(berthId))
                 .header(HttpHeaders.AUTHORIZATION, bearer()));
+  }
+
+  /** US-38: ends the trip reporting a problem, with or without a note. */
+  @When(
+      "^the end user ends the trip in berth (\\d+) of the dock \"([^\"]*)\" at (\\d+):(\\d+):(\\d+)"
+          + " reporting an? (ENGINE|HULL|BATTERY|OTHER) problem(?:: \"([^\"]*)\")?$")
+  public void theEndUserEndsTheTripReportingAProblem(
+      int berth, String dock, int hour, int minute, int second, String category, String note)
+      throws Exception {
+    setTime(LocalTime.of(hour, minute, second));
+    UUID berthId = berthIds.get(dock + "#" + berth);
+    String problem =
+        note == null
+            ? "{\"category\":\"%s\"}".formatted(category)
+            : "{\"category\":\"%s\",\"note\":\"%s\"}".formatted(category, note);
+    response =
+        mockMvc.perform(
+            post("/api/v1/trips/current/end")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"berthId\":\"%s\",\"problem\":%s}".formatted(berthId, problem))
+                .header(HttpHeaders.AUTHORIZATION, bearer()));
+  }
+
+  @Then(
+      "^the REPAIR ticket of the boat \"([^\"]*)\" shows an? (ENGINE|HULL|BATTERY|OTHER) problem"
+          + "(?:: \"([^\"]*)\"| with no note)$")
+  public void theRepairTicketShows(String code, String category, String note) throws Exception {
+    response.andExpect(status().isOk());
+    Ticket repair =
+        tickets
+            .findByBoatIdAndTypeAndStatus(fleet.boat(code), TicketType.REPAIR, TicketStatus.OPEN)
+            .orElseThrow();
+    assertThat(repair.reportedProblem())
+        .contains(new ReportedProblem(ProblemCategory.valueOf(category), note));
   }
 
   @Then("the boat {string} is moored in berth {int} of the dock {string}")
