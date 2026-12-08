@@ -9,16 +9,26 @@ services:
     # The dev profile also seeds the six docks the web UI uses, their boats and two Field
     # Technicians (DevDockSeeder, DevBoatSeeder, DevTechnicianSeeder). The data lives in
     # PostgreSQL (volume barkito-db), so it survives a restart; the seeders only add what is
-    # missing.
+    # missing. The fleet telemetry simulator (service simulator) plays the same boats.
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/barkito
       SPRING_DATASOURCE_USERNAME: barkito
       SPRING_DATASOURCE_PASSWORD: barkito
       # US-16: Stripe test-mode key; empty means the fake payment gateway (dev profile only)
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      # Public issuer the browser's tokens carry, and the JWKS reached inside the network
+      BARKITO_SECURITY_KEYCLOAK_ISSUER: http://localhost:8180/auth/realms/barkito
+      BARKITO_SECURITY_KEYCLOAK_JWKSETURI: http://keycloak:8080/auth/realms/barkito/protocol/openid-connect/certs
+      # BRK-1263: telemetry and lock/unlock commands go through the fleet telemetry simulator
+      BARKITO_MQTT_ENABLED: "true"
+      BARKITO_MQTT_URI: tcp://broker:1883
     depends_on:
       db:
         condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      broker:
+        condition: service_started
     ports:
       - "8080:8080"
     restart: unless-stopped
@@ -28,6 +38,31 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+
+  # BRK-1263: the MQTT broker between Barkito and the fleet telemetry simulator. The image's
+  # mosquitto-no-auth.conf accepts clients without a password: fine on a laptop and inside the
+  # Compose network, which is why the deployment publishes no port for it.
+  broker:
+    image: eclipse-mosquitto:2.0.22
+    command: ["mosquitto", "-c", "/mosquitto-no-auth.conf"]
+    ports:
+      - "127.0.0.1:1883:1883"
+    restart: unless-stopped
+
+  # BRK-1263: the fleet telemetry simulator of the course (o-reis/tqs-telemetry-simulator). It plays
+  # the seeded boats (simulator/scenario.yml): one reading per boat every 5 s, and it answers the
+  # lock and unlock commands. SIMULATOR_SCENARIO_FILE=file:/config/load.yml switches it to the SLO3
+  # load mode (40 readings/s). Pinned, so a new release never changes the demo by surprise.
+  simulator:
+    image: ghcr.io/o-reis/tqs-telemetry-simulator:${SIMULATOR_VERSION:-1.0.1}
+    environment:
+      SIMULATOR_MQTT_HOST: broker
+      SIMULATOR_SCENARIO_FILE: ${SIMULATOR_SCENARIO_FILE:-file:/config/scenario.yml}
+    volumes:
+      - ./simulator:/config:ro
+    depends_on:
+      - broker
+    restart: unless-stopped
 
   db:
     image: postgres:18-alpine
@@ -46,6 +81,70 @@ services:
       timeout: 5s
       retries: 10
 
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm"]
+    environment:
+      # Dev-only bootstrap admin; the admin console is not exposed through the web
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HTTP_RELATIVE_PATH: /auth
+      # Public address of Keycloak; the backend reaches it as keycloak:8080 (backchannel)
+      KC_HOSTNAME: http://localhost:8180/auth
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      # Password of the staff test users (operator, technician, client-manager, admin) in the realm
+      # file, read by its ${BARKITO_STAFF_PASSWORD} placeholders. Development only: the deploy sets
+      # its own, from the deployment env file.
+      BARKITO_STAFF_PASSWORD: ${BARKITO_STAFF_PASSWORD:-barkito-staff}
+    volumes:
+      - ./keycloak/barkito-realm.json:/opt/keycloak/data/import/barkito-realm.json:ro
+    ports:
+      - "8180:8080"
+    restart: unless-stopped
+    healthcheck:
+      # The image has no curl: probe the management port (9000) with bash /dev/tcp
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/9000 && printf 'GET /auth/health/ready HTTP/1.0\r\n\r\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+
+  # BRK-1264: Prometheus scrapes the backend's /actuator/prometheus every 15 s. It has no auth,
+  # so it is published only on the host's loopback and never proxied by the web. The image's
+  # default command keeps the 15 d retention.
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - barkito-prometheus:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  # BRK-1264: Grafana reads those metrics, served by the web at /grafana/ under its own login.
+  # No port (only the web reaches it) and no volume: the datasource and dashboards come from
+  # monitoring/ (read-only), and the dev-only admin password, like Keycloak's, is re-applied
+  # whenever the container is created.
+  grafana:
+    image: grafana/grafana:13.3.2
+    environment:
+      GF_SERVER_ROOT_URL: http://localhost:3000/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
   web:
     build:
       context: ./frontend
@@ -56,7 +155,21 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      # nginx resolves the grafana upstream when it starts, so it must exist by then
+      grafana:
+        condition: service_started
     restart: unless-stopped
 
 volumes:
   barkito-db:
+  barkito-prometheus:
+
+# Fixed range so the network does not take 172.18.0.0/16, where the UA VPN gives the
+# host its address; with that overlap the VPN tunnel receives nothing.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.123.0.0/24

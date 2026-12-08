@@ -1,6 +1,7 @@
 package pt.ua.tqs.barkito.maintenance.repository;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -24,8 +25,14 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
   /** The tickets in a status that have no technician, ordered by SLA deadline. */
   List<Ticket> findByStatusAndTechnicianIdIsNullOrderByDueAtAsc(TicketStatus status);
 
+  /** The tickets in a status past their SLA deadline that are not marked overdue yet (US-24). */
+  List<Ticket> findByStatusAndOverdueAtIsNullAndDueAtBefore(TicketStatus status, Instant now);
+
   /** Whether the boat has a ticket of this type in this status. */
   boolean existsByBoatIdAndTypeAndStatus(UUID boatId, TicketType type, TicketStatus status);
+
+  /** US-38: the open ticket of this type of the boat; a boat has at most one per type. */
+  Optional<Ticket> findByBoatIdAndTypeAndStatus(UUID boatId, TicketType type, TicketStatus status);
 
   /**
    * The ticket, with its row locked until the transaction ends, so that a note and a closing of one
@@ -33,4 +40,10 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
    */
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   Optional<Ticket> findLockedById(UUID id);
+
+  /**
+   * US-06: the tickets of a boat in a status, with their rows locked until the transaction ends.
+   */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  List<Ticket> findLockedByBoatIdAndStatus(UUID boatId, TicketStatus status);
 }

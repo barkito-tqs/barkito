@@ -41,7 +41,7 @@ The code painted on the hull that identifies a boat.
 _Avoid_: Boat id, plate, name
 
 **Unlock code**:
-The code under a boat's QR code that an end user scans or types to unlock it. It is not the boat code.
+Six digits printed under a boat's QR code, which holds the same digits, that an end user scans or types to unlock it. It is not the boat code: the boat is still addressed by its boat code once unlocked. Only the operator sees it in the app.
 _Avoid_: QR id, PIN
 
 **Boat type**:
@@ -56,7 +56,7 @@ _Avoid_: Station, hub, marina, port
 The dock a boat is registered to.
 
 **Berth**:
-A numbered place at a dock where one boat moors and charges. Every berth has a charger.
+A numbered place at a dock where one boat moors and charges. Every berth has a charger. Telemetry does not report it: the end user chooses it when a trip ends, and the operator when a boat is activated.
 _Avoid_: Slot, spot, mooring, bay
 
 **Berth in service**:
@@ -77,7 +77,7 @@ Where a boat is in its lifecycle: `INACTIVE`, `CHARGING`, `AVAILABLE`, `RESERVED
 _Avoid_: Status (that is the telemetry reading)
 
 **Telemetry reading**:
-What a boat reports about itself: battery level, berth, position, locked, plugged in, faults. The latest reading of a boat is its **boat status**.
+What a boat reports about itself: battery level, the dock it is at, position, locked, plugged in, faults. The latest reading of a boat is its **boat status**. A boat is plugged in when it is locked at a dock.
 _Avoid_: Event, ping, heartbeat
 
 **Battery level**:
@@ -130,8 +130,11 @@ A boat left stationary during a trip, which ends the trip.
 **Overtime**:
 The minutes of a trip beyond the maximum trip duration.
 
+**Overtime warning**:
+The notice sent to an end user 10 minutes before the maximum trip duration and when it is reached.
+
 **Problem report**:
-What an end user reports about a boat when they end a trip.
+What an end user reports about a boat when they end a trip: a category (engine, hull, battery or other) and an optional note. It sends the boat to repair and is shown on its REPAIR ticket to the Field Technician.
 _Avoid_: Complaint, issue
 
 ## Payments
@@ -165,6 +168,14 @@ _Avoid_: Task, job, work order, issue
 **SLA deadline**:
 The time by which a ticket must be closed, set per ticket type.
 _Avoid_: Due date, timeout
+
+**Overdue**:
+A ticket that missed its SLA deadline. It stays overdue after it is closed, and the operator is alerted once.
+_Avoid_: Late, expired, breached ticket
+
+**Operator alert**:
+A message pushed live to the operators signed in to the web UI, such as an overdue ticket.
+_Avoid_: Notification, alarm
 
 **Assigned dock**:
 The one dock a Field Technician is in charge of. A dock has at most one technician; a dock with none gets help from the technician of the nearest dock that has one.

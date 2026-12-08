@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,6 +28,7 @@ import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 
 @ExtendWith(MockitoExtension.class)
+@Requirement("BRK-50")
 class BoatServiceReservationTest {
 
   @Mock private BoatRepository boats;

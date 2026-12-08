@@ -53,7 +53,7 @@ public class HoldFeeService {
     if (cents == 0) {
       return;
     }
-    Customer customer = customers.findOrRegister(idpSubject);
+    Customer customer = customers.find(idpSubject);
     payments.save(Payment.pendingHoldFee(customer.id(), reservationId, cents, clock.instant()));
   }
 

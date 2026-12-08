@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.trips.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.YearMonth;
@@ -24,6 +25,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import pt.ua.tqs.barkito.PostgresTestcontainer;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
+import pt.ua.tqs.barkito.bdd.DevTokens;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.application.DockDetails;
 import pt.ua.tqs.barkito.fleet.application.DockService;
@@ -39,6 +41,7 @@ import pt.ua.tqs.barkito.fleet.models.TestDocks;
  */
 @SpringBootTest
 @ImportTestcontainers(PostgresTestcontainer.class)
+@Requirement("BRK-50")
 class ReservationConcurrencyIT {
 
   private static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");
@@ -62,15 +65,15 @@ class ReservationConcurrencyIT {
     }
   }
 
-  /** A boat made the real way: registered, moored in a berth by a reading, then activated. */
+  /** A boat made the real way: registered, at a dock by a reading, then activated in a berth. */
   private UUID anAvailableBoat() {
     String name = "Concurrency " + UUID.randomUUID();
     DockDetails dock = docks.register(name, null, TestDocks.CANAL, 1);
     String code = "R-" + UUID.randomUUID().toString().substring(0, 8);
     UUID id = boats.register(code, BoatType.STANDARD, dock.dock().id()).id();
     UUID berth = dock.berths().get(0).id();
-    boats.recordStatus(code, new BoatStatus(80, berth, null, true, true, List.of()));
-    return boats.activate(id).id();
+    boats.recordStatus(code, new BoatStatus(80, dock.dock().id(), null, true, true, List.of()));
+    return boats.activate(id, berth).id();
   }
 
   /** Runs every attempt at the same moment and returns how many succeeded. */
@@ -110,6 +113,7 @@ class ReservationConcurrencyIT {
   /** An end user with a valid card and no debt, so that BR2 lets them reserve (US-16). */
   private String aCustomerWhoCanPay() {
     String subject = "user-" + UUID.randomUUID();
+    customers.findOrRegister(DevTokens.profileOf(subject));
     customers.linkGatewayCustomer(subject, "cus_test");
     customers.savePaymentMethod(subject, "pm_test", YearMonth.of(2034, 12));
     return subject;

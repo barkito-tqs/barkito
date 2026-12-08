@@ -13,6 +13,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.accounts.models.Customer;
 import pt.ua.tqs.barkito.accounts.repository.CustomerRepository;
+import pt.ua.tqs.barkito.bdd.DevTokens;
 import pt.ua.tqs.barkito.payments.models.CardSetup;
 import pt.ua.tqs.barkito.payments.models.CardSetupRefusedException;
 import pt.ua.tqs.barkito.payments.models.CardSummary;
@@ -32,6 +34,7 @@ import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
 import pt.ua.tqs.barkito.payments.models.SetupMode;
 import pt.ua.tqs.barkito.payments.port.PaymentGateway;
 
+@Requirement("BRK-54")
 class PaymentMethodServiceTest {
 
   private static final String USER = "end-user";
@@ -47,6 +50,8 @@ class PaymentMethodServiceTest {
     customers =
         new CustomerService(rememberingCustomers(), Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
     service = new PaymentMethodService(customers, gateway);
+    // The end user made a request before: the resolver registered the account.
+    customers.findOrRegister(DevTokens.profileOf(USER));
     when(gateway.createCustomer(any())).thenReturn("cus_1");
     when(gateway.describe(anyString())).thenReturn(CARD);
     when(gateway.startCardSetup("cus_1")).thenReturn(SETUP);
@@ -64,11 +69,23 @@ class PaymentMethodServiceTest {
             call -> {
               UUID id = call.getArgument(0);
               String subject = call.getArgument(1);
-              stored.putIfAbsent(subject, Customer.restore(id, subject, null, null, null, 0));
+              stored.putIfAbsent(
+                  subject,
+                  Customer.restore(
+                      id,
+                      subject,
+                      call.getArgument(2),
+                      call.getArgument(3),
+                      call.getArgument(4),
+                      call.getArgument(5),
+                      null,
+                      null,
+                      null,
+                      0));
               return null;
             })
         .when(repository)
-        .registerIfAbsent(any(), anyString());
+        .registerIfAbsent(any(), anyString(), any(), any(), any(), any());
     return repository;
   }
 
@@ -82,8 +99,8 @@ class PaymentMethodServiceTest {
     CardSetup setup = service.startCardSetup(USER);
 
     assertThat(setup).isEqualTo(SETUP);
-    assertThat(customers.findOrRegister(USER).gatewayCustomerId()).isEqualTo("cus_1");
-    verify(gateway).createCustomer(customers.findOrRegister(USER).id());
+    assertThat(customers.find(USER).gatewayCustomerId()).isEqualTo("cus_1");
+    verify(gateway).createCustomer(customers.find(USER).id());
   }
 
   @Test
@@ -103,7 +120,7 @@ class PaymentMethodServiceTest {
 
     assertThatThrownBy(() -> service.startCardSetup(USER))
         .isInstanceOf(PaymentGatewayException.class);
-    assertThat(customers.findOrRegister(USER).gatewayCustomerId()).isNull();
+    assertThat(customers.find(USER).gatewayCustomerId()).isNull();
   }
 
   @Test
@@ -116,7 +133,7 @@ class PaymentMethodServiceTest {
 
     assertThatThrownBy(() -> service.save(USER, "seti_2"))
         .isInstanceOf(PaymentGatewayException.class);
-    assertThat(customers.findOrRegister(USER).paymentMethodId()).isEqualTo("pm_1");
+    assertThat(customers.find(USER).paymentMethodId()).isEqualTo("pm_1");
   }
 
   @Test
@@ -149,7 +166,7 @@ class PaymentMethodServiceTest {
     CardSummary saved = service.save(USER, "seti_2");
 
     assertThat(saved).isEqualTo(CARD);
-    assertThat(customers.findOrRegister(USER).paymentMethodId()).isEqualTo("pm_2");
+    assertThat(customers.find(USER).paymentMethodId()).isEqualTo("pm_2");
   }
 
   @Test
@@ -175,7 +192,7 @@ class PaymentMethodServiceTest {
 
     service.remove(USER);
 
-    assertThat(customers.findOrRegister(USER).paymentMethodId()).isNull();
+    assertThat(customers.find(USER).paymentMethodId()).isNull();
     verify(gateway).detach("pm_1");
   }
 
@@ -196,7 +213,7 @@ class PaymentMethodServiceTest {
 
     service.remove(USER);
 
-    assertThat(customers.findOrRegister(USER).paymentMethodId()).isNull();
+    assertThat(customers.find(USER).paymentMethodId()).isNull();
   }
 
   @Test
@@ -207,8 +224,8 @@ class PaymentMethodServiceTest {
     CardSummary saved = service.save(USER, "seti_1");
 
     assertThat(saved).isEqualTo(CARD);
-    assertThat(customers.findOrRegister(USER).paymentMethodId()).isEqualTo("pm_1");
-    assertThat(customers.findOrRegister(USER).paymentMethodExpiry()).isEqualTo(CARD.expiry());
+    assertThat(customers.find(USER).paymentMethodId()).isEqualTo("pm_1");
+    assertThat(customers.find(USER).paymentMethodExpiry()).isEqualTo(CARD.expiry());
     verify(gateway, never()).detach(anyString());
   }
 
@@ -221,7 +238,7 @@ class PaymentMethodServiceTest {
 
     service.save(USER, "seti_2");
 
-    assertThat(customers.findOrRegister(USER).paymentMethodId()).isEqualTo("pm_2");
+    assertThat(customers.find(USER).paymentMethodId()).isEqualTo("pm_2");
     verify(gateway).detach("pm_1");
   }
 

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -25,10 +26,12 @@ import pt.ua.tqs.barkito.PostgresTestcontainer;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.models.Dock;
+import pt.ua.tqs.barkito.fleet.models.ProblemCategory;
 import pt.ua.tqs.barkito.fleet.models.TestDocks;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
+import pt.ua.tqs.barkito.maintenance.models.ReportedProblem;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
 import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
 import pt.ua.tqs.barkito.maintenance.models.TicketType;
@@ -91,6 +94,7 @@ class TicketRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-58")
   void findsEveryTicketOrderedByDeadline() {
     Boat boat = aBoat();
     Ticket late = aTicket(boat, TicketType.CHARGE, TicketStatus.OPEN, null, 90);
@@ -106,6 +110,7 @@ class TicketRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-59")
   void findsTheOpenTicketsOfATechnicianOrderedByDeadline() {
     Boat boat = aBoat();
     Ticket late = aTicket(boat, TicketType.CHARGE, TicketStatus.OPEN, tiago.id(), 90);
@@ -118,6 +123,7 @@ class TicketRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-58")
   void countsTheOpenTicketsOfATechnician() {
     Boat boat = aBoat();
     aTicket(boat, TicketType.CHARGE, TicketStatus.OPEN, tiago.id(), 90);
@@ -131,6 +137,7 @@ class TicketRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-62")
   void findsTheOpenUnassignedTickets() {
     Boat boat = aBoat();
     Ticket late = aTicket(boat, TicketType.CHARGE, TicketStatus.OPEN, null, 90);
@@ -146,6 +153,39 @@ class TicketRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-66")
+  void findsTheOpenTicketsPastTheirDeadlineThatAreNotMarkedOverdueYet() {
+    Boat boat = aBoat();
+    Ticket breached = aTicket(boat, TicketType.CHARGE, TicketStatus.OPEN, tiago.id(), -1);
+    Ticket dueNow = aTicket(boat, TicketType.REPAIR, TicketStatus.OPEN, tiago.id(), 0);
+    Ticket closed = aTicket(boat, TicketType.TOW, TicketStatus.CLOSED, tiago.id(), -1);
+    Ticket marked = aTicket(boat, TicketType.RETURN, TicketStatus.OPEN, tiago.id(), -1);
+    marked.markOverdueAt(NOW);
+    tickets.saveAndFlush(marked);
+
+    List<Ticket> found =
+        tickets.findByStatusAndOverdueAtIsNullAndDueAtBefore(TicketStatus.OPEN, NOW);
+
+    assertThat(found).contains(breached).doesNotContain(dueNow, closed, marked);
+  }
+
+  /** US-06: the open tickets of a retired boat, and only those, are closed. */
+  @Test
+  @Requirement("BRK-58")
+  void findsTheOpenTicketsOfOneBoat() {
+    Boat boat = aBoat();
+    Ticket repair = aTicket(boat, TicketType.REPAIR, TicketStatus.OPEN, tiago.id(), 10);
+    Ticket tow = aTicket(boat, TicketType.TOW, TicketStatus.OPEN, null, 30);
+    Ticket closed = aTicket(boat, TicketType.CHARGE, TicketStatus.CLOSED, tiago.id(), 5);
+    Ticket otherBoat = aTicket(aBoat(), TicketType.REPAIR, TicketStatus.OPEN, rui.id(), 10);
+
+    List<Ticket> found = tickets.findLockedByBoatIdAndStatus(boat.id(), TicketStatus.OPEN);
+
+    assertThat(found).containsExactlyInAnyOrder(repair, tow).doesNotContain(closed, otherBoat);
+  }
+
+  @Test
+  @Requirement("BRK-58")
   void tellsWhetherABoatHasAnOpenTicketOfAType() {
     Boat boat = aBoat();
     aTicket(boat, TicketType.REPAIR, TicketStatus.OPEN, null, 10);
@@ -231,10 +271,30 @@ class TicketRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-58")
   void findsATicketById() {
     Ticket ticket = aTicket(aBoat(), TicketType.TOW, TicketStatus.OPEN, tiago.id(), 10);
 
     assertThat(tickets.findById(ticket.id())).contains(ticket);
     assertThat(tickets.findById(UUID.randomUUID())).isEmpty();
+  }
+
+  @Requirement("BRK-61")
+  @Test
+  void storesTheReportedProblemAndFindsTheOpenRepairTicketOfABoat() {
+    Boat boat = aBoat();
+    Ticket repair = aTicket(boat, TicketType.REPAIR, TicketStatus.OPEN, null, 60);
+    aTicket(boat, TicketType.REPAIR, TicketStatus.CLOSED, null, 60);
+    repair.reportProblem(ProblemCategory.BATTERY, "Drains fast");
+    tickets.saveAndFlush(repair);
+
+    Ticket found =
+        tickets
+            .findByBoatIdAndTypeAndStatus(boat.id(), TicketType.REPAIR, TicketStatus.OPEN)
+            .orElseThrow();
+
+    assertThat(found.id()).isEqualTo(repair.id());
+    assertThat(found.reportedProblem())
+        .contains(new ReportedProblem(ProblemCategory.BATTERY, "Drains fast"));
   }
 }

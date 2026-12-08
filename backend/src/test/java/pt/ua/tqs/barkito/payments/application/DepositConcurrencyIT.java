@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.payments.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -21,6 +22,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import pt.ua.tqs.barkito.PostgresTestcontainer;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
+import pt.ua.tqs.barkito.bdd.DevTokens;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.payments.models.Payment;
 import pt.ua.tqs.barkito.payments.models.PaymentKind;
@@ -34,6 +36,7 @@ import pt.ua.tqs.barkito.payments.repository.PaymentRepository;
  */
 @SpringBootTest
 @ImportTestcontainers(PostgresTestcontainer.class)
+@Requirement("BRK-55")
 class DepositConcurrencyIT {
 
   private static final int ATTEMPTS = 8;
@@ -49,7 +52,7 @@ class DepositConcurrencyIT {
 
   private String anEndUserWithACard() {
     String subject = "deposit-it-" + UUID.randomUUID();
-    customers.findOrRegister(subject);
+    customers.findOrRegister(DevTokens.profileOf(subject));
     customers.linkGatewayCustomer(subject, "cus_it_" + subject);
     customers.savePaymentMethod(subject, "pm_it", YearMonth.of(2034, 12));
     return subject;

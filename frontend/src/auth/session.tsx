@@ -1,60 +1,88 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
-import { setSessionRole } from '../api/auth';
-import { getState } from '../api/store';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { setSessionLostHandler } from '../api/auth';
+import { adoptUser } from '../api/store';
 import type { Role, User } from '../domain/types';
+import { userFromToken } from './identity';
+import { appRoot, keycloak, KEYCLOAK_INIT } from './keycloak';
 
 /**
- * Development session. Sign-in through the identity provider (OpenID Connect) is US-01, planned for I3;
- * until then the sign-in page lets you pick one of the persona accounts, and the role decides which
- * area is shown (US-02).
+ * Session from the Barkito realm of Keycloak (OpenID Connect, authorization code with PKCE). The
+ * user and the role come from the access token; the role decides which area is shown (US-02).
  */
 
-const STORAGE_KEY = 'barkito.session.userId';
+/** starting: keycloak-js is checking the session; unreachable: Keycloak did not answer. */
+export type SessionStatus = 'starting' | 'ready' | 'unreachable';
 
-interface Session {
+export interface Session {
+  status: SessionStatus;
   user: User | null;
-  signIn: (userId: string) => void;
+  /** Signed in at Keycloak, but the account has no Barkito role, so there is no user. */
+  roleless: boolean;
+  /** Opens the Keycloak page; rejects if it cannot be opened. */
+  signIn: () => Promise<void>;
+  register: () => Promise<void>;
   signOut: () => void;
 }
 
-const SessionContext = createContext<Session | null>(null);
+export const SessionContext = createContext<Session | null>(null);
 
-function readStoredUserId(): string | null {
-  try {
-    return window.localStorage.getItem(STORAGE_KEY);
-  } catch {
-    return null;
-  }
+interface Identity {
+  status: SessionStatus;
+  user: User | null;
+  roleless: boolean;
 }
 
-function writeStoredUserId(userId: string | null) {
-  try {
-    if (userId) window.localStorage.setItem(STORAGE_KEY, userId);
-    else window.localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // Storage can be blocked (private mode); the session then lasts until reload.
+const STARTING: Identity = { status: 'starting', user: null, roleless: false };
+
+function identityOf(authenticated: boolean): Identity {
+  if (!authenticated || !keycloak.tokenParsed) {
+    return { status: 'ready', user: null, roleless: false };
   }
+  const user = userFromToken(keycloak.tokenParsed);
+  if (user) adoptUser(user);
+  return { status: 'ready', user, roleless: user === null };
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [userId, setUserId] = useState<string | null>(readStoredUserId);
+  const [identity, setIdentity] = useState<Identity>(STARTING);
+  // keycloak-js can be initialised once; React runs effects twice in development.
+  const starting = useRef<Promise<boolean> | null>(null);
 
-  const signIn = useCallback((id: string) => {
-    writeStoredUserId(id);
-    setUserId(id);
+  useEffect(() => {
+    let current = true;
+    starting.current ??= keycloak.init(KEYCLOAK_INIT);
+    starting.current.then(
+      (authenticated) => {
+        if (current) setIdentity(identityOf(authenticated));
+      },
+      () => {
+        if (current) setIdentity({ status: 'unreachable', user: null, roleless: false });
+      },
+    );
+    setSessionLostHandler(() => setIdentity(identityOf(false)));
+    return () => {
+      current = false;
+      setSessionLostHandler(null);
+    };
   }, []);
 
-  const signOut = useCallback(() => {
-    writeStoredUserId(null);
-    setUserId(null);
-  }, []);
+  const signIn = useCallback(() => keycloak.login({ redirectUri: appRoot() }), []);
+  const register = useCallback(() => keycloak.register({ redirectUri: appRoot() }), []);
+  const signOut = useCallback(() => void keycloak.logout({ redirectUri: appRoot() }), []);
 
-  const value = useMemo<Session>(() => {
-    const user = getState().users.find((u) => u.id === userId) ?? null;
-    // Set while rendering, so the effects of the pages below already call the API as this user.
-    setSessionRole(user?.role ?? null);
-    return { user, signIn, signOut };
-  }, [userId, signIn, signOut]);
+  const value = useMemo<Session>(
+    () => ({ ...identity, signIn, register, signOut }),
+    [identity, signIn, register, signOut],
+  );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

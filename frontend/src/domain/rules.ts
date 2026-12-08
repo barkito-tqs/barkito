@@ -1,4 +1,12 @@
-import type { Boat, BoatType, Dock } from './types';
+import type {
+  Boat,
+  BoatState,
+  BoatType,
+  Dock,
+  RetirementReason,
+  RulesOfUse,
+  Ticket,
+} from './types';
 
 /** Default values of the business rules (Product Specification 3.2). */
 export const RULES = {
@@ -22,6 +30,97 @@ export const RULES = {
   /** US-04, BRK-321: a dock has at most 10 berths. */
   maxBerthsPerDock: 10,
 } as const;
+
+/** Boats in service that a Field Technician must see to (US-21). */
+export const ATTENTION_STATES: BoatState[] = [
+  'CHARGE_REQUIRED',
+  'REPAIR_REQUIRED',
+  'TOW_REQUIRED',
+  'RETURN_REQUIRED',
+];
+
+/** US-30: the boats of one dock, or of the canal when `dock` is null, by what they need. */
+export interface DockFleet {
+  dock: Dock | null;
+  available: number;
+  charging: number;
+  attention: number;
+  /** Every boat there that is not retired. */
+  total: number;
+}
+
+/**
+ * US-30: the fleet by dock, in the order of the docks, then the boats out on the canal if any.
+ * Retired boats are left out.
+ */
+export function fleetByDock(docks: Dock[], boats: Boat[]): DockFleet[] {
+  const active = boats.filter((b) => b.state !== 'RETIRED');
+  const summary = (dock: Dock | null): DockFleet => {
+    const here = active.filter((b) => b.dockId === (dock?.id ?? null));
+    return {
+      dock,
+      available: here.filter((b) => b.state === 'AVAILABLE').length,
+      charging: here.filter((b) => b.state === 'CHARGING').length,
+      attention: here.filter((b) => ATTENTION_STATES.includes(b.state)).length,
+      total: here.length,
+    };
+  };
+  const canal = summary(null);
+  return [...docks.map(summary), ...(canal.total > 0 ? [canal] : [])];
+}
+
+/**
+ * US-26: the limits of the rules of use, as the backend checks them. The maximum trip must be
+ * longer than the first overtime warning (BR12); no driver may be younger than 16 (BR1).
+ */
+export const RULES_OF_USE_LIMITS = { maxTripMinutesFloor: 10, minDriverAgeFloor: 16 } as const;
+
+function minutesOf(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+}
+
+/**
+ * US-26: why the backend would refuse these rules of use, in its own words, or null when they are
+ * within the limits. Only for immediate feedback: the backend checks them again.
+ */
+export function rulesOfUseProblem(r: RulesOfUse): string | null {
+  const { maxTripMinutesFloor, minDriverAgeFloor } = RULES_OF_USE_LIMITS;
+  if (!(r.maxTripMinutes > maxTripMinutesFloor)) {
+    return `The maximum trip duration must be more than ${maxTripMinutesFloor} minutes.`;
+  }
+  const opens = minutesOf(r.opensAt);
+  const closes = minutesOf(r.closesAt);
+  if (!(opens < closes)) {
+    return 'The operating hours must open before they close, on the same day.';
+  }
+  if (closes - opens <= RULES.holdMinutes) {
+    return `The operating hours must last more than ${RULES.holdMinutes} minutes, to leave time to reserve.`;
+  }
+  if (Object.values(r.minDriverAge).some((age) => !(age >= minDriverAgeFloor))) {
+    return `The minimum driver age must be at least ${minDriverAgeFloor}.`;
+  }
+  return null;
+}
+
+/**
+ * US-06, transitions 25 to 28: the states a boat can be retired from, each with the reasons that
+ * fit it. The backend enforces the rule; this only fills the form.
+ */
+export const RETIREMENT_REASONS: Partial<Record<BoatState, RetirementReason[]>> = {
+  INACTIVE: ['IRREPARABLE', 'LOST', 'SUNK', 'STOLEN'],
+  REPAIR_REQUIRED: ['IRREPARABLE'],
+  TOW_REQUIRED: ['LOST', 'SUNK'],
+  RETURN_REQUIRED: ['LOST', 'STOLEN'],
+};
+
+/**
+ * US-24: an open ticket past its SLA deadline (BR18). The backend's mark counts first, so a ticket
+ * shows as overdue as soon as the backend alerts, whatever the time on this device.
+ */
+export function isOverdue(ticket: Ticket, now: number): boolean {
+  return !ticket.closedAt && (ticket.overdue === true || ticket.dueAt < now);
+}
 
 export function isBookable(boat: Boat): boolean {
   return boat.state === 'AVAILABLE' && boat.battery >= RULES.minBattery;

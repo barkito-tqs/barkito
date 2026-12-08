@@ -3,13 +3,17 @@ package pt.ua.tqs.barkito.trips.models;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 
+@Requirement("BRK-56")
 class TripPriceTest {
+
+  private static final int MAX_MINUTES = 90;
 
   @ParameterizedTest(name = "{0} ms → {1} minutes")
   @CsvSource({"0, 1", "60000, 1", "60001, 2", "740000, 13"})
@@ -27,16 +31,35 @@ class TripPriceTest {
     "XL, 720, 1400"
   })
   void thePriceIsTheUnlockFeePlusTheStartedMinutes(BoatType type, long seconds, int cents) {
-    TripPrice price = TripPrice.of(type, Duration.ofSeconds(seconds), TripPrice.NO_HOLD_FEE);
+    TripPrice price =
+        TripPrice.of(type, Duration.ofSeconds(seconds), MAX_MINUTES, TripPrice.NO_HOLD_FEE);
 
     assertThat(price.totalCents()).isEqualTo(cents);
   }
 
+  @ParameterizedTest(name = "{0} for {1} s → {2} normal + {3} overtime, {4} cents")
+  @CsvSource({
+    "STANDARD, 5400, 90, 0, 0", // 90:00 → no overtime
+    "STANDARD, 5401, 90, 1, 75", // 90:01 → 1 overtime minute
+    "XL, 5401, 90, 1, 150"
+  })
+  void minutesPastTheMaximumAreOvertime(
+      BoatType type, long seconds, int normal, int overtime, int overtimeCents) {
+    TripPrice price =
+        TripPrice.of(type, Duration.ofSeconds(seconds), MAX_MINUTES, TripPrice.NO_HOLD_FEE);
+
+    assertThat(price.normalMinutes()).isEqualTo(normal);
+    assertThat(price.overtimeMinutes()).isEqualTo(overtime);
+    assertThat(price.overtimeCents()).isEqualTo(overtimeCents);
+    assertThat(price.totalCents())
+        .isEqualTo(type.unlockFeeCents() + normal * type.tripCentsPerMinute() + overtimeCents);
+  }
+
   @Test
   void theHoldFeeOfTheReservationIsAddedToTheTrip() {
-    TripPrice price = TripPrice.of(BoatType.STANDARD, Duration.ofSeconds(740), 125);
+    TripPrice price = TripPrice.of(BoatType.STANDARD, Duration.ofSeconds(740), MAX_MINUTES, 125);
 
-    assertThat(price).isEqualTo(new TripPrice(100, 13, 650, 125));
+    assertThat(price).isEqualTo(new TripPrice(100, 13, 650, 0, 0, 125));
     assertThat(price.totalCents()).isEqualTo(875);
   }
 
@@ -46,8 +69,9 @@ class TripPriceTest {
     Duration minute = Duration.ofMinutes(1);
 
     assertThatIllegalArgumentException()
-        .isThrownBy(() -> TripPrice.of(BoatType.STANDARD, negative, TripPrice.NO_HOLD_FEE));
+        .isThrownBy(
+            () -> TripPrice.of(BoatType.STANDARD, negative, MAX_MINUTES, TripPrice.NO_HOLD_FEE));
     assertThatIllegalArgumentException()
-        .isThrownBy(() -> TripPrice.of(BoatType.STANDARD, minute, -1));
+        .isThrownBy(() -> TripPrice.of(BoatType.STANDARD, minute, MAX_MINUTES, -1));
   }
 }

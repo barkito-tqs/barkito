@@ -1,21 +1,32 @@
 import { ArrowLeft, Archive, Power, PowerOff, Ship } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   ApiError,
   activateBoat,
   deactivateBoat,
+  freeBerthsOf,
   loadBoat,
   retireBoat,
   useStore,
+  type FreeBerth,
 } from '../../api/store';
 import { Alert, Battery, Dialog, Empty, StateBadge, TypeChip } from '../../components/ui';
-import type { Boat, BoatState } from '../../domain/types';
+import { RETIREMENT_REASONS } from '../../domain/rules';
+import type { Boat, BoatState, RetirementReason } from '../../domain/types';
 import { STATE_LABEL, TICKET_LABEL, formatTime } from '../../lib/format';
 
 type Action = 'activate' | 'deactivate' | 'retire';
 
 const DEACTIVATABLE: BoatState[] = ['AVAILABLE', 'CHARGING'];
+
+const RETIREMENT_LABEL: Record<RetirementReason, string> = {
+  IRREPARABLE: 'Beyond repair',
+  LOST: 'Lost',
+  SUNK: 'Sunk',
+  STOLEN: 'Stolen',
+};
 
 const COPY: Record<
   Action,
@@ -24,7 +35,7 @@ const COPY: Record<
   activate: {
     title: (b) => `Activate ${b.code}?`,
     body: () =>
-      'The boat starts charging and appears to users once its battery reaches 30 %. It must be moored in a berth and plugged in.',
+      'The boat starts charging and appears to users once its battery reaches 30 %. It must be at a dock and plugged in; choose the berth it is moored in.',
     confirm: (b) => `Activate ${b.code}`,
   },
   deactivate: {
@@ -35,7 +46,7 @@ const COPY: Record<
   retire: {
     title: (b) => `Retire ${b.code} for Good?`,
     body: (b) =>
-      `Current state: ${STATE_LABEL[b.state]}. A retired boat leaves the fleet and cannot come back. Retire it only if it is lost or beyond repair.`,
+      `Current state: ${STATE_LABEL[b.state]}. A retired boat leaves the fleet and its berth, and cannot come back.`,
     confirm: (b) => `Retire ${b.code}`,
   },
 };
@@ -51,10 +62,31 @@ export function BoatDetail() {
   const [pending, setPending] = useState<Action | null>(null);
   const [result, setResult] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [freeBerths, setFreeBerths] = useState<FreeBerth[] | null>(null);
+  const [berthId, setBerthId] = useState('');
+  const [reason, setReason] = useState<RetirementReason | ''>('');
 
   useEffect(() => {
     if (boatId) void loadBoat(boatId);
   }, [boatId]);
+
+  const reportedDock = boat?.dockId ?? null;
+  useEffect(() => {
+    if (pending !== 'activate' || !reportedDock) return;
+    let live = true;
+    freeBerthsOf(reportedDock)
+      .then((berths) => {
+        if (!live) return;
+        setFreeBerths(berths);
+        setBerthId(berths[0]?.id ?? '');
+      })
+      .catch(() => {
+        if (live) setFreeBerths([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [pending, reportedDock]);
 
   if (!boat) {
     return (
@@ -72,11 +104,15 @@ export function BoatDetail() {
   const open = tickets.filter((t) => t.boatId === boat.id && !t.closedAt);
   const canActivate = boat.state === 'INACTIVE';
   const canDeactivate = DEACTIVATABLE.includes(boat.state);
+  const retirementReasons = RETIREMENT_REASONS[boat.state] ?? [];
 
-  // Retire stays disabled until its endpoint exists (US-06); see the Retire row below.
   async function confirm() {
     if (!pending || !boat) return;
-    const run = { activate: activateBoat, deactivate: deactivateBoat, retire: retireBoat }[pending];
+    const run = {
+      activate: (id: string) => activateBoat(id, berthId),
+      deactivate: deactivateBoat,
+      retire: (id: string) => retireBoat(id, reason as RetirementReason),
+    }[pending];
     setBusy(true);
     try {
       await run(boat.id);
@@ -139,8 +175,14 @@ export function BoatDetail() {
               <dd>{boat.pluggedIn ? 'Plugged in' : 'Unplugged'}</dd>
             </div>
             <div>
-              <dt>Code below the QR code</dt>
-              <dd className="num">{boat.unlockCode || '—'}</dd>
+              <dt>QR code to print on the boat</dt>
+              <dd>
+                {boat.unlockCode ? (
+                  <UnlockLabel boatCode={boat.code} unlockCode={boat.unlockCode} />
+                ) : (
+                  '—'
+                )}
+              </dd>
             </div>
           </dl>
           {open.length > 0 && (
@@ -164,7 +206,10 @@ export function BoatDetail() {
             text="Put an inactive boat back in service."
             enabled={canActivate}
             disabledText="Only an inactive boat can be activated."
-            onClick={() => setPending('activate')}
+            onClick={() => {
+              setFreeBerths(null);
+              setPending('activate');
+            }}
           />
           <ActionRow
             icon={<PowerOff aria-hidden="true" />}
@@ -182,11 +227,16 @@ export function BoatDetail() {
             icon={<Archive aria-hidden="true" />}
             title="Retire"
             text="Remove a lost or irreparable boat from the fleet for good."
-            // US-06: no retire endpoint yet, and a retirement kept only in the browser would come
-            // back with the next load from the API.
-            enabled={false}
-            disabledText="Retiring a boat is not available yet (US-06)."
-            onClick={() => setPending('retire')}
+            enabled={retirementReasons.length > 0}
+            disabledText={
+              boat.state === 'RETIRED'
+                ? 'This boat is already retired.'
+                : 'Only an inactive boat, or one waiting for a repair, a tow or a return, can be retired.'
+            }
+            onClick={() => {
+              setReason(retirementReasons.length === 1 ? retirementReasons[0] : '');
+              setPending('retire');
+            }}
             danger
           />
         </section>
@@ -197,6 +247,34 @@ export function BoatDetail() {
           <>
             <h2 id="action-title">{COPY[pending].title(boat)}</h2>
             <p className="muted">{COPY[pending].body(boat)}</p>
+            {pending === 'activate' && (
+              <BerthChoice
+                atADock={reportedDock !== null}
+                freeBerths={freeBerths}
+                berthId={berthId}
+                onChange={setBerthId}
+              />
+            )}
+            {pending === 'retire' && (
+              <div className="field">
+                <label htmlFor="retirement-reason">Reason</label>
+                <select
+                  id="retirement-reason"
+                  className="select"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value as RetirementReason)}
+                >
+                  <option value="" disabled>
+                    Choose a reason
+                  </option>
+                  {retirementReasons.map((r) => (
+                    <option key={r} value={r}>
+                      {RETIREMENT_LABEL[r]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="dialog-actions">
               <button type="button" className="btn btn-secondary" onClick={() => setPending(null)}>
                 Cancel
@@ -204,7 +282,9 @@ export function BoatDetail() {
               <button
                 type="button"
                 className={`btn ${pending === 'retire' ? 'btn-danger-solid' : 'btn-primary'}`}
-                disabled={busy}
+                disabled={
+                  busy || (pending === 'activate' && !berthId) || (pending === 'retire' && !reason)
+                }
                 onClick={() => void confirm()}
               >
                 {COPY[pending].confirm(boat)}
@@ -214,6 +294,41 @@ export function BoatDetail() {
         )}
       </Dialog>
     </>
+  );
+}
+
+/** BR19: the free berths of the dock the boat reports being at, to choose where it is moored. */
+function BerthChoice({
+  atADock,
+  freeBerths,
+  berthId,
+  onChange,
+}: {
+  atADock: boolean;
+  freeBerths: FreeBerth[] | null;
+  berthId: string;
+  onChange: (berthId: string) => void;
+}) {
+  if (!atADock) return <p className="small">The boat does not report being at a dock.</p>;
+  if (freeBerths === null) return <p className="small muted">Loading the free berths…</p>;
+  if (freeBerths.length === 0) return <p className="small">This dock has no free berth.</p>;
+  return (
+    <div className="field">
+      <label htmlFor="activation-berth">Berth</label>
+      <select
+        id="activation-berth"
+        name="berth"
+        className="select"
+        value={berthId}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {freeBerths.map((berth) => (
+          <option key={berth.id} value={berth.id}>
+            Berth {berth.number}
+          </option>
+        ))}
+      </select>
+    </div>
   );
 }
 
@@ -250,5 +365,34 @@ function ActionRow({
         {title}
       </button>
     </div>
+  );
+}
+
+/** Pixels of the QR code on screen, large enough to scan from a phone held at arm's length. */
+const QR_SIZE = 144;
+
+/**
+ * US-12: the label printed on the boat, as on a Bolt scooter: the QR code, which holds the unlock
+ * code, and the same six digits below it for a user without a camera. Always dark on light, so it
+ * scans in the dark theme too.
+ */
+function UnlockLabel({ boatCode, unlockCode }: { boatCode: string; unlockCode: string }) {
+  return (
+    <figure
+      role="img"
+      aria-label={`QR code of ${boatCode}`}
+      style={{ margin: 0, display: 'inline-grid', justifyItems: 'center', gap: 4 }}
+    >
+      <QRCodeSVG
+        value={unlockCode}
+        size={QR_SIZE}
+        marginSize={2}
+        bgColor="#ffffff"
+        fgColor="#000000"
+      />
+      <figcaption className="num" translate="no">
+        {unlockCode}
+      </figcaption>
+    </figure>
   );
 }

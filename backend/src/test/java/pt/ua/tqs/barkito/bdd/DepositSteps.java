@@ -48,7 +48,7 @@ public class DepositSteps {
   }
 
   private void endUserWithCard(String paymentMethodId) {
-    customerService.findOrRegister(subject);
+    customerService.findOrRegister(DevTokens.profileOf(subject));
     customerService.linkGatewayCustomer(subject, "cus_bdd_" + subject);
     customerService.savePaymentMethod(subject, paymentMethodId, CARD_EXPIRY);
   }
@@ -132,7 +132,7 @@ public class DepositSteps {
 
   @Then("the end user's debt is {bigdecimal} €")
   public void theDebtIs(BigDecimal debt) {
-    assertThat(customerService.findOrRegister(subject).debtCents()).isEqualTo(cents(debt));
+    assertThat(customerService.find(subject).debtCents()).isEqualTo(cents(debt));
   }
 
   /** BR2, through the check that reserving (US-10) and unlocking (US-12) call. */

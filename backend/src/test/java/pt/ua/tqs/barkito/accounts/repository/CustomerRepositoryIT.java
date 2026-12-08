@@ -2,7 +2,10 @@ package pt.ua.tqs.barkito.accounts.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import jakarta.persistence.EntityManager;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -15,6 +18,7 @@ import pt.ua.tqs.barkito.accounts.models.Customer;
 
 @DataJpaTest
 @ImportTestcontainers(PostgresTestcontainer.class)
+@Requirement("BRK-47")
 class CustomerRepositoryIT {
 
   @Autowired private CustomerRepository customers;
@@ -23,8 +27,50 @@ class CustomerRepositoryIT {
 
   @Autowired private JdbcTemplate jdbc;
 
+  private static final Instant CREATED_AT = Instant.parse("2026-11-05T10:15:30Z");
+
   private static String aSubject() {
     return "idp-" + UUID.randomUUID();
+  }
+
+  private void register(UUID id, String subject) {
+    customers.registerIfAbsent(
+        id, subject, "Ana Silva", "ana@example.com", LocalDate.of(2001, 3, 4), CREATED_AT);
+  }
+
+  @Test
+  void savesAndReadsTheProfile() {
+    String subject = aSubject();
+
+    register(UUID.randomUUID(), subject);
+    entityManager.clear();
+    Customer account = customers.findByIdpSubject(subject).orElseThrow();
+
+    assertThat(account.name()).isEqualTo("Ana Silva");
+    assertThat(account.email()).isEqualTo("ana@example.com");
+    assertThat(account.birthDate()).isEqualTo(LocalDate.of(2001, 3, 4));
+    assertThat(account.createdAt()).isEqualTo(Instant.parse("2026-11-05T10:15:30Z"));
+  }
+
+  @Test
+  void aSecondRegistrationOfTheSameSubjectDoesNotChangeTheProfile() {
+    String subject = aSubject();
+    register(UUID.randomUUID(), subject);
+
+    customers.registerIfAbsent(
+        UUID.randomUUID(),
+        subject,
+        "Other Name",
+        "other@example.com",
+        LocalDate.of(1999, 9, 9),
+        Instant.parse("2027-01-01T00:00:00Z"));
+    entityManager.clear();
+    Customer account = customers.findByIdpSubject(subject).orElseThrow();
+
+    assertThat(account.name()).isEqualTo("Ana Silva");
+    assertThat(account.email()).isEqualTo("ana@example.com");
+    assertThat(account.birthDate()).isEqualTo(LocalDate.of(2001, 3, 4));
+    assertThat(account.createdAt()).isEqualTo(Instant.parse("2026-11-05T10:15:30Z"));
   }
 
   @Test
@@ -32,8 +78,8 @@ class CustomerRepositoryIT {
     String subject = aSubject();
     UUID first = UUID.randomUUID();
 
-    customers.registerIfAbsent(first, subject);
-    customers.registerIfAbsent(UUID.randomUUID(), subject);
+    register(first, subject);
+    register(UUID.randomUUID(), subject);
 
     assertThat(
             jdbc.queryForObject(
@@ -46,9 +92,10 @@ class CustomerRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-54")
   void storesThePaymentMethodAndTheMonthItExpires() {
     String subject = aSubject();
-    customers.registerIfAbsent(UUID.randomUUID(), subject);
+    register(UUID.randomUUID(), subject);
     Customer account = customers.findLockedByIdpSubject(subject).orElseThrow();
     account.linkGatewayCustomer("cus_1");
     account.savePaymentMethod("pm_1", YearMonth.of(2034, 12));

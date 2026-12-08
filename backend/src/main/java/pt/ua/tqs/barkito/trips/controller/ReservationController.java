@@ -7,8 +7,6 @@ import jakarta.validation.Valid;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,8 +14,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import pt.ua.tqs.barkito.accounts.models.EndUserProfile;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
-import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.trips.application.NoActiveReservationException;
@@ -36,13 +34,10 @@ public class ReservationController {
 
   private final ReservationService reservations;
   private final BoatService boats;
-  private final DockService docks;
 
-  public ReservationController(
-      ReservationService reservations, BoatService boats, DockService docks) {
+  public ReservationController(ReservationService reservations, BoatService boats) {
     this.reservations = reservations;
     this.boats = boats;
-    this.docks = docks;
   }
 
   @Operation(
@@ -62,17 +57,17 @@ public class ReservationController {
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   public ReservationResponse reserve(
-      @Valid @RequestBody ReserveBoatRequest request, @AuthenticationPrincipal Jwt user) {
-    return toResponse(reservations.reserve(user.getSubject(), request.boatId()));
+      @Valid @RequestBody ReserveBoatRequest request, EndUserProfile user) {
+    return toResponse(reservations.reserve(user.idpSubject(), request.boatId()));
   }
 
   @Operation(summary = "The user's active reservation")
   @ApiResponse(responseCode = "200", description = "The active reservation")
   @ApiResponse(responseCode = "404", description = "The user has no active reservation")
   @GetMapping("/current")
-  public ReservationResponse current(@AuthenticationPrincipal Jwt user) {
+  public ReservationResponse current(EndUserProfile user) {
     return reservations
-        .current(user.getSubject())
+        .current(user.idpSubject())
         .map(this::toResponse)
         .orElseThrow(NoActiveReservationException::new);
   }
@@ -86,8 +81,8 @@ public class ReservationController {
   @ApiResponse(responseCode = "404", description = "The user has no reservation with this id")
   @ApiResponse(responseCode = "409", description = "The reservation has already ended")
   @PostMapping("/{id}/cancel")
-  public ReservationResponse cancel(@PathVariable UUID id, @AuthenticationPrincipal Jwt user) {
-    return toResponse(reservations.cancel(user.getSubject(), id));
+  public ReservationResponse cancel(@PathVariable UUID id, EndUserProfile user) {
+    return toResponse(reservations.cancel(user.idpSubject(), id));
   }
 
   @Operation(
@@ -98,20 +93,16 @@ public class ReservationController {
   @ApiResponse(responseCode = "200", description = "The latest reservation")
   @ApiResponse(responseCode = "404", description = "The user has never reserved a boat")
   @GetMapping("/latest")
-  public ReservationResponse latest(@AuthenticationPrincipal Jwt user) {
+  public ReservationResponse latest(EndUserProfile user) {
     return reservations
-        .latest(user.getSubject())
+        .latest(user.idpSubject())
         .map(this::toResponse)
         .orElseThrow(NoReservationException::new);
   }
 
   private ReservationResponse toResponse(Reservation reservation) {
     Optional<Boat> boat = boats.findById(reservation.boatId());
-    UUID dockId =
-        boat.flatMap(Boat::status)
-            .map(BoatStatus::berthId)
-            .flatMap(docks::findDockOfBerth)
-            .orElse(null);
+    UUID dockId = boat.flatMap(Boat::status).map(BoatStatus::dockId).orElse(null);
     return ReservationResponse.from(reservation, boat.map(Boat::code).orElse(null), dockId);
   }
 }

@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.ua.tqs.barkito.accounts.adapter.security.TestRoles.as;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.RequestDispatcher;
 import java.time.Instant;
@@ -30,6 +31,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.accounts.models.Role;
 import pt.ua.tqs.barkito.fleet.application.AvailableBoatService;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
@@ -40,11 +42,14 @@ import pt.ua.tqs.barkito.fleet.controller.DockController;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.maintenance.application.FieldTechnicianService;
+import pt.ua.tqs.barkito.maintenance.application.SlaService;
 import pt.ua.tqs.barkito.maintenance.application.TicketDetails;
 import pt.ua.tqs.barkito.maintenance.application.TicketService;
 import pt.ua.tqs.barkito.maintenance.controller.FieldTechnicianController;
+import pt.ua.tqs.barkito.maintenance.controller.SlaDeadlineController;
 import pt.ua.tqs.barkito.maintenance.controller.TechnicianTicketController;
 import pt.ua.tqs.barkito.maintenance.controller.TicketController;
+import pt.ua.tqs.barkito.maintenance.models.SlaDeadlines;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
 import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
 import pt.ua.tqs.barkito.maintenance.models.TicketType;
@@ -53,9 +58,13 @@ import pt.ua.tqs.barkito.payments.controller.PaymentMethodController;
 import pt.ua.tqs.barkito.payments.models.CardSetup;
 import pt.ua.tqs.barkito.payments.models.CardSummary;
 import pt.ua.tqs.barkito.payments.models.SetupMode;
+import pt.ua.tqs.barkito.rules.application.RulesService;
+import pt.ua.tqs.barkito.rules.controller.RulesOfUseController;
+import pt.ua.tqs.barkito.rules.models.RulesOfUse;
 import pt.ua.tqs.barkito.trips.application.ReservationService;
 import pt.ua.tqs.barkito.trips.application.TripDetails;
 import pt.ua.tqs.barkito.trips.application.TripService;
+import pt.ua.tqs.barkito.trips.application.UnlockService;
 import pt.ua.tqs.barkito.trips.controller.ReservationController;
 import pt.ua.tqs.barkito.trips.controller.TripController;
 import pt.ua.tqs.barkito.trips.models.Reservation;
@@ -74,9 +83,12 @@ import pt.ua.tqs.barkito.trips.models.Trip;
   TechnicianTicketController.class,
   FieldTechnicianController.class,
   ReservationController.class,
-  TripController.class
+  TripController.class,
+  RulesOfUseController.class,
+  SlaDeadlineController.class
 })
 @Import(SecuredWebMvcTestConfig.class)
+@Requirement("BRK-41")
 class EndpointAuthorizationTest {
 
   private static final UUID ID = UUID.fromString("7c9e6679-7425-40de-944b-e07fc1f90ae7");
@@ -87,13 +99,16 @@ class EndpointAuthorizationTest {
     new Endpoint(HttpMethod.GET, "/api/v1/boats/" + ID, Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/boats/" + ID + "/activation", Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/boats/" + ID + "/deactivation", Role.OPERATOR),
+    new Endpoint(HttpMethod.POST, "/api/v1/boats/" + ID + "/retirement", Role.OPERATOR),
     new Endpoint(HttpMethod.GET, "/api/v1/docks/" + ID + "/boats", Role.END_USER),
     new Endpoint(HttpMethod.GET, "/api/v1/docks/free-berths", Role.END_USER),
     new Endpoint(HttpMethod.GET, "/api/v1/docks", Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/docks", Role.OPERATOR),
     new Endpoint(HttpMethod.GET, "/api/v1/docks/" + ID, Role.OPERATOR),
+    new Endpoint(HttpMethod.GET, "/api/v1/docks/" + ID + "/free-berths", Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/docks/" + ID + "/berths", Role.OPERATOR),
     new Endpoint(HttpMethod.GET, "/api/v1/tickets", Role.OPERATOR),
+    new Endpoint(HttpMethod.PUT, "/api/v1/tickets/" + ID + "/technician", Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/payment-method/setup-intent", Role.END_USER),
     new Endpoint(HttpMethod.PUT, "/api/v1/payment-method", Role.END_USER),
     new Endpoint(HttpMethod.GET, "/api/v1/payment-method", Role.END_USER),
@@ -104,11 +119,16 @@ class EndpointAuthorizationTest {
     new Endpoint(HttpMethod.POST, "/api/v1/reservations/" + ID + "/cancel", Role.END_USER),
     new Endpoint(HttpMethod.GET, "/api/v1/trips/current", Role.END_USER),
     new Endpoint(HttpMethod.POST, "/api/v1/trips/current/end", Role.END_USER),
+    new Endpoint(HttpMethod.POST, "/api/v1/trips", Role.END_USER),
     new Endpoint(HttpMethod.GET, "/api/v1/technicians", Role.OPERATOR),
     new Endpoint(HttpMethod.PUT, "/api/v1/technicians/" + ID + "/dock", Role.OPERATOR),
     new Endpoint(HttpMethod.GET, "/api/v1/technician/tickets", Role.TECHNICIAN),
     new Endpoint(HttpMethod.POST, "/api/v1/technician/tickets/" + ID + "/notes", Role.TECHNICIAN),
     new Endpoint(HttpMethod.POST, "/api/v1/technician/tickets/" + ID + "/closure", Role.TECHNICIAN),
+    new Endpoint(HttpMethod.GET, "/api/v1/rules-of-use", Role.CLIENT_MANAGER),
+    new Endpoint(HttpMethod.PUT, "/api/v1/rules-of-use", Role.CLIENT_MANAGER),
+    new Endpoint(HttpMethod.GET, "/api/v1/sla-deadlines", Role.CLIENT_MANAGER),
+    new Endpoint(HttpMethod.PUT, "/api/v1/sla-deadlines", Role.CLIENT_MANAGER),
   };
 
   @Autowired private MockMvc mockMvc;
@@ -127,6 +147,14 @@ class EndpointAuthorizationTest {
   @MockitoBean private ReservationService reservationService;
 
   @MockitoBean private TripService tripService;
+
+  @MockitoBean private UnlockService unlockService;
+
+  @MockitoBean private CustomerService customerService;
+
+  @MockitoBean private RulesService rulesService;
+
+  @MockitoBean private SlaService slaService;
 
   private record Endpoint(HttpMethod method, String path, Role allowed) {
 
@@ -151,7 +179,7 @@ class EndpointAuthorizationTest {
   @BeforeEach
   void servicesAnswer() {
     Boat boat = Boat.register("B-16", BoatType.XL, ID);
-    when(boatService.activate(any())).thenReturn(boat);
+    when(boatService.activate(any(), any())).thenReturn(boat);
     when(boatService.deactivate(any())).thenReturn(boat);
     when(paymentMethodService.startCardSetup(any()))
         .thenReturn(new CardSetup("seti_1", "seti_1_secret", SetupMode.FAKE));
@@ -173,8 +201,12 @@ class EndpointAuthorizationTest {
     Reservation cancelled = Reservation.start("user", ID, BoatType.XL, Instant.EPOCH);
     cancelled.cancel(Instant.EPOCH);
     when(reservationService.cancel(any(), any())).thenReturn(cancelled);
-    Trip trip = Trip.start("user", ID, BoatType.XL, Instant.EPOCH);
-    when(tripService.endCurrentTrip(any())).thenReturn(new TripDetails(trip, boat));
+    Trip trip =
+        Trip.start("user", ID, BoatType.XL, Instant.EPOCH, RulesOfUse.DEFAULT.maxTripMinutes(), 1);
+    when(tripService.endCurrentTrip(any(), any(), any(), any()))
+        .thenReturn(new TripDetails(trip, boat));
+    when(rulesService.current()).thenReturn(RulesOfUse.DEFAULT);
+    when(slaService.current()).thenReturn(SlaDeadlines.DEFAULT);
   }
 
   @ParameterizedTest
@@ -204,6 +236,18 @@ class EndpointAuthorizationTest {
     mockMvc
         .perform(endpoint.toRequest().header(HttpHeaders.AUTHORIZATION, "Bearer banana"))
         .andExpect(status().isUnauthorized());
+  }
+
+  /**
+   * US-24: the WebSocket handshake is open, because a browser cannot send a header with it; the
+   * STOMP CONNECT frame then carries the token (StompSecurityConfig). Not in {@link #ENDPOINTS},
+   * whose rows need a role.
+   */
+  @Test
+  void theWebSocketHandshakeNeedsNoToken() throws Exception {
+    int status = mockMvc.perform(get("/api/v1/ws")).andReturn().getResponse().getStatus();
+
+    assertThat(status).isNotIn(HttpStatus.UNAUTHORIZED.value(), HttpStatus.FORBIDDEN.value());
   }
 
   @Test

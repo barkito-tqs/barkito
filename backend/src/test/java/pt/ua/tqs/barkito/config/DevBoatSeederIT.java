@@ -59,6 +59,14 @@ class DevBoatSeederIT {
   }
 
   @Test
+  void everyBoatReportsBeingAtItsHomeDock() {
+    seeder.run(null);
+
+    assertThat(seededBoats())
+        .allMatch(boat -> boat.homeDockId().equals(boat.status().orElseThrow().dockId()));
+  }
+
+  @Test
   void everyBoatIsMooredInItsOwnBerthInService() {
     seeder.run(null);
 
@@ -69,7 +77,7 @@ class DevBoatSeederIT {
     var berthsUsed =
         seededBoats().stream()
             .filter(boat -> boat.homeDockId().equals(ARTS_DISTRICT))
-            .map(boat -> boat.status().orElseThrow().berthId())
+            .map(boat -> boat.berthId().orElseThrow())
             .toList();
     assertThat(berthsUsed).doesNotHaveDuplicates().allMatch(inService::containsKey);
   }

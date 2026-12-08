@@ -1,4 +1,10 @@
-import { getState, loadTickets, type TicketResponse } from './store';
+import {
+  getState,
+  loadTickets,
+  reassignTicket,
+  receiveOperatorAlert,
+  type TicketResponse,
+} from './store';
 
 const TOW: TicketResponse = {
   id: '7c1e0000-0000-4000-8000-000000000001',
@@ -12,6 +18,7 @@ const TOW: TicketResponse = {
   dueAt: '2026-11-26T10:00:00Z',
   onSiteDueAt: '2026-11-26T08:30:00Z',
   closedAt: null,
+  overdue: false,
   notes: [
     {
       technicianId: 'tiago',
@@ -19,6 +26,7 @@ const TOW: TicketResponse = {
       createdAt: '2026-11-26T08:05:00Z',
     },
   ],
+  reportedProblem: null,
 };
 
 function reply(status: number, body: unknown) {
@@ -63,6 +71,7 @@ describe("the operator's tickets from the REST API (BRK-679)", () => {
         dueAt: Date.parse(TOW.dueAt),
         onSiteDueAt: Date.parse('2026-11-26T08:30:00Z'),
         closedAt: null,
+        overdue: false,
         notes: ['Boat drifting near the bridge'],
       },
     ]);
@@ -79,5 +88,47 @@ describe("the operator's tickets from the REST API (BRK-679)", () => {
 
     expect(getState().tickets).toBe(before);
     expect(getState().ticketsError).toBe('The server cannot be reached.');
+  });
+  it('shows an overdue ticket alert to the operator and reloads the tickets (US-24)', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(reply(200, [TOW]));
+    vi.stubGlobal('fetch', fetchMock);
+
+    receiveOperatorAlert({
+      type: 'TICKET_OVERDUE',
+      subjectId: TOW.id,
+      message: 'The TOW ticket of boat B-21 missed its SLA deadline.',
+      raisedAt: '2026-11-26T10:00:01Z',
+    });
+
+    expect(getState().notices.at(-1)).toMatchObject({
+      audience: 'OPERATOR',
+      tone: 'danger',
+      text: 'The TOW ticket of boat B-21 missed its SLA deadline.',
+    });
+    await vi.waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith('/api/v1/tickets', expect.anything()),
+    );
+  });
+  it('reassigns a ticket to another technician through the API (US-23)', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(reply(200, [TOW]))
+      .mockResolvedValueOnce(
+        reply(200, { ...TOW, technicianId: 'rui', technicianName: 'Rui Matos' }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    await loadTickets();
+
+    await reassignTicket(TOW.id, 'rui');
+
+    expect(fetchMock.mock.calls[1][0]).toBe(`/api/v1/tickets/${TOW.id}/technician`);
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({
+      method: 'PUT',
+      body: JSON.stringify({ technicianId: 'rui' }),
+    });
+    expect(getState().tickets.find((t) => t.id === TOW.id)).toMatchObject({
+      technicianId: 'rui',
+      technicianName: 'Rui Matos',
+    });
   });
 });

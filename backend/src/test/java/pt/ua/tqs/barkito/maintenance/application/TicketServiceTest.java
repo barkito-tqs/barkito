@@ -4,16 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.time.ZoneId;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -34,17 +36,20 @@ import pt.ua.tqs.barkito.fleet.application.DockDetails;
 import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatProblemReported;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStateChanged;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.models.Dock;
 import pt.ua.tqs.barkito.fleet.models.Position;
+import pt.ua.tqs.barkito.fleet.models.ProblemCategory;
+import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
 import pt.ua.tqs.barkito.maintenance.models.MaintenanceRules;
-import pt.ua.tqs.barkito.maintenance.models.OperatingHours;
+import pt.ua.tqs.barkito.maintenance.models.ReportedProblem;
 import pt.ua.tqs.barkito.maintenance.models.SlaPolicy;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
 import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
@@ -52,10 +57,13 @@ import pt.ua.tqs.barkito.maintenance.models.TicketType;
 import pt.ua.tqs.barkito.maintenance.repository.FieldTechnicianRepository;
 import pt.ua.tqs.barkito.maintenance.repository.TicketNoteRepository;
 import pt.ua.tqs.barkito.maintenance.repository.TicketRepository;
+import pt.ua.tqs.barkito.rules.application.RulesService;
+import pt.ua.tqs.barkito.rules.models.RulesOfUse;
 
 /** US-21: a ticket is opened, assigned (BR17) and given a deadline (BR18) when a boat needs one. */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
+@Requirement("BRK-58")
 class TicketServiceTest {
 
   private static final ZoneId ZONE = ZoneId.of("Europe/Lisbon");
@@ -83,10 +91,17 @@ class TicketServiceTest {
 
   @Mock private BoatService boats;
 
+  @Mock private RulesService rulesOfUse;
+
+  @Mock private SlaService slaDeadlines;
+
   private TicketService service;
 
   @BeforeEach
   void setUp() {
+    when(rulesOfUse.current()).thenReturn(RulesOfUse.DEFAULT);
+    when(slaDeadlines.policyFor(any(TicketType.class)))
+        .thenAnswer(call -> SlaPolicy.DEFAULTS.get(call.<TicketType>getArgument(0)));
     service = serviceWith(MaintenanceRules.DEFAULT);
     when(docks.findAll())
         .thenReturn(
@@ -99,8 +114,21 @@ class TicketServiceTest {
   }
 
   private TicketService serviceWith(MaintenanceRules rules) {
+    return serviceAt(TEN_AM, rules);
+  }
+
+  private TicketService serviceAt(Instant now, MaintenanceRules rules) {
     return new TicketService(
-        tickets, notes, technicians, docks, boats, rules, Clock.fixed(TEN_AM, ZONE));
+        tickets,
+        notes,
+        technicians,
+        docks,
+        boats,
+        rules,
+        slaDeadlines,
+        rulesOfUse,
+        Clock.fixed(now, ZONE),
+        mock(ApplicationEventPublisher.class));
   }
 
   private static Boat boat(BoatState state, BoatStatus status) {
@@ -109,7 +137,7 @@ class TicketServiceTest {
   }
 
   private static BoatStatus mooredAt(Berth berth) {
-    return new BoatStatus(64, berth.id(), null, true, true, List.of("MOTOR_OVERHEAT"));
+    return new BoatStatus(64, berth.dockId(), null, true, true, List.of("MOTOR_OVERHEAT"));
   }
 
   private Ticket openedTicket() {
@@ -213,15 +241,36 @@ class TicketServiceTest {
         null);
   }
 
+  /** US-26: a new ticket counts its SLA within the hours in force; 19:00 is 19:00Z in winter. */
   @Test
-  void theDeadlineComesFromTheConfiguredRules() {
-    Map<TicketType, SlaPolicy> policies = new EnumMap<>(SlaPolicy.DEFAULTS);
-    policies.put(
-        TicketType.REPAIR, new SlaPolicy(TicketType.REPAIR, Duration.ofHours(1), null, false));
-    MaintenanceRules rules = new MaintenanceRules(5, OperatingHours.DEFAULT, policies);
+  @Requirement("BRK-70")
+  void aNewTicketUsesTheHoursInForce() {
+    when(rulesOfUse.current())
+        .thenReturn(
+            RulesOfUse.of(
+                90,
+                LocalTime.of(8, 0),
+                LocalTime.of(20, 0),
+                Map.of(BoatType.STANDARD, 18, BoatType.XL, 21)));
+    Boat boat = boat(BoatState.CHARGE_REQUIRED, mooredAt(MARKET_BERTH));
+
+    serviceAt(Instant.parse("2026-11-26T19:00:00Z"), MaintenanceRules.DEFAULT)
+        .onBoatStateChanged(new BoatStateChanged(boat, BoatState.AVAILABLE));
+
+    // BR18: CHARGE 2 h within 08:00-20:00 -> 1 h today, 1 h tomorrow from 08:00
+    Ticket ticket = openedTicket();
+    assertThat(ticket.type()).isEqualTo(TicketType.CHARGE);
+    assertThat(ticket.dueAt()).isEqualTo(Instant.parse("2026-11-27T09:00:00Z"));
+  }
+
+  @Test
+  @Requirement("BRK-70")
+  void theDeadlineComesFromTheSlaTheClientManagerSet() {
+    when(slaDeadlines.policyFor(TicketType.REPAIR))
+        .thenReturn(SlaPolicy.of(TicketType.REPAIR, Duration.ofHours(1)));
     Boat boat = boat(BoatState.REPAIR_REQUIRED, mooredAt(MARKET_BERTH));
 
-    serviceWith(rules).onBoatStateChanged(new BoatStateChanged(boat, BoatState.AVAILABLE));
+    service.onBoatStateChanged(new BoatStateChanged(boat, BoatState.AVAILABLE));
 
     assertThat(openedTicket().dueAt()).isEqualTo(Instant.parse("2026-11-26T11:00:00Z"));
   }
@@ -276,6 +325,24 @@ class TicketServiceTest {
     assertThat(ticket.dueAt()).isEqualTo(Instant.parse("2026-11-26T12:00:00Z"));
   }
 
+  /**
+   * US-06: unlike opening a ticket, closing the tickets of a retired boat is not best effort; a
+   * failure is thrown, so the boat is not retired with its tickets still open.
+   */
+  @Test
+  @Requirement("BRK-48")
+  void aFailureWhileClosingTheTicketsOfARetiredBoatFailsTheRetirement() {
+    Boat retired = boat(BoatState.RETIRED, mooredAt(MARKET_BERTH));
+    when(tickets.findLockedByBoatIdAndStatus(retired.id(), TicketStatus.OPEN))
+        .thenThrow(new IllegalStateException("store is down"));
+
+    assertThatThrownBy(
+            () ->
+                service.onBoatStateChanged(
+                    new BoatStateChanged(retired, BoatState.REPAIR_REQUIRED)))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
   /** The fleet's state change succeeds even when maintenance fails while handling it. */
   @Test
   void aTelemetryReadingIsStoredEvenWhenTheTicketCannotBeOpened() {
@@ -284,9 +351,16 @@ class TicketServiceTest {
     Boat available = boat(BoatState.AVAILABLE, mooredAt(MARKET_BERTH));
     when(boatRepository.findByCode("B-07")).thenReturn(Optional.of(available));
     when(boatRepository.saveAndFlush(any(Boat.class))).thenAnswer(call -> call.getArgument(0));
+    // Like Spring, the maintenance listener gets only the state changes, not the other events.
     ApplicationEventPublisher events =
-        event -> service.onBoatStateChanged((BoatStateChanged) event);
-    BoatService fleet = new BoatService(boatRepository, mock(DockRepository.class), events);
+        event -> {
+          if (event instanceof BoatStateChanged change) {
+            service.onBoatStateChanged(change);
+          }
+        };
+    BoatService fleet =
+        new BoatService(
+            boatRepository, mock(DockRepository.class), mock(BerthRepository.class), events);
 
     Optional<Boat> updated = fleet.recordStatus("B-07", mooredAt(MARKET_BERTH));
 
@@ -295,6 +369,7 @@ class TicketServiceTest {
   }
 
   @Test
+  @Requirement("BRK-62")
   void anUnassignedTicketIsAssignedOnceATechnicianCanTakeIt() {
     Boat boat = boat(BoatState.REPAIR_REQUIRED, mooredAt(MARKET_BERTH));
     Ticket pending = ticketForBoat(boat.id(), null);
@@ -312,6 +387,7 @@ class TicketServiceTest {
   }
 
   @Test
+  @Requirement("BRK-62")
   void aTicketStaysUnassignedWhileNoTechnicianExists() {
     when(technicians.findAllLockedForAssignment()).thenReturn(List.of());
     Boat boat = boat(BoatState.REPAIR_REQUIRED, mooredAt(MARKET_BERTH));
@@ -334,5 +410,60 @@ class TicketServiceTest {
         TEN_AM.plus(Duration.ofHours(24)),
         null,
         null);
+  }
+
+  // --- US-38: the problem the end user reported goes on the boat's REPAIR ticket ---
+
+  private Ticket anOpenRepairTicketOf(UUID boatId) {
+    return Ticket.open(
+        boatId,
+        TicketType.REPAIR,
+        null,
+        TEN_AM,
+        SlaPolicy.DEFAULTS.get(TicketType.REPAIR),
+        RulesOfUse.DEFAULT.operatingHours(),
+        ZONE);
+  }
+
+  @Requirement("BRK-61")
+  @Test
+  void aReportGoesOnTheRepairTicketOfTheBoat() {
+    UUID boat = UUID.randomUUID();
+    Ticket repair = anOpenRepairTicketOf(boat);
+    when(tickets.findByBoatIdAndTypeAndStatus(boat, TicketType.REPAIR, TicketStatus.OPEN))
+        .thenReturn(Optional.of(repair));
+
+    service.onBoatProblemReported(new BoatProblemReported(boat, ProblemCategory.ENGINE, "Noisy"));
+
+    assertThat(repair.reportedProblem())
+        .contains(new ReportedProblem(ProblemCategory.ENGINE, "Noisy"));
+    verify(tickets).save(repair);
+  }
+
+  @Requirement("BRK-61")
+  @Test
+  void aReportGoesOnTheRepairTicketAlreadyOpen() {
+    UUID boat = UUID.randomUUID();
+    Ticket alreadyOpen = anOpenRepairTicketOf(boat);
+    when(tickets.findByBoatIdAndTypeAndStatus(boat, TicketType.REPAIR, TicketStatus.OPEN))
+        .thenReturn(Optional.of(alreadyOpen));
+
+    service.onBoatProblemReported(new BoatProblemReported(boat, ProblemCategory.HULL, null));
+
+    assertThat(alreadyOpen.reportedProblem())
+        .contains(new ReportedProblem(ProblemCategory.HULL, null));
+    verify(tickets, never()).save(argThat(t -> t != alreadyOpen));
+  }
+
+  @Requirement("BRK-61")
+  @Test
+  void aReportWithoutARepairTicketChangesNothing() {
+    UUID boat = UUID.randomUUID();
+    when(tickets.findByBoatIdAndTypeAndStatus(boat, TicketType.REPAIR, TicketStatus.OPEN))
+        .thenReturn(Optional.empty());
+
+    service.onBoatProblemReported(new BoatProblemReported(boat, ProblemCategory.OTHER, "?"));
+
+    verify(tickets, never()).save(any(Ticket.class));
   }
 }

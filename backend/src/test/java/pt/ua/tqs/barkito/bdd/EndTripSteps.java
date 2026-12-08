@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
@@ -33,14 +34,21 @@ import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.models.Dock;
 import pt.ua.tqs.barkito.fleet.models.Position;
+import pt.ua.tqs.barkito.fleet.models.ProblemCategory;
 import pt.ua.tqs.barkito.fleet.models.TestDocks;
 import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
+import pt.ua.tqs.barkito.maintenance.models.ReportedProblem;
+import pt.ua.tqs.barkito.maintenance.models.Ticket;
+import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
+import pt.ua.tqs.barkito.maintenance.models.TicketType;
+import pt.ua.tqs.barkito.maintenance.repository.TicketRepository;
 import pt.ua.tqs.barkito.payments.application.DepositService;
 import pt.ua.tqs.barkito.payments.models.Payment;
 import pt.ua.tqs.barkito.payments.models.PaymentKind;
 import pt.ua.tqs.barkito.payments.repository.PaymentRepository;
+import pt.ua.tqs.barkito.rules.models.RulesOfUse;
 import pt.ua.tqs.barkito.trips.adapter.simulator.SimulatedBoatControl;
 import pt.ua.tqs.barkito.trips.models.Trip;
 import pt.ua.tqs.barkito.trips.models.TripStatus;
@@ -84,6 +92,8 @@ public class EndTripSteps {
   @Autowired private TestClock clock;
 
   @Autowired private ScenarioFleet fleet;
+
+  @Autowired private TicketRepository tickets;
 
   private final String subject = "bdd-end-trip-user-" + UUID.randomUUID();
   private final Map<String, UUID> berthIds = new HashMap<>();
@@ -137,21 +147,23 @@ public class EndTripSteps {
 
   @Given("a boat is moored in berth {int} of the dock {string}")
   public void aBoatIsMoored(int number, String dock) {
-    UUID berthId = berthIds.get(dock + "#" + number);
-    BoatStatus reading = new BoatStatus(FULL_BATTERY, berthId, null, true, true, List.of());
-    boats.save(
+    BoatStatus atTheDock =
+        new BoatStatus(FULL_BATTERY, fleet.dock(dock), null, true, true, List.of());
+    Boat boat =
         Boat.restore(
             UUID.randomUUID(),
             "M-" + UUID.randomUUID().toString().substring(0, 8),
             BoatType.STANDARD,
             fleet.dock(dock),
-            BoatState.AVAILABLE,
-            reading));
+            BoatState.IN_USE,
+            atTheDock);
+    boat.endTrip(berthIds.get(dock + "#" + number), false);
+    boats.save(boat);
   }
 
   @Given("the end user is on a trip on the {word} boat {string} since {int}:{int}")
   public void theEndUserIsOnATrip(String type, String code, int hour, int minute) {
-    customers.findOrRegister(subject);
+    customers.findOrRegister(DevTokens.profileOf(subject));
     customers.linkGatewayCustomer(subject, "cus_bdd_" + subject);
     customers.savePaymentMethod(subject, ACCEPTING_CARD, CARD_EXPIRY);
     BoatType boatType = BoatType.valueOf(type);
@@ -161,19 +173,23 @@ public class EndTripSteps {
                 UUID.randomUUID(), code, boatType, fleet.homeDock(), BoatState.IN_USE, null));
     fleet.boat(code, boat.id());
     Instant unlocked = TODAY.atTime(hour, minute).atZone(clock.getZone()).toInstant();
-    trip = trips.save(Trip.start(subject, boat.id(), boatType, unlocked));
+    trip =
+        trips.save(
+            Trip.start(
+                subject, boat.id(), boatType, unlocked, RulesOfUse.DEFAULT.maxTripMinutes(), 1));
     deposits.hold(subject, trip.id(), boatType);
   }
 
   @Given(
-      "^the boat \"([^\"]*)\" reports being moored in berth (\\d+) of the dock \"([^\"]*)\""
+      "^the boat \"([^\"]*)\" reports being at the dock \"([^\"]*)\""
           + " with (\\d+) % battery, (plugged in|not plugged in)(, with a fault)?$")
-  public void theBoatReportsBeingMoored(
-      String code, int berth, String dock, int battery, String charger, String fault) {
-    UUID berthId = berthIds.get(dock + "#" + berth);
+  public void theBoatReportsBeingAtTheDock(
+      String code, String dock, int battery, String charger, String fault) {
     List<String> faults = fault == null ? List.of() : List.of("MOTOR");
     boatService.recordStatus(
-        code, new BoatStatus(battery, berthId, null, false, charger.equals("plugged in"), faults));
+        code,
+        new BoatStatus(
+            battery, fleet.dock(dock), null, false, charger.equals("plugged in"), faults));
   }
 
   @Given("the boat {string} reports being on the canal at {double}, {double}")
@@ -199,12 +215,59 @@ public class EndTripSteps {
         mockMvc.perform(get("/api/v1/trips/current").header(HttpHeaders.AUTHORIZATION, bearer()));
   }
 
-  @When("the end user ends the trip at {int}:{int}:{int}")
-  public void theEndUserEndsTheTrip(int hour, int minute, int second) throws Exception {
+  /** A berth of a dock the scenario did not create stands for a berth that does not exist. */
+  @When("the end user ends the trip in berth {int} of the dock {string} at {int}:{int}:{int}")
+  public void theEndUserEndsTheTrip(int berth, String dock, int hour, int minute, int second)
+      throws Exception {
     setTime(LocalTime.of(hour, minute, second));
+    UUID berthId = berthIds.getOrDefault(dock + "#" + berth, UUID.randomUUID());
     response =
         mockMvc.perform(
-            post("/api/v1/trips/current/end").header(HttpHeaders.AUTHORIZATION, bearer()));
+            post("/api/v1/trips/current/end")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"berthId\":\"%s\"}".formatted(berthId))
+                .header(HttpHeaders.AUTHORIZATION, bearer()));
+  }
+
+  /** US-38: ends the trip reporting a problem, with or without a note. */
+  @When(
+      "^the end user ends the trip in berth (\\d+) of the dock \"([^\"]*)\" at (\\d+):(\\d+):(\\d+)"
+          + " reporting an? (ENGINE|HULL|BATTERY|OTHER) problem(?:: \"([^\"]*)\")?$")
+  public void theEndUserEndsTheTripReportingAProblem(
+      int berth, String dock, int hour, int minute, int second, String category, String note)
+      throws Exception {
+    setTime(LocalTime.of(hour, minute, second));
+    UUID berthId = berthIds.get(dock + "#" + berth);
+    String problem =
+        note == null
+            ? "{\"category\":\"%s\"}".formatted(category)
+            : "{\"category\":\"%s\",\"note\":\"%s\"}".formatted(category, note);
+    response =
+        mockMvc.perform(
+            post("/api/v1/trips/current/end")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"berthId\":\"%s\",\"problem\":%s}".formatted(berthId, problem))
+                .header(HttpHeaders.AUTHORIZATION, bearer()));
+  }
+
+  @Then(
+      "^the REPAIR ticket of the boat \"([^\"]*)\" shows an? (ENGINE|HULL|BATTERY|OTHER) problem"
+          + "(?:: \"([^\"]*)\"| with no note)$")
+  public void theRepairTicketShows(String code, String category, String note) throws Exception {
+    response.andExpect(status().isOk());
+    Ticket repair =
+        tickets
+            .findByBoatIdAndTypeAndStatus(fleet.boat(code), TicketType.REPAIR, TicketStatus.OPEN)
+            .orElseThrow();
+    assertThat(repair.reportedProblem())
+        .contains(new ReportedProblem(ProblemCategory.valueOf(category), note));
+  }
+
+  @Then("the boat {string} is moored in berth {int} of the dock {string}")
+  public void theBoatIsMooredIn(String code, int berth, String dock) throws Exception {
+    response.andExpect(status().isOk());
+    assertThat(boats.findById(fleet.boat(code)).orElseThrow().berthId())
+        .contains(berthIds.get(dock + "#" + berth));
   }
 
   @Then("the dock {string} shows {int} free berths")
@@ -231,7 +294,7 @@ public class EndTripSteps {
     response
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("ENDED"))
-        .andExpect(jsonPath("$.priceCents").value(cents(price)));
+        .andExpect(jsonPath("$.price.totalCents").value(cents(price)));
   }
 
   @Then("a lock command is sent to the boat {string}")

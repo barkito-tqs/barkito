@@ -13,8 +13,10 @@ import static pt.ua.tqs.barkito.payments.models.PaymentStatus.CAPTURED;
 import static pt.ua.tqs.barkito.payments.models.PaymentStatus.FAILED;
 import static pt.ua.tqs.barkito.payments.models.PaymentStatus.PENDING;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.Optional;
@@ -30,6 +32,7 @@ import pt.ua.tqs.barkito.payments.models.PaymentKind;
 import pt.ua.tqs.barkito.payments.port.PaymentGateway;
 import pt.ua.tqs.barkito.payments.repository.PaymentRepository;
 
+@Requirement("BRK-57")
 class HoldFeeServiceTest {
 
   private static final Instant NOW = Instant.parse("2026-11-30T10:15:00Z");
@@ -49,6 +52,10 @@ class HoldFeeServiceTest {
         Customer.restore(
             CUSTOMER_ID,
             "user",
+            "Ana",
+            "ana@example.com",
+            LocalDate.EPOCH,
+            Instant.EPOCH,
             "cus_1",
             paymentMethodId,
             paymentMethodId == null ? null : CARD_EXPIRY,
@@ -64,8 +71,19 @@ class HoldFeeServiceTest {
 
   @Test
   void anEndedReservationRecordsItsHoldFeeAsPending() {
-    when(customers.findOrRegister("user"))
-        .thenReturn(Customer.restore(CUSTOMER_ID, "user", "cus_1", "pm_1", CARD_EXPIRY, 0));
+    when(customers.find("user"))
+        .thenReturn(
+            Customer.restore(
+                CUSTOMER_ID,
+                "user",
+                "Ana",
+                "ana@example.com",
+                LocalDate.EPOCH,
+                Instant.EPOCH,
+                "cus_1",
+                "pm_1",
+                CARD_EXPIRY,
+                0));
 
     service.recordPending(RESERVATION, "user", MAX_STANDARD_FEE);
 

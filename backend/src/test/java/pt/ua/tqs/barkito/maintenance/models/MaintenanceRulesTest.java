@@ -3,38 +3,21 @@ package pt.ua.tqs.barkito.maintenance.models;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.util.EnumMap;
-import java.util.Map;
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import org.junit.jupiter.api.Test;
 
+@Requirement("BRK-58")
 class MaintenanceRulesTest {
 
   @Test
-  void theDefaultsAreFiveOpenTicketsTheDefaultHoursAndTheBr18Slas() {
-    MaintenanceRules rules = MaintenanceRules.DEFAULT;
-
-    assertThat(rules.maxOpenTicketsPerTechnician()).isEqualTo(5);
-    assertThat(rules.operatingHours()).isEqualTo(OperatingHours.DEFAULT);
-    for (TicketType type : TicketType.values()) {
-      assertThat(rules.slaPolicyFor(type)).isEqualTo(SlaPolicy.DEFAULTS.get(type));
-    }
-  }
-
-  @Test
-  void everyTicketTypeNeedsAnSlaPolicy() {
-    Map<TicketType, SlaPolicy> policies = new EnumMap<>(SlaPolicy.DEFAULTS);
-    policies.remove(TicketType.TOW);
-
-    assertThatThrownBy(() -> new MaintenanceRules(5, OperatingHours.DEFAULT, policies))
-        .isInstanceOf(IllegalArgumentException.class)
-        .hasMessageContaining("TOW");
+  void theDefaultIsFiveOpenTickets() {
+    assertThat(MaintenanceRules.DEFAULT.maxOpenTicketsPerTechnician()).isEqualTo(5);
   }
 
   @Test
   void aTechnicianMustBeAbleToHoldAtLeastOneTicket() {
-    assertThatThrownBy(() -> new MaintenanceRules(0, OperatingHours.DEFAULT, SlaPolicy.DEFAULTS))
-        .isInstanceOf(IllegalArgumentException.class);
-    assertThat(new MaintenanceRules(1, OperatingHours.DEFAULT, SlaPolicy.DEFAULTS))
+    assertThatThrownBy(() -> new MaintenanceRules(0)).isInstanceOf(IllegalArgumentException.class);
+    assertThat(new MaintenanceRules(1))
         .extracting(MaintenanceRules::maxOpenTicketsPerTechnician)
         .isEqualTo(1);
   }

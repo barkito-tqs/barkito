@@ -1,11 +1,13 @@
 package pt.ua.tqs.barkito.trips.application;
 
-/** BR14: why telemetry does not let a trip end where the boat is. */
+/** BR14: why a trip cannot end in the berth the end user chose. */
 public enum TripEndRefusal {
-  /** The boat reports no berth, or no telemetry yet. */
+  /** The boat reports no dock (it is on the canal), or no telemetry yet. */
   NOT_MOORED,
-  /** The boat is moored in a berth the client has taken out of service. */
+  /** The berth is not one of the dock the boat is at, or does not exist. */
+  WRONG_DOCK,
+  /** The client has taken the berth out of service. */
   BERTH_NOT_IN_SERVICE,
-  /** Another boat, not on a trip, is moored in the berth. */
+  /** Another boat is moored in the berth. */
   BERTH_TAKEN
 }

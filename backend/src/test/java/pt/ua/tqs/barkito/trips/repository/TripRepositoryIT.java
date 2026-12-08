@@ -1,7 +1,9 @@
 package pt.ua.tqs.barkito.trips.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -9,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.testcontainers.context.ImportTestcontainers;
+import org.springframework.dao.DataIntegrityViolationException;
 import pt.ua.tqs.barkito.PostgresTestcontainer;
 import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Boat;
@@ -18,6 +21,7 @@ import pt.ua.tqs.barkito.fleet.models.TestDocks;
 import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
+import pt.ua.tqs.barkito.rules.models.RulesOfUse;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.Trip;
 import pt.ua.tqs.barkito.trips.models.TripPrice;
@@ -25,6 +29,7 @@ import pt.ua.tqs.barkito.trips.models.TripStatus;
 
 @DataJpaTest
 @ImportTestcontainers(PostgresTestcontainer.class)
+@Requirement("BRK-52")
 class TripRepositoryIT {
 
   private static final Instant TEN_O_CLOCK = Instant.parse("2026-11-30T10:00:00Z");
@@ -51,7 +56,13 @@ class TripRepositoryIT {
   private Trip aTripOf(String customerId) {
     String code = "B-" + UUID.randomUUID().toString().substring(0, 6);
     Boat boat = boats.saveAndFlush(Boat.register(code, BoatType.STANDARD, dock.id()));
-    return Trip.start(customerId, boat.id(), BoatType.STANDARD, TEN_O_CLOCK);
+    return Trip.start(
+        customerId,
+        boat.id(),
+        BoatType.STANDARD,
+        TEN_O_CLOCK,
+        RulesOfUse.DEFAULT.maxTripMinutes(),
+        1);
   }
 
   @Test
@@ -70,6 +81,47 @@ class TripRepositoryIT {
   }
 
   @Test
+  void aCustomerCannotHaveTwoTripsInProgress() {
+    trips.saveAndFlush(aTripOf(customer));
+    Trip second = aTripOf(customer);
+
+    assertThatThrownBy(() -> trips.saveAndFlush(second))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  void aCustomerStartsANewTripOnceTheLastOneEnded() {
+    Trip ended = aTripOf(customer);
+    ended.end(
+        berths.saveAndFlush(Berth.create(dock.id(), 1)).id(),
+        TEN_O_CLOCK.plusSeconds(60),
+        TripPrice.NO_HOLD_FEE);
+    trips.saveAndFlush(ended);
+
+    Trip next = trips.saveAndFlush(aTripOf(customer));
+
+    assertThat(trips.findByCustomerIdAndStatus(customer, TripStatus.IN_PROGRESS)).contains(next);
+  }
+
+  @Test
+  void keepsThePassengersOfATrip() {
+    String code = "B-" + UUID.randomUUID().toString().substring(0, 6);
+    Boat boat = boats.saveAndFlush(Boat.register(code, BoatType.STANDARD, dock.id()));
+    Trip trip =
+        trips.saveAndFlush(
+            Trip.start(
+                customer,
+                boat.id(),
+                BoatType.STANDARD,
+                TEN_O_CLOCK,
+                RulesOfUse.DEFAULT.maxTripMinutes(),
+                4));
+
+    assertThat(trips.findById(trip.id()).orElseThrow().passengers()).isEqualTo(4);
+  }
+
+  @Test
+  @Requirement("BRK-53")
   void storesWhereAndWhenATripEndedAndItsPrice() {
     Berth berth = berths.saveAndFlush(Berth.create(dock.id(), 1));
     Trip trip = aTripOf(customer);
@@ -92,7 +144,10 @@ class TripRepositoryIT {
         Reservation.start(customer, boat.id(), BoatType.STANDARD, TEN_O_CLOCK);
     reservation.convert(TEN_O_CLOCK.plusSeconds(60));
     reservations.saveAndFlush(reservation);
-    Trip trip = trips.saveAndFlush(Trip.start(reservation, TEN_O_CLOCK.plusSeconds(60)));
+    Trip trip =
+        trips.saveAndFlush(
+            Trip.start(
+                reservation, TEN_O_CLOCK.plusSeconds(60), RulesOfUse.DEFAULT.maxTripMinutes(), 1));
 
     assertThat(trips.findById(trip.id()).orElseThrow().reservationId()).contains(reservation.id());
   }

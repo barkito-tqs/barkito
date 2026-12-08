@@ -4,13 +4,15 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import pt.ua.tqs.barkito.maintenance.application.TicketDetails;
+import pt.ua.tqs.barkito.maintenance.models.ReportedProblem;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
 import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
 import pt.ua.tqs.barkito.maintenance.models.TicketType;
 
 /**
  * A ticket; the technician is null when none could be assigned, the on-site deadline exists for
- * TOW, and the closing time once the ticket is closed.
+ * TOW, and the closing time once the ticket is closed. Overdue once it missed its SLA deadline
+ * (US-24), even if it was closed afterwards.
  */
 public record TicketResponse(
     UUID id,
@@ -24,7 +26,9 @@ public record TicketResponse(
     Instant dueAt,
     Instant onSiteDueAt,
     Instant closedAt,
-    List<TicketNoteResponse> notes) {
+    boolean overdue,
+    List<TicketNoteResponse> notes,
+    ReportedProblem reportedProblem) {
 
   static TicketResponse from(TicketDetails details) {
     Ticket ticket = details.ticket();
@@ -40,6 +44,8 @@ public record TicketResponse(
         ticket.dueAt(),
         ticket.onSiteDueAt(),
         ticket.closedAt(),
-        details.notes().stream().map(TicketNoteResponse::from).toList());
+        ticket.isOverdue(),
+        details.notes().stream().map(TicketNoteResponse::from).toList(),
+        ticket.reportedProblem().orElse(null));
   }
 }

@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.ua.tqs.barkito.accounts.adapter.security.TestRoles.as;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -39,6 +40,7 @@ import pt.ua.tqs.barkito.fleet.models.Position;
 
 @WebMvcTest(DockController.class)
 @Import(SecuredWebMvcTestConfig.class)
+@Requirement("BRK-43")
 class DockControllerTest {
 
   private static final Position LOCATION = new Position(40.641817, -8.66465);
@@ -200,6 +202,7 @@ class DockControllerTest {
   }
 
   @Test
+  @Requirement("BRK-321")
   void addingBerthsReturns201WithTheDock() throws Exception {
     DockDetails details = dockWith("Old Market", 6);
     UUID dock = details.dock().id();
@@ -212,6 +215,7 @@ class DockControllerTest {
   }
 
   @Test
+  @Requirement("BRK-321")
   void addingBerthsToAnUnknownDockIs404() throws Exception {
     UUID unknown = UUID.randomUUID();
     when(dockService.addBerths(unknown, 1)).thenThrow(new DockNotFoundException(unknown));
@@ -220,6 +224,7 @@ class DockControllerTest {
   }
 
   @Test
+  @Requirement("BRK-321")
   void addingBerthsBeyondTheMaximumIs422() throws Exception {
     Dock oldMarket = dockWith("Old Market", 9).dock();
     UUID dock = oldMarket.id();
@@ -234,8 +239,27 @@ class DockControllerTest {
   }
 
   @Test
+  @Requirement("BRK-321")
   void addingBerthsWithoutACountIs400() throws Exception {
     addBerths(UUID.randomUUID(), "{}").andExpect(status().isBadRequest());
     verifyNoInteractions(dockService);
+  }
+
+  /** BR19: the operator picks the berth to activate a boat in among the free ones of its dock. */
+  @Test
+  @Requirement("BRK-53")
+  void listsTheFreeBerthsOfADock() throws Exception {
+    UUID dock = UUID.randomUUID();
+    Berth first = new Berth(UUID.randomUUID(), dock, 1, true);
+    Berth third = new Berth(UUID.randomUUID(), dock, 3, true);
+    when(dockService.freeBerthsAt(dock)).thenReturn(List.of(first, third));
+
+    mockMvc
+        .perform(get("/api/v1/docks/" + dock + "/free-berths").with(as(Role.OPERATOR)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$", hasSize(2)))
+        .andExpect(jsonPath("$[0].id").value(first.id().toString()))
+        .andExpect(jsonPath("$[0].number").value(1))
+        .andExpect(jsonPath("$[1].number").value(3));
   }
 }

@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.ua.tqs.barkito.accounts.adapter.security.TestRoles.as;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,6 +21,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import pt.ua.tqs.barkito.accounts.adapter.security.SecuredWebMvcTestConfig;
+import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.accounts.models.Role;
 import pt.ua.tqs.barkito.payments.application.PaymentMethodService;
 import pt.ua.tqs.barkito.payments.models.CardSetup;
@@ -29,6 +31,7 @@ import pt.ua.tqs.barkito.payments.models.SetupMode;
 
 @WebMvcTest(PaymentMethodController.class)
 @Import(SecuredWebMvcTestConfig.class)
+@Requirement("BRK-54")
 class PaymentMethodControllerTest {
 
   /** The subject that {@code TestRoles.as} puts in the token. */
@@ -38,6 +41,9 @@ class PaymentMethodControllerTest {
   private static final CardSummary CARD = new CardSummary("visa", "4242", 12, 2034);
 
   @Autowired private MockMvc mockMvc;
+
+  /** Resolves the end user of the token; the controller tests do not reach the database. */
+  @MockitoBean private CustomerService customers;
 
   @MockitoBean private PaymentMethodService paymentMethods;
 

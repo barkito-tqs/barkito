@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.maintenance.models;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -10,8 +11,10 @@ import java.time.ZoneId;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import pt.ua.tqs.barkito.rules.models.OperatingHours;
 
 /** BR18: SLA deadlines, counted only within the operating hours (BR6) except for towing. */
+@Requirement("BRK-70")
 class SlaPolicyTest {
 
   private static final ZoneId ZONE = ZoneId.of("Europe/Lisbon");
@@ -21,9 +24,7 @@ class SlaPolicyTest {
   }
 
   private static Instant dueAt(TicketType type, String openedAt) {
-    return MaintenanceRules.DEFAULT
-        .slaPolicyFor(type)
-        .dueAt(at(openedAt), OperatingHours.DEFAULT, ZONE);
+    return SlaPolicy.DEFAULTS.get(type).dueAt(at(openedAt), OperatingHours.DEFAULT, ZONE);
   }
 
   @ParameterizedTest(name = "{0} opened at {1} is due at {2}")
@@ -61,10 +62,9 @@ class SlaPolicyTest {
   void onlyTowingHasToBeOnSiteWithin30Minutes() {
     Instant opened = at("2026-11-26T17:20");
 
-    assertThat(MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.TOW).onSiteDueAt(opened))
+    assertThat(SlaPolicy.DEFAULTS.get(TicketType.TOW).onSiteDueAt(opened))
         .contains(at("2026-11-26T17:50"));
-    assertThat(MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.CHARGE).onSiteDueAt(opened))
-        .isEmpty();
+    assertThat(SlaPolicy.DEFAULTS.get(TicketType.CHARGE).onSiteDueAt(opened)).isEmpty();
   }
 
   @Test

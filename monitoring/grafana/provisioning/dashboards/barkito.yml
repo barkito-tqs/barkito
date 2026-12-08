@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  # BRK-1264: the dashboards come from the repo, so the UI cannot delete or save over them
+  - name: barkito
+    folder: Barkito
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

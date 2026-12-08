@@ -3,9 +3,9 @@
  * back as RFC 9457 Problem Details and are thrown as ApiError with their status and detail.
  */
 
-import { authorizationHeader } from './auth';
+import { authorizationHeader, SessionLostError } from './auth';
 
-export type ApiStatus = 400 | 401 | 403 | 404 | 409 | 422 | 500 | 502 | 503;
+export type ApiStatus = 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500 | 502 | 503 | 504;
 
 export class ApiError extends Error {
   constructor(
@@ -19,6 +19,7 @@ export class ApiError extends Error {
 }
 
 const BASE = '/api/v1';
+const UNAUTHENTICATED = 401;
 const UNREACHABLE = 503;
 const NO_CONTENT = 204;
 const MESSAGES: Partial<Record<number, string>> = {
@@ -27,7 +28,9 @@ const MESSAGES: Partial<Record<number, string>> = {
   403: 'Your role cannot do this.',
   404: 'Not found.',
   422: 'The request breaks a business rule.',
+  429: 'Too many attempts. Try again in a few minutes.',
   502: 'A partner service is unavailable. Try again later.',
+  504: 'The boat did not answer. Try again.',
 };
 
 async function problemOf(response: Response): Promise<ApiError> {
@@ -47,12 +50,19 @@ async function request<T>(
   path: string,
   body?: unknown,
 ): Promise<T> {
+  let authorization: Record<string, string>;
+  try {
+    authorization = await authorizationHeader();
+  } catch (error) {
+    if (error instanceof SessionLostError) throw new ApiError(UNAUTHENTICATED, MESSAGES[401]!);
+    throw error;
+  }
   let response: Response;
   try {
     response = await fetch(`${BASE}${path}`, {
       method,
       headers: {
-        ...authorizationHeader(),
+        ...authorization,
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),

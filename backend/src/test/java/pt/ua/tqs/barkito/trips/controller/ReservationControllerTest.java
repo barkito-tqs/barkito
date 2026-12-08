@@ -4,12 +4,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static pt.ua.tqs.barkito.accounts.adapter.security.TestRoles.as;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -19,14 +20,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import pt.ua.tqs.barkito.accounts.adapter.security.SecuredWebMvcTestConfig;
+import pt.ua.tqs.barkito.accounts.application.CustomerService;
+import pt.ua.tqs.barkito.accounts.models.Role;
 import pt.ua.tqs.barkito.fleet.application.BoatNotFoundException;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
-import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
@@ -42,28 +43,27 @@ import pt.ua.tqs.barkito.trips.models.Reservation;
 
 @WebMvcTest(ReservationController.class)
 @Import(SecuredWebMvcTestConfig.class)
+@Requirement("BRK-50")
 class ReservationControllerTest {
 
   private static final String URL = "/api/v1/reservations";
   private static final String CUSTOMER = "user-42";
   private static final UUID BOAT = UUID.fromString("7c9e6679-7425-40de-944b-e07fc1f90ae7");
-  private static final UUID BERTH = UUID.fromString("b0000000-0000-4000-8000-000000000001");
   private static final UUID DOCK = UUID.fromString("d0c0a000-0000-4000-8000-000000000001");
   private static final Instant TEN_O_CLOCK = Instant.parse("2026-11-29T10:00:00Z");
 
   @Autowired private MockMvc mockMvc;
 
+  /** Resolves the end user of the token; the controller tests do not reach the database. */
+  @MockitoBean private CustomerService customers;
+
   @MockitoBean private ReservationService reservations;
 
   @MockitoBean private BoatService boats;
 
-  @MockitoBean private DockService docks;
-
   /** An end user whose token has the subject {@link #CUSTOMER}. */
   private static RequestPostProcessor endUser() {
-    return jwt()
-        .jwt(token -> token.subject(CUSTOMER))
-        .authorities(new SimpleGrantedAuthority("ROLE_END_USER"));
+    return as(Role.END_USER, CUSTOMER);
   }
 
   private static String body(String boatId) {
@@ -71,8 +71,7 @@ class ReservationControllerTest {
   }
 
   private void theBoatIsR01() {
-    BoatStatus reading = new BoatStatus(80, BERTH, null, true, false, List.of());
-    when(docks.findDockOfBerth(BERTH)).thenReturn(Optional.of(DOCK));
+    BoatStatus reading = new BoatStatus(80, DOCK, null, true, false, List.of());
     when(boats.findById(BOAT))
         .thenReturn(
             Optional.of(
@@ -195,6 +194,7 @@ class ReservationControllerTest {
   }
 
   @Test
+  @Requirement("BRK-51")
   void cancellingReturnsTheEndedReservationWithItsFee() throws Exception {
     theBoatIsR01();
     Reservation cancelled = reservedAtTen();
@@ -211,6 +211,7 @@ class ReservationControllerTest {
   }
 
   @Test
+  @Requirement("BRK-51")
   void cancellingAReservationThatIsNotTheUsersIsNotFound() throws Exception {
     UUID id = UUID.randomUUID();
     when(reservations.cancel(CUSTOMER, id)).thenThrow(new ReservationNotFoundException(id));
@@ -221,6 +222,7 @@ class ReservationControllerTest {
   }
 
   @Test
+  @Requirement("BRK-51")
   void cancellingAnEndedReservationIsAConflict() throws Exception {
     UUID id = UUID.randomUUID();
     when(reservations.cancel(CUSTOMER, id)).thenThrow(new ReservationNotActiveException());
@@ -232,6 +234,7 @@ class ReservationControllerTest {
   }
 
   @Test
+  @Requirement("BRK-51")
   void theLatestReservationIsShownEvenWhenItExpired() throws Exception {
     theBoatIsR01();
     Reservation expired = reservedAtTen();
@@ -247,6 +250,7 @@ class ReservationControllerTest {
   }
 
   @Test
+  @Requirement("BRK-51")
   void withNoReservationsTheLatestOneIsNotFound() throws Exception {
     when(reservations.latest(CUSTOMER)).thenReturn(Optional.empty());
 

@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.maintenance.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.UUID;
@@ -18,6 +19,7 @@ import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
 
 @DataJpaTest
 @ImportTestcontainers(PostgresTestcontainer.class)
+@Requirement("BRK-62")
 class FieldTechnicianRepositoryIT {
 
   @Autowired private FieldTechnicianRepository technicians;

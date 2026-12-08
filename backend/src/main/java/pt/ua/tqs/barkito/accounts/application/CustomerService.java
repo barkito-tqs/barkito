@@ -1,17 +1,19 @@
 package pt.ua.tqs.barkito.accounts.application;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.YearMonth;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.barkito.accounts.models.Customer;
+import pt.ua.tqs.barkito.accounts.models.EndUserProfile;
 import pt.ua.tqs.barkito.accounts.repository.CustomerRepository;
 
 /**
- * End users' accounts. An account is registered the first time its token subject is seen. Each
- * change reads the account locked until its transaction ends, so that two requests of the same user
- * cannot lose an update.
+ * End users' accounts. An account is registered, with the profile of the token, the first time its
+ * subject is seen, and never updated from the token afterwards (D4). Each change reads the account
+ * locked until its transaction ends, so that two requests of the same user cannot lose an update.
  */
 @Service
 @Transactional
@@ -25,9 +27,22 @@ public class CustomerService {
     this.clock = clock;
   }
 
-  /** The account of this token subject, registered now if it does not exist yet. */
-  public Customer findOrRegister(String idpSubject) {
-    return customers.findByIdpSubject(idpSubject).orElseGet(() -> register(idpSubject));
+  /**
+   * The account of this end user, registered now with this profile if it does not exist yet. The
+   * profile of an account that exists is left as it is.
+   */
+  public Customer findOrRegister(EndUserProfile profile) {
+    return customers.findByIdpSubject(profile.idpSubject()).orElseGet(() -> register(profile));
+  }
+
+  /**
+   * The account of this token subject. End-user requests register it first ({@link
+   * #findOrRegister(EndUserProfile)}), so it exists for every caller of an end-user endpoint.
+   *
+   * @throws java.util.NoSuchElementException when the subject has no account
+   */
+  public Customer find(String idpSubject) {
+    return customers.findByIdpSubject(idpSubject).orElseThrow();
   }
 
   public Customer linkGatewayCustomer(String idpSubject, String gatewayCustomerId) {
@@ -69,16 +84,36 @@ public class CustomerService {
    * @throws pt.ua.tqs.barkito.accounts.models.ReserveOrUnlockRefusedException when refused
    */
   public void requireCanReserveOrUnlock(String idpSubject) {
-    findOrRegister(idpSubject).requireCanReserveOrUnlock(YearMonth.now(clock));
+    find(idpSubject).requireCanReserveOrUnlock(YearMonth.now(clock));
   }
 
-  private Customer register(String idpSubject) {
-    customers.registerIfAbsent(Customer.register(idpSubject).id(), idpSubject);
-    return customers.findByIdpSubject(idpSubject).orElseThrow();
+  /**
+   * BR3: locks the account until the transaction ends, so that a reservation and an unlock of the
+   * same account queue and the second one sees the boat the first one gave it.
+   */
+  public void lockAccount(String idpSubject) {
+    locked(idpSubject);
+  }
+
+  private Customer register(EndUserProfile profile) {
+    Customer account =
+        Customer.register(
+            profile.idpSubject(),
+            profile.name(),
+            profile.email(),
+            profile.birthDate(),
+            Instant.now(clock));
+    customers.registerIfAbsent(
+        account.id(),
+        account.idpSubject(),
+        account.name(),
+        account.email(),
+        account.birthDate(),
+        account.createdAt());
+    return customers.findByIdpSubject(profile.idpSubject()).orElseThrow();
   }
 
   private Customer locked(String idpSubject) {
-    findOrRegister(idpSubject);
     return customers.findLockedByIdpSubject(idpSubject).orElseThrow();
   }
 }

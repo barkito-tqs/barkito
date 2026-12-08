@@ -11,9 +11,11 @@ import { ApiError, useStore } from '../../api/store';
 import {
   currentTrip,
   endCurrentTrip,
+  type ProblemCategory,
   freeBerthsPerDock,
   tripEndRefusalOf,
   type ApiTrip,
+  type ApiTripPrice,
   type DockFreeBerths,
   type NearestDock,
 } from '../../api/trips';
@@ -26,6 +28,9 @@ import { useNow } from '../../lib/useNow';
 
 /** How often a reservation past its expiry is asked again while the server still holds it. */
 const EXPIRY_RETRY_MS = 5000;
+
+/** BR12: how long before the maximum the end user is warned of overtime. */
+const WARNING_BEFORE_MAX_MINUTES = 10;
 
 /** Ids of the ended reservations whose notice this device already showed (US-11). */
 const SEEN_NOTICES_KEY = 'barkito.seenReservationNotices';
@@ -143,12 +148,16 @@ export function MyTrip() {
               {formatDuration(Date.parse(ended.endedAt ?? '') - Date.parse(ended.startedAt))}
             </p>
           </header>
-          <dl className="facts">
-            <div className="total">
-              <dt>Total</dt>
-              <dd>{formatCents(ended.priceCents ?? 0)}</dd>
-            </div>
-          </dl>
+          {ended.price ? (
+            <Receipt price={ended.price} />
+          ) : (
+            <dl className="facts">
+              <div className="total">
+                <dt>Total</dt>
+                <dd>{formatCents(ended.priceCents ?? 0)}</dd>
+              </div>
+            </dl>
+          )}
         </article>
         <div className="row">
           <Link to="/boats" className="btn btn-primary">
@@ -342,21 +351,30 @@ function ReservationCountdown({ reservation, onCancelled, onExpired }: Reservati
   );
 }
 
-/** The user's trip in progress from the REST API (US-13), or null when there is none. */
+/** How often the trip is read again, so the dock and berths follow the boat (one reading per 5 s). */
+const TRIP_REFRESH_MS = 5_000;
+
+/**
+ * The user's trip in progress from the REST API (US-13), or null when there is none. It is read
+ * again every few seconds, so the dock the boat reached and its free berths show up (BR14); a failed
+ * read keeps what was shown.
+ */
 function useCurrentTrip() {
   const [trip, setTrip] = useState<ApiTrip | null>(null);
 
   useEffect(() => {
     let live = true;
-    currentTrip()
-      .then((found) => {
-        if (live) setTrip(found);
-      })
-      .catch(() => {
-        if (live) setTrip(null);
-      });
+    const load = () =>
+      currentTrip()
+        .then((found) => {
+          if (live) setTrip(found);
+        })
+        .catch(() => undefined);
+    void load();
+    const id = window.setInterval(() => void load(), TRIP_REFRESH_MS);
     return () => {
       live = false;
+      window.clearInterval(id);
     };
   }, []);
 
@@ -384,24 +402,68 @@ function useFreeBerths() {
   return docks;
 }
 
+/** The price of an ended trip, shown apart (BR8, BR11, BR12); overtime and the hold fee only when charged. */
+function Receipt({ price }: { price: ApiTripPrice }) {
+  return (
+    <dl className="facts">
+      <div>
+        <dt>Unlock fee</dt>
+        <dd>{formatCents(price.unlockCents)}</dd>
+      </div>
+      <div>
+        <dt>
+          {price.normalMinutes} min × {formatCents(price.minutesCents / price.normalMinutes)}
+        </dt>
+        <dd>{formatCents(price.minutesCents)}</dd>
+      </div>
+      {price.overtimeMinutes > 0 && (
+        <div>
+          <dt>{price.overtimeMinutes} min overtime</dt>
+          <dd>{formatCents(price.overtimeCents)}</dd>
+        </div>
+      )}
+      {price.holdFeeCents > 0 && (
+        <div>
+          <dt>Hold fee</dt>
+          <dd>{formatCents(price.holdFeeCents)}</dd>
+        </div>
+      )}
+      <div className="total">
+        <dt>Total</dt>
+        <dd>{formatCents(price.totalCents)}</dd>
+      </div>
+    </dl>
+  );
+}
+
 /**
- * The trip in progress (US-13). Telemetry decides where it ends (BR14), so the user only asks to
- * end it once the boat is moored in a free berth.
+ * The trip in progress (US-13). Telemetry reports the dock the boat is at, and the user chooses one
+ * of its free berths to end the trip in (BR14).
  */
 function TripInProgress({ trip, onEnded }: { trip: ApiTrip; onEnded: (t: ApiTrip) => void }) {
   const now = useNow();
-  const maxMinutes = useStore((s) => s.settings.maxTripMinutes);
+  const maxMinutes = trip.maxMinutes;
   const freeDocks = useFreeBerths();
   const [ending, setEnding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nearest, setNearest] = useState<NearestDock | null>(null);
+  const [chosenBerth, setChosenBerth] = useState('');
+  const [reporting, setReporting] = useState(false);
+  const [category, setCategory] = useState<ProblemCategory>('ENGINE');
+  const [note, setNote] = useState('');
+  // The free berths change as the trip is read again: a berth no longer free falls back to the first.
+  const berthId = trip.freeBerths.some((b) => b.id === chosenBerth)
+    ? chosenBerth
+    : (trip.freeBerths[0]?.id ?? '');
+  const atADock = trip.dockId !== null;
+  const canEnd = atADock && trip.freeBerths.length > 0;
 
   const startedAt = Date.parse(trip.startedAt);
   const seconds = (now - startedAt) / 1000;
   const minutes = seconds / 60;
   const charges = tripCharges(trip.boatType, seconds, 0, maxMinutes);
   const alert = trip.batteryPercent === null ? 'NONE' : batteryAlert(trip.batteryPercent);
-  const warnAt = maxMinutes - 10;
+  const warnAt = maxMinutes - WARNING_BEFORE_MAX_MINUTES;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -409,7 +471,9 @@ function TripInProgress({ trip, onEnded }: { trip: ApiTrip; onEnded: (t: ApiTrip
     setError(null);
     setNearest(null);
     try {
-      onEnded(await endCurrentTrip());
+      const trimmed = note.trim();
+      const problem = reporting ? { category, ...(trimmed ? { note: trimmed } : {}) } : undefined;
+      onEnded(await endCurrentTrip(berthId, problem));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
       setNearest(tripEndRefusalOf(e)?.nearestDock ?? null);
@@ -494,9 +558,40 @@ function TripInProgress({ trip, onEnded }: { trip: ApiTrip; onEnded: (t: ApiTrip
 
         <form className="card stack" onSubmit={submit} aria-labelledby="end-title" noValidate>
           <h2 id="end-title">End Your Trip</h2>
-          <p className="small muted">
-            Moor the boat in a free berth first. The trip ends once telemetry sees it moored.
-          </p>
+          {!atADock ? (
+            <p className="small muted">Bring the boat to a dock to end your trip.</p>
+          ) : canEnd ? (
+            <div className="field">
+              <label htmlFor="end-berth">Berth to moor in</label>
+              <select
+                id="end-berth"
+                name="berth"
+                className="select"
+                value={berthId}
+                onChange={(e) => setChosenBerth(e.target.value)}
+              >
+                {trip.freeBerths.map((berth) => (
+                  <option key={berth.id} value={berth.id}>
+                    Berth {berth.number}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <p className="small muted">
+              This dock has no free berth. Head to another dock on the map.
+            </p>
+          )}
+          {canEnd && (
+            <ProblemReport
+              reporting={reporting}
+              onReporting={setReporting}
+              category={category}
+              onCategory={setCategory}
+              note={note}
+              onNote={setNote}
+            />
+          )}
           <dl className="facts">
             <div>
               <dt>Unlock fee</dt>
@@ -531,7 +626,11 @@ function TripInProgress({ trip, onEnded }: { trip: ApiTrip; onEnded: (t: ApiTrip
               )}
             </p>
           )}
-          <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={ending}>
+          <button
+            type="submit"
+            className="btn btn-primary btn-lg btn-block"
+            disabled={ending || !canEnd}
+          >
             <CheckCircle2 aria-hidden="true" /> End Trip
           </button>
           <p className="small muted row">
@@ -547,5 +646,81 @@ function TripInProgress({ trip, onEnded }: { trip: ApiTrip; onEnded: (t: ApiTrip
         </p>
       )}
     </>
+  );
+}
+
+const PROBLEM_CATEGORIES: { value: ProblemCategory; label: string }[] = [
+  { value: 'ENGINE', label: 'Engine' },
+  { value: 'HULL', label: 'Hull' },
+  { value: 'BATTERY', label: 'Battery' },
+  { value: 'OTHER', label: 'Other' },
+];
+
+/** The most a note may say, as the server accepts (US-38). */
+const MAX_NOTE_LENGTH = 1000;
+
+interface ProblemReportProps {
+  reporting: boolean;
+  onReporting: (reporting: boolean) => void;
+  category: ProblemCategory;
+  onCategory: (category: ProblemCategory) => void;
+  note: string;
+  onNote: (note: string) => void;
+}
+
+/**
+ * US-38: the user can report a problem with the boat as they end the trip, so the next user does
+ * not get a broken boat. It sends the boat to repair; the price does not change.
+ */
+function ProblemReport({
+  reporting,
+  onReporting,
+  category,
+  onCategory,
+  note,
+  onNote,
+}: ProblemReportProps) {
+  return (
+    <div className="stack-sm">
+      <label className="row" style={{ gap: 8 }}>
+        <input
+          type="checkbox"
+          checked={reporting}
+          onChange={(e) => onReporting(e.target.checked)}
+        />
+        Report a problem with the boat
+      </label>
+      {reporting && (
+        <>
+          <div className="field">
+            <label htmlFor="problem-category">What is wrong?</label>
+            <select
+              id="problem-category"
+              className="select"
+              value={category}
+              onChange={(e) => onCategory(e.target.value as ProblemCategory)}
+            >
+              {PROBLEM_CATEGORIES.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="problem-note">Tell us more (optional)</label>
+            <textarea
+              id="problem-note"
+              className="input"
+              rows={3}
+              maxLength={MAX_NOTE_LENGTH}
+              value={note}
+              onChange={(e) => onNote(e.target.value)}
+            />
+          </div>
+          <p className="small muted">The boat goes to repair. Your price does not change.</p>
+        </>
+      )}
+    </div>
   );
 }

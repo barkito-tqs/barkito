@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -34,6 +35,7 @@ import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 /** Boats under concurrent writers: the version makes the writers collide, never overwrite. */
 @SpringBootTest
 @ImportTestcontainers(PostgresTestcontainer.class)
+@Requirement("BRK-45")
 class BoatServiceIT {
 
   private static final int ROUNDS = 20;
@@ -51,8 +53,8 @@ class BoatServiceIT {
     String code = "I-" + UUID.randomUUID().toString().substring(0, 8);
     Boat boat = boats.register(code, BoatType.STANDARD, dock.dock().id());
     UUID berth = dock.berths().get(0).id();
-    boats.recordStatus(code, new BoatStatus(80, berth, null, true, true, List.of()));
-    return boats.activate(boat.id());
+    boats.recordStatus(code, new BoatStatus(80, dock.dock().id(), null, true, true, List.of()));
+    return boats.activate(boat.id(), berth);
   }
 
   private static BoatStatus reading() {

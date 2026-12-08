@@ -3,22 +3,49 @@ package pt.ua.tqs.barkito.trips.models;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 
+@Requirement("BRK-53")
 class TripTest {
 
   private static final Instant UNLOCKED = Instant.parse("2026-11-30T10:00:00Z");
   private static final UUID BERTH = UUID.randomUUID();
+  private static final int MAX_MINUTES = 90;
+
+  private static Instant after(int minutes, int seconds) {
+    return UNLOCKED.plus(Duration.ofMinutes(minutes).plusSeconds(seconds));
+  }
 
   private static Trip aTrip() {
-    return Trip.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED);
+    return Trip.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED, MAX_MINUTES, 1);
   }
 
   @Test
+  @Requirement("BRK-52")
+  void aTripKeepsHowManyPeopleAreOnBoard() {
+    Trip trip =
+        Trip.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED, MAX_MINUTES, 3);
+
+    assertThat(trip.passengers()).isEqualTo(3);
+  }
+
+  @Test
+  @Requirement("BRK-52")
+  void aTripCarriesAtLeastItsDriver() {
+    assertThatThrownBy(
+            () ->
+                Trip.start(
+                    "user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED, MAX_MINUTES, 0))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  @Requirement("BRK-52")
   void aNewTripIsInProgress() {
     Trip trip = aTrip();
 
@@ -41,6 +68,26 @@ class TripTest {
   }
 
   @Test
+  @Requirement("BRK-56")
+  void endingATripStoresItsPriceBreakdown() {
+    Trip trip = aTrip();
+
+    trip.end(BERTH, UNLOCKED.plus(Duration.ofMinutes(95)), TripPrice.NO_HOLD_FEE);
+
+    assertThat(trip.price()).contains(new TripPrice(100, 90, 4500, 5, 375, 0));
+    assertThat(trip.priceCents()).isEqualTo(4975);
+  }
+
+  @Test
+  @Requirement("BRK-65")
+  void aNewTripKeepsItsMaximum() {
+    Trip trip = Trip.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED, 60, 1);
+
+    assertThat(trip.maxMinutes()).isEqualTo(60);
+    assertThat(trip.price()).isEmpty();
+  }
+
+  @Test
   void aTripEndsOnlyOnce() {
     Trip trip = aTrip();
     trip.end(BERTH, UNLOCKED.plusSeconds(60), TripPrice.NO_HOLD_FEE);
@@ -50,12 +97,13 @@ class TripTest {
   }
 
   @Test
+  @Requirement("BRK-56")
   void aTripFromAReservationAddsItsHoldFeeToThePrice() {
     Reservation reservation =
         Reservation.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED);
     Instant unlocked = UNLOCKED.plus(Duration.ofMinutes(4).plusSeconds(20));
     reservation.convert(unlocked);
-    Trip trip = Trip.start(reservation, unlocked);
+    Trip trip = Trip.start(reservation, unlocked, MAX_MINUTES, 1);
 
     trip.end(
         BERTH, unlocked.plus(Duration.ofMinutes(12).plusSeconds(20)), reservation.holdFeeCents());
@@ -65,11 +113,58 @@ class TripTest {
   }
 
   @Test
+  @Requirement("BRK-52")
   void onlyAConvertedReservationStartsATrip() {
     Reservation active =
         Reservation.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED);
 
-    assertThatThrownBy(() -> Trip.start(active, UNLOCKED))
+    assertThatThrownBy(() -> Trip.start(active, UNLOCKED, MAX_MINUTES, 1))
         .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  @Requirement("BRK-65")
+  void noWarningBeforeTenMinutesToTheMaximum() {
+    assertThat(aTrip().dueWarning(after(79, 59))).isEmpty();
+  }
+
+  @Test
+  @Requirement("BRK-65")
+  void warnedTenMinutesBeforeTheMaximum() {
+    Trip trip = aTrip();
+
+    assertThat(trip.dueWarning(after(80, 0))).contains(OvertimeWarning.APPROACHING);
+    trip.warn(OvertimeWarning.APPROACHING, after(80, 0));
+    assertThat(trip.dueWarning(after(85, 0))).isEmpty();
+  }
+
+  @Test
+  @Requirement("BRK-65")
+  void warnedAtTheMaximum() {
+    Trip trip = aTrip();
+    trip.warn(OvertimeWarning.APPROACHING, after(80, 0));
+
+    assertThat(trip.dueWarning(after(90, 0))).contains(OvertimeWarning.LIMIT_REACHED);
+    trip.warn(OvertimeWarning.LIMIT_REACHED, after(90, 0));
+    assertThat(trip.dueWarning(after(100, 0))).isEmpty();
+  }
+
+  @Test
+  @Requirement("BRK-65")
+  void aLateCheckSendsOnlyTheLimitWarning() {
+    Trip trip = aTrip();
+
+    assertThat(trip.dueWarning(after(95, 0))).contains(OvertimeWarning.LIMIT_REACHED);
+    trip.warn(OvertimeWarning.LIMIT_REACHED, after(95, 0));
+    assertThat(trip.dueWarning(after(95, 0))).isEmpty();
+  }
+
+  @Test
+  @Requirement("BRK-65")
+  void anEndedTripIsNotWarned() {
+    Trip trip = aTrip();
+    trip.end(BERTH, after(85, 0), TripPrice.NO_HOLD_FEE);
+
+    assertThat(trip.dueWarning(after(85, 0))).isEmpty();
   }
 }

@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.trips.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -31,6 +32,7 @@ import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import pt.ua.tqs.barkito.PostgresTestcontainer;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
+import pt.ua.tqs.barkito.bdd.DevTokens;
 import pt.ua.tqs.barkito.bdd.TestClock;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.application.DockDetails;
@@ -55,6 +57,7 @@ import pt.ua.tqs.barkito.trips.models.ReservationStatus;
 @SpringBootTest(properties = ReservationExpiryJob.ENABLED + "=false")
 @ImportTestcontainers(PostgresTestcontainer.class)
 @RecordApplicationEvents
+@Requirement("BRK-51")
 class ReservationLifecycleIT {
 
   private static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");
@@ -89,7 +92,7 @@ class ReservationLifecycleIT {
   }
 
   /** A boat made the real way, with the code telemetry finds it by. */
-  private record TestBoat(UUID id, String code, UUID berth) {}
+  private record TestBoat(UUID id, String code, UUID dock) {}
 
   @BeforeEach
   void tenOClock() {
@@ -128,18 +131,19 @@ class ReservationLifecycleIT {
     UUID id = boats.register(code, type, dock.dock().id()).id();
     createdBoats.add(id);
     UUID berth = dock.berths().get(0).id();
-    boats.recordStatus(code, reading(berth, List.of()));
-    boats.activate(id);
-    return new TestBoat(id, code, berth);
+    boats.recordStatus(code, reading(dock.dock().id(), List.of()));
+    boats.activate(id, berth);
+    return new TestBoat(id, code, dock.dock().id());
   }
 
-  private static BoatStatus reading(UUID berth, List<String> faults) {
-    return new BoatStatus(80, berth, null, true, true, faults);
+  private static BoatStatus reading(UUID dock, List<String> faults) {
+    return new BoatStatus(80, dock, null, true, true, faults);
   }
 
   private String aCustomerWhoCanPay() {
     String subject = "user-" + UUID.randomUUID();
     createdCustomers.add(subject);
+    customers.findOrRegister(DevTokens.profileOf(subject));
     customers.linkGatewayCustomer(subject, "cus_test");
     customers.savePaymentMethod(subject, "pm_test", YearMonth.of(2034, 12));
     return subject;
@@ -334,7 +338,7 @@ class ReservationLifecycleIT {
     Reservation reservation = service.reserve(customer, boat.id());
     advance(Duration.ofMinutes(7));
 
-    boats.recordStatus(boat.code(), reading(boat.berth(), List.of("MOTOR")));
+    boats.recordStatus(boat.code(), reading(boat.dock(), List.of("MOTOR")));
 
     assertThat(service.latest(customer))
         .hasValueSatisfying(
@@ -388,7 +392,7 @@ class ReservationLifecycleIT {
 
       together(
           () -> service.reserve(customer, boat.id()),
-          () -> boats.recordStatus(boat.code(), reading(boat.berth(), List.of("MOTOR"))));
+          () -> boats.recordStatus(boat.code(), reading(boat.dock(), List.of("MOTOR"))));
 
       assertThat(stateOf(boat)).isEqualTo(BoatState.REPAIR_REQUIRED);
       assertThat(service.current(customer)).isEmpty();

@@ -10,15 +10,16 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.rules.models.RulesOfUse;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.ReservationExpiredException;
 import pt.ua.tqs.barkito.trips.models.ReservationStatus;
 import pt.ua.tqs.barkito.trips.models.TripPrice;
 
 /**
- * Steps for trip_price.feature (US-18, BRK-56). They price trips and convert reservations directly,
- * since there are no trips yet: unlocking (US-12) and ending a trip (US-13) will call the same
- * code.
+ * Steps for trip_price.feature (US-18, BRK-56) and the prices of overtime.feature (BRK-65). They
+ * price trips and convert reservations directly, since there are no trips yet: unlocking (US-12)
+ * and ending a trip (US-13) will call the same code.
  */
 public class TripPriceSteps {
 
@@ -40,7 +41,31 @@ public class TripPriceSteps {
 
   @When("a trip on a {word} boat lasts {word}")
   public void aTripLasts(String type, String lasted) {
-    price = TripPrice.of(BoatType.valueOf(type), minutesAndSeconds(lasted), TripPrice.NO_HOLD_FEE);
+    price =
+        TripPrice.of(
+            BoatType.valueOf(type),
+            minutesAndSeconds(lasted),
+            RulesOfUse.DEFAULT.maxTripMinutes(),
+            TripPrice.NO_HOLD_FEE);
+  }
+
+  @When("a trip on a {word} boat with a maximum of {int} minutes lasts {word}")
+  public void aTripWithAMaximumLasts(String type, int maxMinutes, String lasted) {
+    price =
+        TripPrice.of(
+            BoatType.valueOf(type), minutesAndSeconds(lasted), maxMinutes, TripPrice.NO_HOLD_FEE);
+  }
+
+  @Then(
+      "the trip charges {bigdecimal} € to unlock, {int} minutes for {bigdecimal} € and {int}"
+          + " minutes of overtime for {bigdecimal} €")
+  public void theTripChargesApart(
+      BigDecimal unlock, int normal, BigDecimal normalCost, int overtime, BigDecimal overtimeCost) {
+    assertThat(euros(price.unlockCents())).isEqualByComparingTo(unlock);
+    assertThat(price.normalMinutes()).isEqualTo(normal);
+    assertThat(euros(price.minutesCents())).isEqualByComparingTo(normalCost);
+    assertThat(price.overtimeMinutes()).isEqualTo(overtime);
+    assertThat(euros(price.overtimeCents())).isEqualByComparingTo(overtimeCost);
   }
 
   @Given("a {word} boat is reserved")
@@ -62,7 +87,11 @@ public class TripPriceSteps {
   @When("the trip on it lasts {word}")
   public void theTripOnItLasts(String lasted) {
     price =
-        TripPrice.of(reservation.boatType(), minutesAndSeconds(lasted), reservation.holdFeeCents());
+        TripPrice.of(
+            reservation.boatType(),
+            minutesAndSeconds(lasted),
+            RulesOfUse.DEFAULT.maxTripMinutes(),
+            reservation.holdFeeCents());
   }
 
   @Then("the trip costs {bigdecimal} €")

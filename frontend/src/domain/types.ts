@@ -1,5 +1,18 @@
 export type BoatType = 'STANDARD' | 'XL';
 
+/** US-28: the SLA deadline of each ticket type, in whole minutes, as the API serves it (BR18). */
+export interface SlaDeadlines {
+  deadlineMinutes: Record<TicketType, number>;
+}
+
+/** US-26: the rules of use the client manager sets; times are "HH:mm". */
+export interface RulesOfUse {
+  maxTripMinutes: number;
+  opensAt: string;
+  closesAt: string;
+  minDriverAge: Record<BoatType, number>;
+}
+
 /** Boat lifecycle states (Product Specification 3.3). */
 export type BoatState =
   | 'INACTIVE'
@@ -30,6 +43,9 @@ export interface Dock {
   berths: number;
   berthsInService: number;
 }
+
+/** US-06: why the operator retired a boat. */
+export type RetirementReason = 'IRREPARABLE' | 'LOST' | 'SUNK' | 'STOLEN';
 
 export interface Boat {
   id: string;
@@ -84,6 +100,8 @@ export interface Ticket {
   /** TOW only: when the technician must be on site (BR18). */
   onSiteDueAt?: number | null;
   closedAt: number | null;
+  /** Marked by the backend once the ticket missed its SLA deadline (US-24); the mock leaves it out. */
+  overdue?: boolean;
   notes: string[];
 }
 
@@ -105,6 +123,17 @@ export interface TechnicianTicket {
   onSiteDueAt: number | null;
   closedAt: number | null;
   notes: TicketNote[];
+  /** US-38: what the end user reported when ending a trip; null when nobody did. */
+  reportedProblem: ReportedProblem | null;
+}
+
+/** US-38: what the end user says is wrong with the boat. */
+export type ProblemCategory = 'ENGINE' | 'HULL' | 'BATTERY' | 'OTHER';
+
+/** US-38: a problem reported by the end user; the note is null when they wrote none. */
+export interface ReportedProblem {
+  category: ProblemCategory;
+  note: string | null;
 }
 
 export interface Technician {

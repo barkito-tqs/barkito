@@ -1,18 +1,14 @@
 import { useSyncExternalStore } from 'react';
-import {
-  RULES,
-  batteryAlert,
-  canUnlockAt,
-  fitsCapacity,
-  isBookable,
-  meetsMinimumAge,
-} from '../domain/rules';
+import { RULES, batteryAlert } from '../domain/rules';
 import type {
   Boat,
   BoatType,
   CardSummary,
   Dock,
+  ReportedProblem,
   Reservation,
+  RetirementReason,
+  RulesOfUse,
   Technician,
   TechnicianTicket,
   Ticket,
@@ -22,6 +18,9 @@ import type {
 } from '../domain/types';
 import { toMapPoint } from '../domain/geo';
 import { ApiError, http } from './http';
+import type { DashboardChange, OperatorAlert } from './alerts';
+import { getRulesOfUse, saveRulesOfUse } from './rules';
+import { getSlaDeadlines, saveSlaDeadlines, type SlaDeadlines } from './sla';
 import { BOATS, DOCKS, TECHNICIANS, USERS, seedTickets, seedTrips } from './mockData';
 
 /**
@@ -69,6 +68,10 @@ export interface State {
   /** Why the Field Technicians could not be loaded from the API, if they could not (US-39). */
   techniciansError: string | null;
   settings: Settings;
+  /** Why the rules of use could not be loaded from the API, if they could not (US-26). */
+  rulesOfUseError: string | null;
+  /** Why the SLA deadlines could not be loaded from the API, if they could not (US-28). */
+  slaDeadlinesError: string | null;
   notices: Notice[];
   /** Expired reservations per user, for BR9. */
   expiredReservations: Record<string, number[]>;
@@ -99,6 +102,8 @@ let state: State = {
     minAge: { ...RULES.minAge },
     slaHours: { TOW: 2, CHARGE: 2, RETURN: 4, REPAIR: 24 },
   },
+  rulesOfUseError: null,
+  slaDeadlinesError: null,
   notices: [],
   expiredReservations: {},
   sentAlerts: {},
@@ -113,6 +118,15 @@ function set(next: Partial<State>) {
 
 export function getState(): State {
   return state;
+}
+
+/**
+ * Makes the account of the signed-in user known to the mock store, which keys reservations, trips
+ * and the wallet flag by user id, until the API serves them. Accounts already there are kept.
+ */
+export function adoptUser(user: User) {
+  if (state.users.some((u) => u.id === user.id)) return;
+  set({ users: [...state.users, user] });
 }
 
 export function subscribe(listener: () => void): () => void {
@@ -130,136 +144,47 @@ function notify(audience: Notice['audience'], tone: Notice['tone'], text: string
   return notice;
 }
 
+/** US-24: an alert pushed to the operator is shown as a notice; an overdue ticket reloads the tickets. */
+export function receiveOperatorAlert(alert: OperatorAlert) {
+  set({ notices: [...state.notices, notify('OPERATOR', 'danger', alert.message)] });
+  if (alert.type === 'TICKET_OVERDUE') void loadTickets();
+}
+
+/** US-30: however many changes arrive, each part of the dashboard reloads at most once in this. */
+const DASHBOARD_RELOAD_MS = 1000;
+
+const DASHBOARD_RELOADS: Record<DashboardChange['what'], () => Promise<void>> = {
+  FLEET: () => loadBoats(),
+  TICKETS: () => loadTickets(),
+};
+
+const pendingReloads = new Set<DashboardChange['what']>();
+
+/**
+ * US-30: something on the operator dashboard changed. The part that changed reloads after a short
+ * wait; the changes that arrive meanwhile join that reload, so telemetry readings do not reload the
+ * fleet for each boat.
+ */
+export function receiveDashboardChange(change: DashboardChange) {
+  if (pendingReloads.has(change.what)) return;
+  pendingReloads.add(change.what);
+  setTimeout(() => {
+    pendingReloads.delete(change.what);
+    void DASHBOARD_RELOADS[change.what]();
+  }, DASHBOARD_RELOAD_MS);
+}
+
+/** A notice pushed by the backend to the signed-in audience, such as an overtime warning (BR12). */
+export function pushNotice(audience: Notice['audience'], tone: Notice['tone'], text: string) {
+  set({ notices: [...state.notices, notify(audience, tone, text)] });
+}
+
 export function dismissNotice(id: number) {
   set({ notices: state.notices.filter((n) => n.id !== id) });
 }
 
-function findBoat(boatId: string): Boat {
-  const boat = state.boats.find((b) => b.id === boatId);
-  if (!boat) throw new ApiError(404, 'This boat does not exist.');
-  return boat;
-}
-
-function findUser(userId: string): User {
-  const user = state.users.find((u) => u.id === userId);
-  if (!user) throw new ApiError(404, 'Unknown account.');
-  return user;
-}
-
-function patchBoat(boatId: string, patch: Partial<Boat>): Boat[] {
-  return state.boats.map((b) => (b.id === boatId ? { ...b, ...patch } : b));
-}
-
-export function activeReservationOf(userId: string): Reservation | undefined {
-  return state.reservations.find((r) => r.userId === userId);
-}
-
 export function activeTripOf(userId: string): Trip | undefined {
   return state.trips.find((t) => t.userId === userId && t.endedAt === null);
-}
-
-/** BR2, BR3: checks shared by reserving and unlocking. */
-function checkAccount(user: User) {
-  if (!user.hasPaymentMethod) {
-    throw new ApiError(
-      409,
-      'Add a payment method in your wallet before you reserve or unlock a boat.',
-    );
-  }
-  if (user.debtCents > 0) {
-    throw new ApiError(
-      409,
-      'Settle your pending debt in your wallet before you reserve or unlock a boat.',
-    );
-  }
-  if (activeReservationOf(user.id) || activeTripOf(user.id)) {
-    throw new ApiError(409, 'You already have an active boat. End it before you take another one.');
-  }
-}
-
-function checkAge(user: User, type: BoatType) {
-  if (!meetsMinimumAge(user.birthDate, type, new Date())) {
-    const min = state.settings.minAge[type];
-    throw new ApiError(
-      409,
-      `${type === 'XL' ? 'XL' : 'Standard'} boats need a skipper aged ${min} or over.`,
-    );
-  }
-}
-
-/** US-12: unlock a boat by scanning its QR code or typing the code printed below it. */
-export function unlock(userId: string, code: string, passengers: number): Trip {
-  const user = findUser(userId);
-  const boat = state.boats.find(
-    (b) => b.unlockCode === code.trim() || b.code === code.trim().toUpperCase(),
-  );
-  if (!boat)
-    throw new ApiError(
-      404,
-      'This code does not match any boat. Check the code below the QR code and try again.',
-    );
-
-  const reservation = activeReservationOf(userId);
-  const ownReservation = reservation?.boatId === boat.id;
-  if (boat.state === 'RESERVED' && !ownReservation) {
-    throw new ApiError(
-      409,
-      `${boat.code} is reserved by someone else and cannot be unlocked. Pick another boat at this dock.`,
-    );
-  }
-  if (reservation && !ownReservation) {
-    throw new ApiError(
-      409,
-      'You have a reservation for another boat. Cancel it first, or go to the boat you reserved.',
-    );
-  }
-  if (!ownReservation) {
-    checkAccount(user);
-    if (!isBookable(boat)) {
-      throw new ApiError(
-        409,
-        `${boat.code} is not available right now. Pick another boat at this dock.`,
-      );
-    }
-  }
-  if (!canUnlockAt(new Date())) {
-    throw new ApiError(
-      409,
-      `Boats can be unlocked between ${state.settings.opensAt} and ${state.settings.closesAt}.`,
-    );
-  }
-  checkAge(user, boat.type);
-  if (!fitsCapacity(boat.type, passengers)) {
-    throw new ApiError(
-      409,
-      `${boat.type === 'XL' ? 'An XL' : 'A Standard'} boat carries up to ${RULES.capacity[boat.type]} people.`,
-    );
-  }
-
-  const trip: Trip = {
-    id: `TR-${Date.now()}`,
-    boatId: boat.id,
-    userId,
-    startedAt: Date.now(),
-    endedAt: null,
-    passengers,
-    holdSeconds: reservation && ownReservation ? (Date.now() - reservation.startedAt) / 1000 : 0,
-    fromDockId: boat.dockId ?? '',
-    toDockId: null,
-    totalCents: null,
-  };
-  set({
-    trips: [trip, ...state.trips],
-    reservations: state.reservations.filter((r) => r !== reservation || !ownReservation),
-    boats: patchBoat(boat.id, {
-      state: 'IN_USE',
-      reservedBy: null,
-      dockId: null,
-      berth: null,
-      pluggedIn: false,
-    }),
-  });
-  return trip;
 }
 
 // ---------- Operator (US-03 to US-06, US-23, US-39) ----------
@@ -267,7 +192,8 @@ export function unlock(userId: string, code: string, passengers: number): Trip {
 /** The latest telemetry reading of a boat, as the REST API returns it. */
 export interface BoatStatusResponse {
   batteryPercent: number;
-  berthId: string | null;
+  /** The dock the boat reports being at, null on the canal. */
+  dockId: string | null;
   latitude: number | null;
   longitude: number | null;
   locked: boolean;
@@ -279,9 +205,15 @@ export interface BoatStatusResponse {
 export interface BoatResponse {
   id: string;
   code: string;
+  /** US-12: the six digits printed below the boat's QR code, which holds them too. */
+  unlockCode: string;
   type: BoatType;
   state: Boat['state'];
   homeDockId: string;
+  /** The berth a person chose for the boat, null while it is not moored. */
+  berthId: string | null;
+  /** US-06: why the boat was retired, null unless it is RETIRED. */
+  retirementReason: RetirementReason | null;
   status: BoatStatusResponse | null;
 }
 
@@ -296,21 +228,21 @@ function rememberBerths(response: DockResponse) {
 
 /**
  * A boat moored in a berth is at that berth's dock; one that has not reported yet is shown at its
- * home dock, as registered; any other is on the canal. The API has no unlock code yet.
+ * home dock, as registered; any other is on the canal.
  */
 export function toBoat(response: BoatResponse): Boat {
   const status = response.status;
-  const berth = status?.berthId ? berthsById.get(status.berthId) : undefined;
+  const berth = response.berthId ? berthsById.get(response.berthId) : undefined;
   return {
     id: response.id,
     code: response.code,
     type: response.type,
     state: response.state,
     battery: status?.batteryPercent ?? 0,
-    dockId: berth?.dockId ?? (status === null ? response.homeDockId : null),
+    dockId: status === null ? response.homeDockId : status.dockId,
     berth: berth?.number ?? null,
     pluggedIn: status?.pluggedIn ?? false,
-    unlockCode: '',
+    unlockCode: response.unlockCode,
     reservedBy: null,
     awaitingTelemetry: status === null,
   };
@@ -446,13 +378,25 @@ export async function addBerths(dockId: string, count: number): Promise<Dock> {
 }
 
 /**
- * US-05 / BR19: activates a boat through the API; it must be inactive, moored and plugged in. A
- * refusal (409) comes back as ApiError and leaves the boat as it was.
+ * US-05 / BR19: activates a boat through the API in the berth the operator chose; it must be
+ * inactive, at that berth's dock and plugged in. A refusal (409) comes back as ApiError and leaves
+ * the boat as it was.
  */
-export async function activateBoat(boatId: string): Promise<Boat> {
-  const boat = toBoat(await http.post<BoatResponse>(`/boats/${boatId}/activation`, {}));
+export async function activateBoat(boatId: string, berthId: string): Promise<Boat> {
+  const boat = toBoat(await http.post<BoatResponse>(`/boats/${boatId}/activation`, { berthId }));
   set({ boats: withBoat(boat) });
   return boat;
+}
+
+/** A berth a boat can be moored in. */
+export interface FreeBerth {
+  id: string;
+  number: number;
+}
+
+/** BR19: the berths of a dock in service with no boat moored in them, by number. */
+export function freeBerthsOf(dockId: string): Promise<FreeBerth[]> {
+  return http.get<FreeBerth[]>(`/docks/${dockId}/free-berths`);
 }
 
 /** US-05 / BR19: deactivates an available or charging boat through the API (409 when refused). */
@@ -462,26 +406,31 @@ export async function deactivateBoat(boatId: string): Promise<Boat> {
   return boat;
 }
 
-const RETIRABLE: Boat['state'][] = [
-  'INACTIVE',
-  'REPAIR_REQUIRED',
-  'TOW_REQUIRED',
-  'RETURN_REQUIRED',
-];
-
-export function retireBoat(boatId: string) {
-  const boat = findBoat(boatId);
-  if (!RETIRABLE.includes(boat.state)) {
-    throw new ApiError(
-      409,
-      `${boat.code} cannot be retired while ${boat.state.toLowerCase().replace('_', ' ')}.`,
-    );
-  }
-  set({ boats: patchBoat(boatId, { state: 'RETIRED', dockId: null, berth: null }) });
+/**
+ * US-06: retires a boat for good, for a reason that fits its state. A boat in another state, or a
+ * reason that does not fit, comes back as a 409 ApiError.
+ */
+export async function retireBoat(boatId: string, reason: RetirementReason): Promise<Boat> {
+  const boat = toBoat(await http.post<BoatResponse>(`/boats/${boatId}/retirement`, { reason }));
+  set({ boats: withBoat(boat) });
+  return boat;
 }
 
-export function reassignTicket(ticketId: string, technicianId: string) {
-  set({ tickets: state.tickets.map((t) => (t.id === ticketId ? { ...t, technicianId } : t)) });
+/**
+ * US-23: hands an open ticket to another technician. A closed ticket (409) or an unknown ticket or
+ * technician (404) comes back as ApiError, and the tickets are reloaded, since the ticket may have
+ * closed meanwhile.
+ */
+export async function reassignTicket(ticketId: string, technicianId: string): Promise<void> {
+  let response: TicketResponse;
+  try {
+    response = await http.put<TicketResponse>(`/tickets/${ticketId}/technician`, { technicianId });
+  } catch (e) {
+    void loadTickets();
+    throw e;
+  }
+  const ticket = toTicket(response);
+  set({ tickets: state.tickets.map((t) => (t.id === ticket.id ? ticket : t)) });
 }
 
 /** A Field Technician as the REST API returns it (/api/v1/technicians). */
@@ -550,7 +499,9 @@ export interface TicketResponse {
   dueAt: string;
   onSiteDueAt: string | null;
   closedAt: string | null;
+  overdue: boolean;
   notes: { technicianId: string; text: string; createdAt: string }[];
+  reportedProblem: ReportedProblem | null;
 }
 
 const toTime = (iso: string | null) => (iso === null ? null : Date.parse(iso));
@@ -566,6 +517,7 @@ export function toTechnicianTicket(response: TicketResponse): TechnicianTicket {
     onSiteDueAt: toTime(response.onSiteDueAt),
     closedAt: toTime(response.closedAt),
     notes: response.notes.map((n) => ({ text: n.text, createdAt: Date.parse(n.createdAt) })),
+    reportedProblem: response.reportedProblem ?? null,
   };
 }
 
@@ -585,6 +537,7 @@ export function toTicket(response: TicketResponse): Ticket {
     dueAt: Date.parse(response.dueAt),
     onSiteDueAt: toTime(response.onSiteDueAt),
     closedAt: toTime(response.closedAt),
+    overdue: response.overdue,
     notes: response.notes.map((n) => n.text),
   };
 }
@@ -640,12 +593,67 @@ export async function closeMyTicket(ticketId: string): Promise<TechnicianTicket>
 
 // ---------- Client manager (US-26 to US-28) ----------
 
-export function updateSettings(next: Settings) {
-  if (next.maxTripMinutes < 15)
-    throw new ApiError(400, 'The maximum trip duration must be at least 15 minutes.');
-  if (next.opensAt >= next.closesAt)
-    throw new ApiError(400, 'Closing time must be after opening time.');
-  set({ settings: next });
+function withRulesOfUse(rules: RulesOfUse): Settings {
+  return {
+    ...state.settings,
+    maxTripMinutes: rules.maxTripMinutes,
+    opensAt: rules.opensAt,
+    closesAt: rules.closesAt,
+    minAge: { ...rules.minDriverAge },
+  };
+}
+
+/** US-26: loads the rules of use in force into the settings the other screens read. */
+export async function loadRulesOfUse(): Promise<void> {
+  try {
+    const rules = await getRulesOfUse();
+    set({ settings: withRulesOfUse(rules), rulesOfUseError: null });
+  } catch (e) {
+    set({ rulesOfUseError: failedWith(e, 'The rules of use could not be loaded.') });
+  }
+}
+
+/**
+ * US-26: changes the rules of use. A refusal (400, or 422 for a value outside the limits) comes
+ * back as ApiError and leaves the settings as they were.
+ */
+export async function changeRulesOfUse(next: RulesOfUse): Promise<void> {
+  const rules = await saveRulesOfUse(next);
+  set({ settings: withRulesOfUse(rules), rulesOfUseError: null });
+}
+
+const MINUTES_PER_HOUR = 60;
+
+/** US-28: the API keeps whole minutes; the screen shows hours. */
+function withSlaDeadlines(deadlines: SlaDeadlines): Settings {
+  const slaHours = { ...state.settings.slaHours };
+  for (const type of Object.keys(deadlines.deadlineMinutes) as TicketType[]) {
+    slaHours[type] = deadlines.deadlineMinutes[type] / MINUTES_PER_HOUR;
+  }
+  return { ...state.settings, slaHours };
+}
+
+/** US-28: loads the SLA deadlines in force into the settings. */
+export async function loadSlaDeadlines(): Promise<void> {
+  try {
+    const deadlines = await getSlaDeadlines();
+    set({ settings: withSlaDeadlines(deadlines), slaDeadlinesError: null });
+  } catch (e) {
+    set({ slaDeadlinesError: failedWith(e, 'The SLA deadlines could not be loaded.') });
+  }
+}
+
+/**
+ * US-28: changes the SLA deadline of every ticket type, given in hours. A refusal (400, or 422 for
+ * a value outside the limits) comes back as ApiError and leaves the settings as they were.
+ */
+export async function changeSlaHours(slaHours: Record<TicketType, number>): Promise<void> {
+  const deadlineMinutes = { ...slaHours };
+  for (const type of Object.keys(slaHours) as TicketType[]) {
+    deadlineMinutes[type] = Math.round(slaHours[type] * MINUTES_PER_HOUR);
+  }
+  const deadlines = await saveSlaDeadlines({ deadlineMinutes });
+  set({ settings: withSlaDeadlines(deadlines), slaDeadlinesError: null });
 }
 
 export function setBerthsInService(dockId: string, berthsInService: number) {

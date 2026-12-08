@@ -8,14 +8,21 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pt.ua.tqs.barkito.alerts.models.AlertType;
+import pt.ua.tqs.barkito.alerts.models.DashboardChange;
+import pt.ua.tqs.barkito.alerts.models.DashboardChanged;
+import pt.ua.tqs.barkito.alerts.models.OperatorAlert;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.application.DockDetails;
 import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.Boat;
+import pt.ua.tqs.barkito.fleet.models.BoatProblemReported;
+import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStateChanged;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.Dock;
@@ -31,11 +38,14 @@ import pt.ua.tqs.barkito.maintenance.models.TicketType;
 import pt.ua.tqs.barkito.maintenance.repository.FieldTechnicianRepository;
 import pt.ua.tqs.barkito.maintenance.repository.TicketNoteRepository;
 import pt.ua.tqs.barkito.maintenance.repository.TicketRepository;
+import pt.ua.tqs.barkito.rules.application.RulesService;
 
 /**
  * US-21: opens a ticket whenever a boat enters a state that waits for a Field Technician, assigns
  * it (BR17) and gives it an SLA deadline (BR18). US-22: each technician works on their own tickets:
- * lists them, adds notes and closes them. Each use case is one transaction.
+ * lists them, adds notes and closes them. US-24: a ticket past its SLA deadline is marked overdue
+ * and the operator is alerted. US-23: the operator reassigns an open ticket. US-06: the open
+ * tickets of a retired boat are closed. Each use case is one transaction.
  */
 @Service
 @Transactional
@@ -49,7 +59,10 @@ public class TicketService {
   private final DockService docks;
   private final BoatService boats;
   private final MaintenanceRules rules;
+  private final SlaService slaDeadlines;
+  private final RulesService rulesOfUse;
   private final Clock clock;
+  private final ApplicationEventPublisher events;
 
   public TicketService(
       TicketRepository tickets,
@@ -58,14 +71,39 @@ public class TicketService {
       DockService docks,
       BoatService boats,
       MaintenanceRules rules,
-      Clock clock) {
+      SlaService slaDeadlines,
+      RulesService rulesOfUse,
+      Clock clock,
+      ApplicationEventPublisher events) {
     this.tickets = tickets;
     this.notes = notes;
     this.technicians = technicians;
     this.docks = docks;
     this.boats = boats;
     this.rules = rules;
+    this.slaDeadlines = slaDeadlines;
+    this.rulesOfUse = rulesOfUse;
     this.clock = clock;
+    this.events = events;
+  }
+
+  /**
+   * US-38: an end user reported a problem when ending a trip, after which the boat went to
+   * REPAIR_REQUIRED, so its REPAIR ticket is open: opened by {@link #onBoatStateChanged} in the
+   * same transaction, or already open because of a fault. The report goes on that ticket.
+   */
+  @EventListener
+  public void onBoatProblemReported(BoatProblemReported event) {
+    tickets
+        .findByBoatIdAndTypeAndStatus(event.boatId(), TicketType.REPAIR, TicketStatus.OPEN)
+        .ifPresentOrElse(
+            ticket -> {
+              ticket.reportProblem(event.category(), event.note());
+              tickets.save(ticket);
+            },
+            () ->
+                LOG.warn(
+                    "No open REPAIR ticket for boat {} to report a problem on", event.boatId()));
   }
 
   /**
@@ -82,6 +120,11 @@ public class TicketService {
   @EventListener
   public void onBoatStateChanged(BoatStateChanged event) {
     Boat boat = event.boat();
+    if (boat.state() == BoatState.RETIRED) {
+      // Not caught below: a boat is retired only together with the closing of its tickets.
+      closeTicketsOfRetired(boat);
+      return;
+    }
     try {
       TicketType.forState(boat.state())
           .filter(
@@ -94,17 +137,32 @@ public class TicketService {
     }
   }
 
+  /**
+   * US-06: a retired boat leaves the fleet, so its open tickets are closed at once; they leave the
+   * technicians' lists and no longer count towards their maximum (BR17). The tickets are read with
+   * a row lock, so a technician closing one at the same time does not interleave. Any failure is
+   * thrown, so the boat stays in its state when its tickets cannot be closed.
+   */
+  private void closeTicketsOfRetired(Boat boat) {
+    for (Ticket ticket : tickets.findLockedByBoatIdAndStatus(boat.id(), TicketStatus.OPEN)) {
+      ticket.close(clock.instant());
+      ticketsChanged(tickets.save(ticket));
+    }
+  }
+
   private void open(Boat boat, TicketType type) {
     Optional<FieldTechnician> technician = technicianFor(boat, type);
-    tickets.save(
-        Ticket.open(
-            boat.id(),
-            type,
-            technician.map(FieldTechnician::id).orElse(null),
-            clock.instant(),
-            rules.slaPolicyFor(type),
-            rules.operatingHours(),
-            clock.getZone()));
+    Ticket ticket =
+        tickets.save(
+            Ticket.open(
+                boat.id(),
+                type,
+                technician.map(FieldTechnician::id).orElse(null),
+                clock.instant(),
+                slaDeadlines.policyFor(type),
+                rulesOfUse.current().operatingHours(),
+                clock.getZone()));
+    ticketsChanged(ticket);
   }
 
   /**
@@ -146,7 +204,7 @@ public class TicketService {
           boats.findById(ticket.boatId()).flatMap(this::chooseTechnician).map(FieldTechnician::id);
       if (technician.isPresent()) {
         ticket.assignTo(technician.get());
-        tickets.save(ticket);
+        ticketsChanged(tickets.save(ticket));
         assigned++;
       }
     }
@@ -159,7 +217,7 @@ public class TicketService {
         allDocks.stream()
             .map(DockDetails::dock)
             .collect(Collectors.toMap(Dock::id, Dock::position));
-    UUID dockId = mooredAt(boat, allDocks).orElse(null);
+    UUID dockId = boat.status().map(BoatStatus::dockId).orElse(null);
     Position position = locate(boat, dockId, dockPositions);
 
     List<FieldTechnician> everyTechnician = technicians.findAllLockedForAssignment();
@@ -172,17 +230,6 @@ public class TicketService {
     return new TechnicianAssignment(
             everyTechnician, openTickets, dockPositions, rules.maxOpenTicketsPerTechnician())
         .choose(dockId, position);
-  }
-
-  /** The dock whose berth the latest reading reports the boat moored in, if any. */
-  private static Optional<UUID> mooredAt(Boat boat, List<DockDetails> allDocks) {
-    Optional<UUID> berthId = boat.status().map(BoatStatus::berthId);
-    return berthId.flatMap(
-        berth ->
-            allDocks.stream()
-                .filter(d -> d.berths().stream().anyMatch(b -> b.id().equals(berth)))
-                .map(d -> d.dock().id())
-                .findFirst());
   }
 
   /**
@@ -257,8 +304,71 @@ public class TicketService {
         boats.repaired(ticket.boatId());
       }
     }
+    boolean wasOverdue = ticket.isOverdue();
     ticket.close(clock.instant());
-    return details(tickets.save(ticket), technician.name());
+    if (!wasOverdue && ticket.isOverdue()) {
+      alertOverdue(ticket);
+    }
+    Ticket closed = tickets.save(ticket);
+    ticketsChanged(closed);
+    return details(closed, technician.name());
+  }
+
+  /**
+   * US-23: hands an open ticket to another technician, who then finds it in their list. The maximum
+   * of open tickets (BR17) does not apply: the operator decides. The ticket is read with a row
+   * lock, so a reassignment and a closing of the same ticket do not interleave.
+   */
+  public TicketDetails reassign(UUID ticketId, UUID technicianId) {
+    FieldTechnician technician =
+        technicians
+            .findById(technicianId)
+            .orElseThrow(() -> new FieldTechnicianNotFoundException(technicianId));
+    Ticket ticket =
+        tickets
+            .findLockedById(ticketId)
+            .orElseThrow(() -> TicketNotFoundException.noSuchTicket(ticketId));
+    ticket.reassignTo(technician.id());
+    Ticket reassigned = tickets.save(ticket);
+    ticketsChanged(reassigned);
+    return details(reassigned, technician.name());
+  }
+
+  /** US-24: the open tickets past their SLA deadline that are not marked overdue yet. */
+  @Transactional(readOnly = true)
+  public List<UUID> breachedTickets() {
+    return tickets
+        .findByStatusAndOverdueAtIsNullAndDueAtBefore(TicketStatus.OPEN, clock.instant())
+        .stream()
+        .map(Ticket::id)
+        .toList();
+  }
+
+  /**
+   * US-24: marks the ticket overdue if it is still open and past its SLA deadline (BR18), and
+   * alerts the operator once the mark commits. The ticket is read with a row lock, so a closing at
+   * the same time either comes first, and the ticket is no longer open, or waits for the mark.
+   */
+  public void markOverdue(UUID ticketId) {
+    Optional<Ticket> ticket = tickets.findLockedById(ticketId);
+    if (ticket.isPresent() && ticket.get().markOverdueAt(clock.instant())) {
+      alertOverdue(tickets.save(ticket.get()));
+    }
+  }
+
+  /** US-30: the operator dashboard reloads the tickets once this transaction commits. */
+  private void ticketsChanged(Ticket ticket) {
+    events.publishEvent(new DashboardChanged(DashboardChange.TICKETS, ticket.id()));
+  }
+
+  private void alertOverdue(Ticket ticket) {
+    String boatCode = boats.findById(ticket.boatId()).map(Boat::code).orElse("unknown");
+    events.publishEvent(
+        new OperatorAlert(
+            AlertType.TICKET_OVERDUE,
+            ticket.id(),
+            "The %s ticket of boat %s missed its SLA deadline.".formatted(ticket.type(), boatCode),
+            ticket.overdueAt()));
   }
 
   private boolean boatStillWaitsFor(Ticket ticket) {

@@ -1,10 +1,19 @@
 import { AlertTriangle, Info, LogOut, Siren, X } from 'lucide-react';
-import { Link, NavLink, Navigate, Outlet, useNavigate } from 'react-router-dom';
-import { dismissNotice, useStore } from '../api/store';
+import { useEffect } from 'react';
+import { Link, NavLink, Navigate, Outlet } from 'react-router-dom';
+import { listenToOperator } from '../api/alerts';
+import { connectNotices } from '../api/notices';
+import {
+  dismissNotice,
+  receiveDashboardChange,
+  receiveOperatorAlert,
+  useStore,
+} from '../api/store';
 import markOnDark from '../assets/barkito-mark-on-dark.png';
 import mark from '../assets/barkito-mark.png';
 import { ROLE_LABEL, useSession } from '../auth/session';
 import { initials } from '../lib/format';
+import { SignIn } from '../pages/SignIn';
 import { NAV_BY_ROLE } from './nav';
 
 function Brand({ onDark = false }: { onDark?: boolean }) {
@@ -18,10 +27,23 @@ function Brand({ onDark = false }: { onDark?: boolean }) {
 
 const TONE_ICON = { info: Info, warning: AlertTriangle, danger: Siren };
 
-/** WebSocket notices for the signed-in role: BR7 low-battery warnings and alerts. */
+/**
+ * WebSocket notices for the signed-in role: BR7 low-battery warnings and alerts, and the operator
+ * alerts and dashboard changes the backend pushes (US-24, US-30), and the end user's overtime warnings
+ * (BR12).
+ */
 function Notices() {
   const { user } = useSession();
   const notices = useStore((s) => s.notices);
+  const role = user?.role;
+  useEffect(() => {
+    if (role !== 'OPERATOR') return;
+    return listenToOperator({
+      onAlert: receiveOperatorAlert,
+      onDashboardChange: receiveDashboardChange,
+    });
+  }, [role]);
+  useEffect(() => (role === 'END_USER' ? connectNotices() : undefined), [role]);
   const audience =
     user?.role === 'END_USER' ? 'USER' : user?.role === 'OPERATOR' ? 'OPERATOR' : null;
   const visible = notices.filter((n) => n.audience === audience).slice(-3);
@@ -50,7 +72,6 @@ function Notices() {
 
 function AccountMenu() {
   const { user, signOut } = useSession();
-  const navigate = useNavigate();
   if (!user) return null;
   return (
     <details className="account">
@@ -65,13 +86,7 @@ function AccountMenu() {
           <strong>{user.name}</strong>
           <span className="muted small">{ROLE_LABEL[user.role]}</span>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            signOut();
-            navigate('/sign-in');
-          }}
-        >
+        <button type="button" onClick={signOut}>
           <LogOut aria-hidden="true" /> Sign Out
         </button>
       </div>
@@ -80,7 +95,9 @@ function AccountMenu() {
 }
 
 export function AppShell() {
-  const { user } = useSession();
+  const { status, user } = useSession();
+  // Keycloak is still answering or is down: keep the address and show the entry screen's state.
+  if (status !== 'ready') return <SignIn />;
   if (!user) return <Navigate to="/sign-in" replace />;
   const items = NAV_BY_ROLE[user.role];
 

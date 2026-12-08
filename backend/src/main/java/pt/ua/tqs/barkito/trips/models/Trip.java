@@ -17,12 +17,20 @@ import pt.ua.tqs.barkito.fleet.models.BoatType;
 /**
  * The use of a boat from unlock to its end. The customer is the subject of their token. The end,
  * the berth it ended in and the price in cents are null while the trip is IN_PROGRESS (US-13). A
- * trip unlocked from a reservation keeps it, so its hold fee is added to the price (US-18, BR8).
- * {@code version} makes a stale copy refuse to overwrite a newer one, so a trip ends once.
+ * trip unlocked from a reservation keeps it, so its hold fee is added to the price (US-18, BR8). A
+ * trip keeps the maximum duration it started with (BR12), when the end user was warned of it, and
+ * the breakdown of its price once it ends. {@code version} makes a stale copy refuse to overwrite a
+ * newer one, so a trip ends once.
  */
 @Entity
 @Table(name = "trip")
 public class Trip {
+
+  /** BR4: every trip carries its driver. */
+  public static final int MIN_PASSENGERS = 1;
+
+  /** BR12: how long before the maximum the end user gets the first warning. */
+  public static final Duration WARNING_BEFORE_MAX = Duration.ofMinutes(10);
 
   @Id private UUID id;
 
@@ -55,12 +63,52 @@ public class Trip {
   @Column(name = "price_cents")
   private Integer priceCents;
 
+  @Column(name = "max_minutes", nullable = false)
+  private int maxMinutes;
+
+  /** BR4: the people on board, driver included, at most the capacity of the boat type. */
+  @Column(nullable = false)
+  private int passengers;
+
+  @Column(name = "warned_approaching_at")
+  private Instant warnedApproachingAt;
+
+  @Column(name = "warned_limit_at")
+  private Instant warnedLimitAt;
+
+  @Column(name = "unlock_cents")
+  private Integer unlockCents;
+
+  @Column(name = "normal_minutes")
+  private Integer normalMinutes;
+
+  @Column(name = "minutes_cents")
+  private Integer minutesCents;
+
+  @Column(name = "overtime_minutes")
+  private Integer overtimeMinutes;
+
+  @Column(name = "overtime_cents")
+  private Integer overtimeCents;
+
+  @Column(name = "hold_fee_cents")
+  private Integer holdFeeCents;
+
   @Version private Long version;
 
   protected Trip() {}
 
   private Trip(
-      String customerId, UUID boatId, UUID reservationId, BoatType boatType, Instant startedAt) {
+      String customerId,
+      UUID boatId,
+      UUID reservationId,
+      BoatType boatType,
+      Instant startedAt,
+      int maxMinutes,
+      int passengers) {
+    if (passengers < MIN_PASSENGERS) {
+      throw new IllegalArgumentException("A trip carries at least its driver: " + passengers);
+    }
     this.id = UUID.randomUUID();
     this.customerId = Objects.requireNonNull(customerId);
     this.boatId = Objects.requireNonNull(boatId);
@@ -68,26 +116,47 @@ public class Trip {
     this.boatType = Objects.requireNonNull(boatType);
     this.status = TripStatus.IN_PROGRESS;
     this.startedAt = Objects.requireNonNull(startedAt);
+    this.maxMinutes = maxMinutes;
+    this.passengers = passengers;
   }
 
-  /** A trip that starts now, when the boat is unlocked (US-12). */
-  public static Trip start(String customerId, UUID boatId, BoatType boatType, Instant now) {
-    return new Trip(customerId, boatId, null, boatType, now);
+  /**
+   * A trip that starts now, when the boat is unlocked (US-12), with a maximum of {@code maxMinutes}
+   * before overtime (BR12).
+   */
+  public static Trip start(
+      String customerId,
+      UUID boatId,
+      BoatType boatType,
+      Instant now,
+      int maxMinutes,
+      int passengers) {
+    return new Trip(customerId, boatId, null, boatType, now, maxMinutes, passengers);
   }
 
-  /** A trip that starts now on the boat of {@code converted}, unlocked by its customer (US-18). */
-  public static Trip start(Reservation converted, Instant now) {
+  /**
+   * A trip that starts now on the boat of {@code converted}, unlocked by its customer (US-18), with
+   * a maximum of {@code maxMinutes} before overtime (BR12).
+   */
+  public static Trip start(Reservation converted, Instant now, int maxMinutes, int passengers) {
     if (converted.status() != ReservationStatus.CONVERTED) {
       throw new IllegalStateException(
           "Reservation %s is %s, not CONVERTED".formatted(converted.id(), converted.status()));
     }
     return new Trip(
-        converted.customerId(), converted.boatId(), converted.id(), converted.boatType(), now);
+        converted.customerId(),
+        converted.boatId(),
+        converted.id(),
+        converted.boatType(),
+        now,
+        maxMinutes,
+        passengers);
   }
 
   /**
-   * US-13: the trip ends in a berth now, and is charged its price (BR11) plus the hold fee of its
-   * reservation (BR8), {@link TripPrice#NO_HOLD_FEE} without one.
+   * US-13: the trip ends in a berth now, and is charged its price (BR11), its overtime (BR12) and
+   * the hold fee of its reservation (BR8), {@link TripPrice#NO_HOLD_FEE} without one. The trip
+   * keeps the breakdown of the price.
    */
   public void end(UUID berthId, Instant now, int holdFeeCents) {
     if (status != TripStatus.IN_PROGRESS) {
@@ -96,8 +165,49 @@ public class Trip {
     this.status = TripStatus.ENDED;
     this.endedAt = Objects.requireNonNull(now);
     this.endBerthId = Objects.requireNonNull(berthId);
-    this.priceCents =
-        TripPrice.of(boatType, Duration.between(startedAt, now), holdFeeCents).totalCents();
+    TripPrice price =
+        TripPrice.of(boatType, Duration.between(startedAt, now), maxMinutes, holdFeeCents);
+    this.unlockCents = price.unlockCents();
+    this.normalMinutes = price.normalMinutes();
+    this.minutesCents = price.minutesCents();
+    this.overtimeMinutes = price.overtimeMinutes();
+    this.overtimeCents = price.overtimeCents();
+    this.holdFeeCents = price.holdFeeCents();
+    this.priceCents = price.totalCents();
+  }
+
+  /**
+   * BR12: the warning the end user is owed now, if any: {@link OvertimeWarning#LIMIT_REACHED} once
+   * the trip reaches its maximum, otherwise {@link OvertimeWarning#APPROACHING} once it is {@link
+   * #WARNING_BEFORE_MAX} from it. Each is owed once, and an ended trip owes none.
+   */
+  public Optional<OvertimeWarning> dueWarning(Instant now) {
+    if (status != TripStatus.IN_PROGRESS) {
+      return Optional.empty();
+    }
+    Duration elapsed = Duration.between(startedAt, now);
+    Duration max = Duration.ofMinutes(maxMinutes);
+    if (elapsed.compareTo(max) >= 0) {
+      return warnedLimitAt == null ? Optional.of(OvertimeWarning.LIMIT_REACHED) : Optional.empty();
+    }
+    if (elapsed.compareTo(max.minus(WARNING_BEFORE_MAX)) >= 0 && warnedApproachingAt == null) {
+      return Optional.of(OvertimeWarning.APPROACHING);
+    }
+    return Optional.empty();
+  }
+
+  /**
+   * Records that the end user was sent {@code warning} now. The limit warning also stands for the
+   * earlier one, so a check that comes late does not send both.
+   */
+  public void warn(OvertimeWarning warning, Instant now) {
+    Objects.requireNonNull(now);
+    if (warning == OvertimeWarning.LIMIT_REACHED) {
+      this.warnedLimitAt = now;
+    }
+    if (warnedApproachingAt == null) {
+      this.warnedApproachingAt = now;
+    }
   }
 
   public UUID id() {
@@ -139,6 +249,30 @@ public class Trip {
 
   public Integer priceCents() {
     return priceCents;
+  }
+
+  /** BR12: the minutes the trip lasts before overtime. */
+  public int passengers() {
+    return passengers;
+  }
+
+  public int maxMinutes() {
+    return maxMinutes;
+  }
+
+  /** The breakdown of the price, empty while the trip is in progress or ended before BR12. */
+  public Optional<TripPrice> price() {
+    if (unlockCents == null) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        new TripPrice(
+            unlockCents,
+            normalMinutes,
+            minutesCents,
+            overtimeMinutes,
+            overtimeCents,
+            holdFeeCents));
   }
 
   @Override

@@ -1,14 +1,16 @@
 import {
+  rulesOfUseProblem,
   batteryAlert,
   berthsLeftToAdd,
   canReserveAt,
   canUnlockAt,
   fitsCapacity,
+  fleetByDock,
   freeBerths,
   isBookable,
   meetsMinimumAge,
 } from './rules';
-import type { Boat, Dock } from './types';
+import type { Boat, Dock, RulesOfUse } from './types';
 
 function boat(overrides: Partial<Boat> = {}): Boat {
   return {
@@ -118,5 +120,67 @@ describe('adding berths to a dock (BRK-321)', () => {
     expect(berthsLeftToAdd(dock({ berths: 4 }))).toBe(6);
     expect(berthsLeftToAdd(dock({ berths: 9 }))).toBe(1);
     expect(berthsLeftToAdd(dock({ berths: 10 }))).toBe(0);
+  });
+});
+
+describe('the fleet by dock (US-30)', () => {
+  it('counts the boats of each dock by what they need, then the boats out on the canal', () => {
+    const boats = [
+      boat({ id: 'b1', state: 'AVAILABLE' }),
+      boat({ id: 'b2', state: 'CHARGING' }),
+      boat({ id: 'b3', state: 'REPAIR_REQUIRED' }),
+      boat({ id: 'b4', state: 'RETIRED' }),
+      boat({ id: 'b5', state: 'IN_USE', dockId: null }),
+    ];
+
+    expect(fleetByDock([dock(), dock({ id: 'd2' })], boats)).toEqual([
+      { dock: dock(), available: 1, charging: 1, attention: 1, total: 3 },
+      { dock: dock({ id: 'd2' }), available: 0, charging: 0, attention: 0, total: 0 },
+      { dock: null, available: 0, charging: 0, attention: 0, total: 1 },
+    ]);
+  });
+});
+
+describe('limits of the rules of use (US-26)', () => {
+  const CITY: RulesOfUse = {
+    maxTripMinutes: 90,
+    opensAt: '08:00',
+    closesAt: '22:00',
+    minDriverAge: { STANDARD: 18, XL: 21 },
+  };
+
+  it('accepts the city rules', () => {
+    expect(rulesOfUseProblem(CITY)).toBeNull();
+  });
+
+  it.each([
+    [10, 'The maximum trip duration must be more than 10 minutes.'],
+    [11, null],
+  ])('maximum of %i minutes -> %s', (maxTripMinutes, problem) => {
+    expect(rulesOfUseProblem({ ...CITY, maxTripMinutes })).toBe(problem);
+  });
+
+  it.each([
+    ['22:00', '22:00'],
+    ['22:00', '08:00'],
+    ['08:00', '00:00'],
+  ])('opening %s and closing %s are refused', (opensAt, closesAt) => {
+    expect(rulesOfUseProblem({ ...CITY, opensAt, closesAt })).toBe(
+      'The operating hours must open before they close, on the same day.',
+    );
+  });
+
+  it.each([
+    ['08:15', 'The operating hours must last more than 15 minutes, to leave time to reserve.'],
+    ['08:16', null],
+  ])('opening 08:00 and closing %s -> %s', (closesAt, problem) => {
+    expect(rulesOfUseProblem({ ...CITY, closesAt })).toBe(problem);
+  });
+
+  it.each([
+    [15, 'The minimum driver age must be at least 16.'],
+    [16, null],
+  ])('minimum age %i -> %s', (age, problem) => {
+    expect(rulesOfUseProblem({ ...CITY, minDriverAge: { STANDARD: age, XL: 21 } })).toBe(problem);
   });
 });

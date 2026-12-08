@@ -1,0 +1,11 @@
+apiVersion: 1
+
+datasources:
+  # BRK-1264: the uid is fixed, so the dashboards can name the datasource
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false

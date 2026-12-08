@@ -21,7 +21,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import pt.ua.tqs.barkito.accounts.models.Role;
-import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
@@ -31,12 +30,14 @@ import pt.ua.tqs.barkito.fleet.models.Position;
 import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
+import pt.ua.tqs.barkito.maintenance.application.SlaService;
 import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
 import pt.ua.tqs.barkito.maintenance.models.MaintenanceRules;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
 import pt.ua.tqs.barkito.maintenance.models.TicketType;
 import pt.ua.tqs.barkito.maintenance.repository.FieldTechnicianRepository;
 import pt.ua.tqs.barkito.maintenance.repository.TicketRepository;
+import pt.ua.tqs.barkito.rules.application.RulesService;
 import pt.ua.tqs.barkito.telemetry.adapter.simulator.SimulatedTelemetrySource;
 
 /**
@@ -60,8 +61,11 @@ public class OpenTicketsSteps {
 
   @Autowired private ScenarioFleet fleet;
 
+  @Autowired private RulesService rulesOfUse;
+
+  @Autowired private SlaService slaDeadlines;
+
   private final Map<String, UUID> dockIds = new HashMap<>();
-  private final Map<String, UUID> berthOfBoat = new HashMap<>();
 
   public OpenTicketsSteps(
       MockMvc mockMvc,
@@ -120,8 +124,8 @@ public class OpenTicketsSteps {
               TicketType.REPAIR,
               technicianId(name),
               clock.instant(),
-              rules.slaPolicyFor(TicketType.REPAIR),
-              rules.operatingHours(),
+              slaDeadlines.policyFor(TicketType.REPAIR),
+              rulesOfUse.current().operatingHours(),
               clock.getZone()));
     }
   }
@@ -129,10 +133,7 @@ public class OpenTicketsSteps {
   @Given("the boat {string} is {word} in a berth of the dock {string}")
   public void theBoatIsInABerth(String code, String state, String dock) {
     UUID dockId = dockIds.get(dock);
-    int number = berths.findByDockIdOrderByNumberAsc(dockId).size() + 1;
-    Berth berth = berths.save(Berth.create(dockId, number));
-    berthOfBoat.put(code, berth.id());
-    BoatStatus reading = new BoatStatus(BATTERY_PERCENT, berth.id(), null, true, true, List.of());
+    BoatStatus reading = new BoatStatus(BATTERY_PERCENT, dockId, null, true, true, List.of());
     boats.save(
         Boat.restore(
             UUID.randomUUID(), code, BoatType.STANDARD, dockId, BoatState.valueOf(state), reading));
@@ -140,12 +141,13 @@ public class OpenTicketsSteps {
 
   @When("telemetry reports a fault on the boat {string}")
   public void telemetryReportsAFault(String code) {
-    telemetry.publish(reading(code, BATTERY_PERCENT, "\"MOTOR_OVERHEAT\""));
+    telemetry.publish(
+        ContractTelemetry.atDock(code, BATTERY_PERCENT, true, dockOf(code), "MOTOR_OVERHEAT"));
   }
 
   @When("telemetry reports the boat {string} charged to {int} %")
   public void telemetryReportsTheBoatCharged(String code, int battery) {
-    telemetry.publish(reading(code, battery, ""));
+    telemetry.publish(ContractTelemetry.atDock(code, battery, true, dockOf(code), null));
   }
 
   @Then("the operator sees an open {word} ticket for the boat {string} assigned to {string}")
@@ -196,10 +198,7 @@ public class OpenTicketsSteps {
     return boats.findByCode(code).orElseThrow().id();
   }
 
-  private String reading(String code, int battery, String faults) {
-    return """
-        {"boat":"%s","battery":%d,"berth":"%s","locked":true,"pluggedIn":true,"faults":[%s]}
-        """
-        .formatted(code, battery, berthOfBoat.get(code), faults);
+  private UUID dockOf(String code) {
+    return boats.findByCode(code).orElseThrow().status().orElseThrow().dockId();
   }
 }

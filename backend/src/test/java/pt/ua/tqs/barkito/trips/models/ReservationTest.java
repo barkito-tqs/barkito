@@ -4,17 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 
+@Requirement("BRK-51")
 class ReservationTest {
 
   private static final Instant TEN_O_CLOCK = Instant.parse("2026-12-01T10:00:00Z");
 
   @Test
+  @Requirement("BRK-50")
   void aNewReservationIsActiveAndHoldsTheBoatFor15Minutes() {
     UUID boat = UUID.randomUUID();
 
@@ -30,6 +33,7 @@ class ReservationTest {
   }
 
   @Test
+  @Requirement("BRK-50")
   void aReservationNeedsAllItsFieldsButTheEnd() {
     UUID id = UUID.randomUUID();
     UUID boat = UUID.randomUUID();
@@ -104,6 +108,7 @@ class ReservationTest {
   }
 
   @Test
+  @Requirement("BRK-52")
   void convertingIntoATripKeepsTheStartedMinutesAsTheHoldFee() {
     Reservation reservation = reserved(BoatType.STANDARD);
     Instant now = TEN_O_CLOCK.plus(Duration.ofMinutes(4).plusSeconds(20));
@@ -117,6 +122,7 @@ class ReservationTest {
   }
 
   @Test
+  @Requirement("BRK-52")
   void convertingAt1459StillWorks() {
     Reservation reservation = reserved(BoatType.STANDARD);
 
@@ -127,6 +133,7 @@ class ReservationTest {
   }
 
   @Test
+  @Requirement("BRK-52")
   void convertingAtTheExpiryExpiresAndIsRefused() {
     Reservation reservation = reserved(BoatType.STANDARD);
     Instant expiry = reservation.expiresAt();
@@ -159,6 +166,7 @@ class ReservationTest {
   }
 
   @Test
+  @Requirement("BRK-50")
   void aNewReservationHasNoEndReasonOrFee() {
     Reservation reservation = reserved(BoatType.STANDARD);
 
