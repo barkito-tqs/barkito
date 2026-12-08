@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -16,6 +17,7 @@ import pt.ua.tqs.barkito.ApiIntegrationTest;
 import pt.ua.tqs.barkito.accounts.models.Role;
 
 /** US-26: the client manager reads and changes the rules of use over HTTP. */
+@Requirement("BRK-68")
 class RulesApiIT extends ApiIntegrationTest {
 
   private static Map<String, Object> rules(

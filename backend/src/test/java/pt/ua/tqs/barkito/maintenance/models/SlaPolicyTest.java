@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.maintenance.models;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -13,6 +14,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import pt.ua.tqs.barkito.rules.models.OperatingHours;
 
 /** BR18: SLA deadlines, counted only within the operating hours (BR6) except for towing. */
+@Requirement("BRK-70")
 class SlaPolicyTest {
 
   private static final ZoneId ZONE = ZoneId.of("Europe/Lisbon");

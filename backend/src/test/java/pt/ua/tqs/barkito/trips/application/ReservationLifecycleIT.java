@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.trips.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -56,6 +57,7 @@ import pt.ua.tqs.barkito.trips.models.ReservationStatus;
 @SpringBootTest(properties = ReservationExpiryJob.ENABLED + "=false")
 @ImportTestcontainers(PostgresTestcontainer.class)
 @RecordApplicationEvents
+@Requirement("BRK-51")
 class ReservationLifecycleIT {
 
   private static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");

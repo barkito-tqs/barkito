@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.ua.tqs.barkito.accounts.adapter.security.TestRoles.as;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,6 +31,7 @@ import pt.ua.tqs.barkito.payments.models.SetupMode;
 
 @WebMvcTest(PaymentMethodController.class)
 @Import(SecuredWebMvcTestConfig.class)
+@Requirement("BRK-54")
 class PaymentMethodControllerTest {
 
   /** The subject that {@code TestRoles.as} puts in the token. */

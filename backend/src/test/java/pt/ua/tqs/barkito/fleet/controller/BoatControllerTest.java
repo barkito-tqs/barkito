@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.ua.tqs.barkito.accounts.adapter.security.TestRoles.as;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,6 +32,7 @@ import pt.ua.tqs.barkito.fleet.models.Position;
 
 @WebMvcTest(BoatController.class)
 @Import(SecuredWebMvcTestConfig.class)
+@Requirement("BRK-42")
 class BoatControllerTest {
 
   private static final UUID DOCK = UUID.fromString("7c9e6679-7425-40de-944b-e07fc1f90ae7");
@@ -60,6 +62,7 @@ class BoatControllerTest {
 
   /** BR19: the operator chooses the berth the boat is put into service in. */
   @Test
+  @Requirement("BRK-44")
   void theBoatIsActivatedInTheBerthTheOperatorChose() throws Exception {
     Boat boat = Boat.register("B-16", BoatType.XL, DOCK);
     UUID berth = UUID.randomUUID();
@@ -77,6 +80,7 @@ class BoatControllerTest {
   }
 
   @Test
+  @Requirement("BRK-44")
   void activatingWithoutABerthIsRefusedWith400() throws Exception {
     mockMvc
         .perform(
@@ -110,6 +114,7 @@ class BoatControllerTest {
   }
 
   @Test
+  @Requirement("BRK-52")
   void theOperatorSeesTheUnlockCodeToPrintBelowTheQrCode() throws Exception {
     Boat boat = Boat.register("B-16", BoatType.XL, DOCK);
     when(boatService.findById(any(UUID.class))).thenReturn(Optional.of(boat));
@@ -121,6 +126,7 @@ class BoatControllerTest {
   }
 
   @Test
+  @Requirement("BRK-45")
   void aBoatWithAStatusShowsIt() throws Exception {
     Boat boat =
         Boat.restore(
@@ -146,6 +152,7 @@ class BoatControllerTest {
   }
 
   @Test
+  @Requirement("BRK-44")
   void aMooredBoatShowsItsBerth() throws Exception {
     UUID berth = UUID.randomUUID();
     Boat boat =
@@ -166,6 +173,7 @@ class BoatControllerTest {
   }
 
   @Test
+  @Requirement("BRK-45")
   void aBoatWithoutAStatusHasNoStatus() throws Exception {
     Boat boat = Boat.register("B-16", BoatType.XL, DOCK);
     when(boatService.findById(any(UUID.class))).thenReturn(Optional.of(boat));

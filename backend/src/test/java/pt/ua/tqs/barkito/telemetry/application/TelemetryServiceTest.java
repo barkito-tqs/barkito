@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -32,6 +33,7 @@ import pt.ua.tqs.barkito.telemetry.models.TelemetryReading;
 import pt.ua.tqs.barkito.telemetry.port.TelemetrySource;
 
 @ExtendWith(OutputCaptureExtension.class)
+@Requirement("BRK-45")
 class TelemetryServiceTest {
 
   private static final Instant SENT_AT = Instant.parse("2026-11-10T10:00:00Z");

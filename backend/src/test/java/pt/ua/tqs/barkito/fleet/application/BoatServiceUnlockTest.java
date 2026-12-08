@@ -7,6 +7,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,6 +32,7 @@ import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 
 /** US-12: unlocking puts a boat IN_USE (lifecycle transitions 7 and 8). */
 @ExtendWith(MockitoExtension.class)
+@Requirement("BRK-52")
 class BoatServiceUnlockTest {
 
   private static final int BATTERY_PERCENT = 80;
@@ -77,6 +79,7 @@ class BoatServiceUnlockTest {
   }
 
   @Test
+  @Requirement("BRK-42")
   void aBoatCodeTakenAtTheSameTimeIsStillADuplicate() {
     UUID dock = UUID.randomUUID();
     when(docks.existsById(dock)).thenReturn(true);

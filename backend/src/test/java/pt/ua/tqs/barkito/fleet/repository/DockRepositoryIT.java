@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.fleet.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import pt.ua.tqs.barkito.fleet.models.TestDocks;
 
 @DataJpaTest
 @ImportTestcontainers(PostgresTestcontainer.class)
+@Requirement("BRK-43")
 class DockRepositoryIT {
 
   private static String unique() {

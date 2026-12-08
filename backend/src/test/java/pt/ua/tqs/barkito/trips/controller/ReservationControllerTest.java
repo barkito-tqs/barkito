@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.ua.tqs.barkito.accounts.adapter.security.TestRoles.as;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -42,6 +43,7 @@ import pt.ua.tqs.barkito.trips.models.Reservation;
 
 @WebMvcTest(ReservationController.class)
 @Import(SecuredWebMvcTestConfig.class)
+@Requirement("BRK-50")
 class ReservationControllerTest {
 
   private static final String URL = "/api/v1/reservations";
@@ -192,6 +194,7 @@ class ReservationControllerTest {
   }
 
   @Test
+  @Requirement("BRK-51")
   void cancellingReturnsTheEndedReservationWithItsFee() throws Exception {
     theBoatIsR01();
     Reservation cancelled = reservedAtTen();
@@ -208,6 +211,7 @@ class ReservationControllerTest {
   }
 
   @Test
+  @Requirement("BRK-51")
   void cancellingAReservationThatIsNotTheUsersIsNotFound() throws Exception {
     UUID id = UUID.randomUUID();
     when(reservations.cancel(CUSTOMER, id)).thenThrow(new ReservationNotFoundException(id));
@@ -218,6 +222,7 @@ class ReservationControllerTest {
   }
 
   @Test
+  @Requirement("BRK-51")
   void cancellingAnEndedReservationIsAConflict() throws Exception {
     UUID id = UUID.randomUUID();
     when(reservations.cancel(CUSTOMER, id)).thenThrow(new ReservationNotActiveException());
@@ -229,6 +234,7 @@ class ReservationControllerTest {
   }
 
   @Test
+  @Requirement("BRK-51")
   void theLatestReservationIsShownEvenWhenItExpired() throws Exception {
     theBoatIsR01();
     Reservation expired = reservedAtTen();
@@ -244,6 +250,7 @@ class ReservationControllerTest {
   }
 
   @Test
+  @Requirement("BRK-51")
   void withNoReservationsTheLatestOneIsNotFound() throws Exception {
     when(reservations.latest(CUSTOMER)).thenReturn(Optional.empty());
 

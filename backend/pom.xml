@@ -23,6 +23,8 @@
 		<!-- Spring Boot 4 no longer manages REST Assured -->
 		<rest-assured.version>6.3.0</rest-assured.version>
 		<archunit.version>1.5.1</archunit.version>
+		<!-- BRK-1690: JUnit XML with the story each test covers (@Requirement), imported into Xray; 1.x is for JUnit 6 -->
+		<xray-junit-extensions.version>1.1.0</xray-junit-extensions.version>
 		<json-schema-validator.version>3.0.9</json-schema-validator.version>
 		<!-- BRK-1263: MQTT client for the fleet telemetry simulator -->
 		<paho.version>1.2.5</paho.version>
@@ -167,6 +169,12 @@
 		<dependency>
 			<groupId>org.junit.platform</groupId>
 			<artifactId>junit-platform-suite</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>app.getxray</groupId>
+			<artifactId>xray-junit-extensions</artifactId>
+			<version>${xray-junit-extensions.version}</version>
 			<scope>test</scope>
 		</dependency>
 		<!-- Module boundaries of the modular monolith (Product Specification 4.3) -->

@@ -4,12 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
+@Requirement("BRK-54")
 class CustomerTest {
 
   private static final YearMonth NOW = YearMonth.of(2026, 11);
@@ -39,6 +41,7 @@ class CustomerTest {
   }
 
   @Test
+  @Requirement("BRK-47")
   void aNewAccountKeepsTheProfileItWasRegisteredWith() {
     Customer customer = registered();
 
@@ -50,6 +53,7 @@ class CustomerTest {
   }
 
   @Test
+  @Requirement("BRK-47")
   void aProfileNeedsAllItsFields() {
     assertThatThrownBy(() -> Customer.register("sub", null, "a@b.c", BIRTH_DATE, CREATED_AT))
         .isInstanceOf(NullPointerException.class);

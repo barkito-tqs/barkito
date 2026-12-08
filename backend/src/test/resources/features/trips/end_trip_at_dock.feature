@@ -88,7 +88,7 @@ Feature: End a trip at a dock
     And the nearest dock with a free berth is "Old Market"
     And the trip is still in progress, with the boat in use and nothing charged
 
-  @BR14
+  @BR14 @BRK-1701
   Scenario: A trip cannot end in a berth of another dock than the one the boat is at
     Given the dock "Old Market" at 38.7000, -9.1400 has 2 berths in service and 0 out of service
     And the dock "Fish Quay" at 38.7100, -9.1300 has 2 berths in service and 0 out of service
@@ -98,7 +98,7 @@ Feature: End a trip at a dock
     Then the end is refused because the boat is WRONG_DOCK
     And the trip is still in progress, with the boat in use and nothing charged
 
-  @BR14
+  @BR14 @BRK-1702
   Scenario: The boat is left in the berth the end user chose
     Given the dock "Old Market" has 2 berths in service and 0 out of service
     And the end user is on a trip on the STANDARD boat "T-01" since 10:00

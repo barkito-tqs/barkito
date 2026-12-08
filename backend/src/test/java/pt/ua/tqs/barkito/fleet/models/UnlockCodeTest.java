@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.fleet.models;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -9,6 +10,7 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** US-12: the code printed below a boat's QR code is six digits. */
+@Requirement("BRK-52")
 class UnlockCodeTest {
 
   @Test

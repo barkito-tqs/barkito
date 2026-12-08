@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.trips.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.YearMonth;
@@ -46,6 +47,7 @@ import pt.ua.tqs.barkito.fleet.models.TestDocks;
  */
 @SpringBootTest
 @ImportTestcontainers(PostgresTestcontainer.class)
+@Requirement("BRK-52")
 class UnlockConcurrencyIT {
 
   private static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");

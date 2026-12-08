@@ -18,6 +18,7 @@ import static pt.ua.tqs.barkito.payments.models.PaymentKind.RELEASE;
 import static pt.ua.tqs.barkito.payments.models.PaymentStatus.AUTHORISED;
 import static pt.ua.tqs.barkito.payments.models.PaymentStatus.FAILED;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -43,6 +44,7 @@ import pt.ua.tqs.barkito.payments.models.PaymentStatus;
 import pt.ua.tqs.barkito.payments.port.PaymentGateway;
 import pt.ua.tqs.barkito.payments.repository.PaymentRepository;
 
+@Requirement("BRK-55")
 class DepositServiceTest {
 
   private static final Instant NOW = Instant.parse("2026-11-30T10:00:00Z");

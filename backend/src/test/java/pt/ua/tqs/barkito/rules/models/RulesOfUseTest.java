@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.rules.models;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.LocalTime;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 
 /** US-26: the limits of the rules of use the client manager sets (BR1, BR6, BR8, BR12). */
+@Requirement("BRK-68")
 class RulesOfUseTest {
 
   private static final LocalTime EIGHT = LocalTime.of(8, 0);

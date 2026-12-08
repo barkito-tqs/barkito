@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.alerts;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.lang.reflect.Type;
 import java.net.URI;
 import java.util.Map;
@@ -34,6 +35,7 @@ import pt.ua.tqs.barkito.bdd.DevTokens;
  * US-24, US-30: an operator signed in over WebSocket gets the operator alerts and the dashboard
  * changes; another role cannot subscribe to them.
  */
+@Requirement("BRK-66")
 class OperatorAlertsWebSocketIT extends ApiIntegrationTest {
 
   private static final String OPERATOR_ALERTS = "/topic/operator/alerts";
@@ -80,6 +82,7 @@ class OperatorAlertsWebSocketIT extends ApiIntegrationTest {
 
   /** US-30: the body the web UI reads to know what to reload. */
   @Test
+  @Requirement("BRK-72")
   void anOperatorIsToldWhatChangedOnTheDashboard() throws Exception {
     StompSession session = connectAs(Role.OPERATOR);
     session.subscribe(OPERATOR_DASHBOARD, new Collector());
