@@ -9,7 +9,9 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import pt.ua.tqs.barkito.fleet.models.ProblemCategory;
 import pt.ua.tqs.barkito.rules.models.OperatingHours;
 
 /**
@@ -53,6 +55,14 @@ public class Ticket {
   @Column(name = "overdue_at")
   private Instant overdueAt;
 
+  /** US-38: what the end user reported when ending a trip, null when nobody did. */
+  @Enumerated(EnumType.STRING)
+  @Column(name = "reported_category")
+  private ProblemCategory reportedCategory;
+
+  @Column(name = "reported_note")
+  private String reportedNote;
+
   protected Ticket() {}
 
   public Ticket(
@@ -95,6 +105,21 @@ public class Ticket {
         policy.dueAt(openedAt, hours, zone),
         policy.onSiteDueAt(openedAt).orElse(null),
         null);
+  }
+
+  /**
+   * US-38: keeps what the end user reported with the boat. A blank note counts as none; a later
+   * report replaces an earlier one.
+   */
+  public void reportProblem(ProblemCategory category, String note) {
+    this.reportedCategory = Objects.requireNonNull(category);
+    this.reportedNote = note == null || note.isBlank() ? null : note.strip();
+  }
+
+  /** US-38: the problem the end user reported, empty when nobody did. */
+  public Optional<ReportedProblem> reportedProblem() {
+    return Optional.ofNullable(reportedCategory)
+        .map(category -> new ReportedProblem(category, reportedNote));
   }
 
   public UUID id() {

@@ -19,6 +19,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import pt.ua.tqs.barkito.accounts.adapter.security.SecuredWebMvcTestConfig;
 import pt.ua.tqs.barkito.accounts.models.Role;
+import pt.ua.tqs.barkito.fleet.models.ProblemCategory;
 import pt.ua.tqs.barkito.maintenance.application.TicketDetails;
 import pt.ua.tqs.barkito.maintenance.application.TicketService;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
@@ -99,5 +100,38 @@ class TicketControllerTest {
                 .content("{\"technicianId\": \"%s\"}".formatted(rui)))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.detail").value("A closed ticket cannot be reassigned."));
+  }
+
+  /** US-38: a REPAIR ticket shows what the end user reported, and nothing when they did not. */
+  @Test
+  void aRepairTicketShowsTheProblemTheUserReported() throws Exception {
+    Ticket reported = repairTicket();
+    reported.reportProblem(ProblemCategory.ENGINE, "Noisy");
+    Ticket silent = repairTicket();
+    when(ticketService.findAll())
+        .thenReturn(
+            List.of(
+                new TicketDetails(reported, "B-21", null, List.of()),
+                new TicketDetails(silent, "B-22", null, List.of())));
+
+    mockMvc
+        .perform(get("/api/v1/tickets").with(as(Role.OPERATOR)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].reportedProblem.category").value("ENGINE"))
+        .andExpect(jsonPath("$[0].reportedProblem.note").value("Noisy"))
+        .andExpect(jsonPath("$[1].reportedProblem").doesNotExist());
+  }
+
+  private static Ticket repairTicket() {
+    return new Ticket(
+        UUID.randomUUID(),
+        UUID.randomUUID(),
+        TicketType.REPAIR,
+        TicketStatus.OPEN,
+        null,
+        OPENED,
+        OPENED,
+        null,
+        null);
   }
 }

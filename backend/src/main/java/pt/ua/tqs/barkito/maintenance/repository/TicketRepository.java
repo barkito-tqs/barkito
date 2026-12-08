@@ -31,6 +31,9 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
   /** Whether the boat has a ticket of this type in this status. */
   boolean existsByBoatIdAndTypeAndStatus(UUID boatId, TicketType type, TicketStatus status);
 
+  /** US-38: the open ticket of this type of the boat; a boat has at most one per type. */
+  Optional<Ticket> findByBoatIdAndTypeAndStatus(UUID boatId, TicketType type, TicketStatus status);
+
   /**
    * The ticket, with its row locked until the transaction ends, so that a note and a closing of one
    * ticket cannot interleave.

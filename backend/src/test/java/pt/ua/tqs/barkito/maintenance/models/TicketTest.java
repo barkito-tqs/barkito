@@ -7,6 +7,10 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import pt.ua.tqs.barkito.fleet.models.ProblemCategory;
 import pt.ua.tqs.barkito.rules.models.OperatingHours;
 
 class TicketTest {
@@ -166,5 +170,55 @@ class TicketTest {
 
     assertThatThrownBy(() -> closed.reassignTo(UUID.randomUUID()))
         .isInstanceOf(TicketActionRefusedException.class);
+  }
+
+  // --- US-38: the problem the end user reported ---
+
+  private static Ticket aRepairTicket() {
+    return Ticket.open(
+        UUID.randomUUID(),
+        TicketType.REPAIR,
+        null,
+        TEN_AM,
+        MaintenanceRules.DEFAULT.slaPolicyFor(TicketType.REPAIR),
+        OperatingHours.DEFAULT,
+        ZONE);
+  }
+
+  @Test
+  void aNewTicketHasNoReportedProblem() {
+    assertThat(aRepairTicket().reportedProblem()).isEmpty();
+  }
+
+  @Test
+  void aReportedProblemIsKept() {
+    Ticket ticket = aRepairTicket();
+
+    ticket.reportProblem(ProblemCategory.ENGINE, "Noisy when it speeds up");
+
+    assertThat(ticket.reportedProblem())
+        .contains(new ReportedProblem(ProblemCategory.ENGINE, "Noisy when it speeds up"));
+  }
+
+  @ParameterizedTest
+  @NullSource
+  @ValueSource(strings = {"", "   "})
+  void aBlankNoteIsNoNote(String note) {
+    Ticket ticket = aRepairTicket();
+
+    ticket.reportProblem(ProblemCategory.HULL, note);
+
+    assertThat(ticket.reportedProblem()).contains(new ReportedProblem(ProblemCategory.HULL, null));
+  }
+
+  @Test
+  void aLaterReportReplacesTheEarlierOne() {
+    Ticket ticket = aRepairTicket();
+    ticket.reportProblem(ProblemCategory.ENGINE, "Noisy");
+
+    ticket.reportProblem(ProblemCategory.BATTERY, "Drains fast");
+
+    assertThat(ticket.reportedProblem())
+        .contains(new ReportedProblem(ProblemCategory.BATTERY, "Drains fast"));
   }
 }
