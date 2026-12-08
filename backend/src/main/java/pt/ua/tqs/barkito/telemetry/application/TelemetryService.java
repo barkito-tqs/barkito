@@ -1,10 +1,13 @@
 package pt.ua.tqs.barkito.telemetry.application;
 
+import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.distribution.ValueAtPercentile;
 import jakarta.annotation.PostConstruct;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -23,7 +26,18 @@ public class TelemetryService {
   /** Time from the reading's timestamp to the boat's update; its p95 must stay under 2 s (SLO3). */
   static final String LAG_METRIC = "barkito.telemetry.lag";
 
+  /**
+   * BRK-1264: the p95 of the lag as a gauge of its own. The in-memory registry creates it for the
+   * timer's published percentile, and registering the same id again returns that gauge; the
+   * Prometheus registry publishes the percentile in the scrape but creates no such gauge, and this
+   * one keeps {@code /actuator/metrics/barkito.telemetry.lag.percentile?tag=phi:0.95} (SLO3)
+   * working with any registry.
+   */
+  static final String LAG_PERCENTILE_METRIC = LAG_METRIC + ".percentile";
+
   private static final double LAG_PERCENTILE = 0.95;
+  private static final String PERCENTILE_TAG = "phi";
+  private static final String LAG_BASE_UNIT = "seconds";
   private static final Logger LOG = LoggerFactory.getLogger(TelemetryService.class);
 
   private final TelemetrySource source;
@@ -43,6 +57,19 @@ public class TelemetryService {
     this.boats = boats;
     this.clock = clock;
     this.lag = Timer.builder(LAG_METRIC).publishPercentiles(LAG_PERCENTILE).register(meters);
+    Gauge.builder(LAG_PERCENTILE_METRIC, lag, this::lagAtPercentile)
+        .tag(PERCENTILE_TAG, String.valueOf(LAG_PERCENTILE))
+        .baseUnit(LAG_BASE_UNIT)
+        .register(meters);
+  }
+
+  private double lagAtPercentile(Timer timer) {
+    for (ValueAtPercentile value : timer.takeSnapshot().percentileValues()) {
+      if (value.percentile() == LAG_PERCENTILE) {
+        return value.value(TimeUnit.SECONDS);
+      }
+    }
+    return Double.NaN;
   }
 
   @PostConstruct

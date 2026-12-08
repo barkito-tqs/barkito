@@ -8,8 +8,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.prometheusmetrics.PrometheusConfig;
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -148,5 +151,24 @@ class TelemetryServiceTest {
     service.accept("nonsense");
 
     assertThat(meters.get(LAG_METRIC).timer().count()).isZero();
+  }
+
+  /**
+   * BRK-1264: the Prometheus registry creates no percentile gauge for the timer, so the service
+   * registers the p95 itself, for {@code /actuator/metrics} (SLO3).
+   */
+  @Test
+  void theP95OfTheLagIsAGaugeEvenWithThePrometheusRegistry() {
+    PrometheusMeterRegistry prometheus = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+    TelemetryService prometheusService =
+        new TelemetryService(source, parser, boats, prometheus, clock);
+    when(parser.parse(PAYLOAD))
+        .thenReturn(Optional.of(new TelemetryReading("B-16", SENT_AT, STATUS)));
+    when(boats.recordStatus("B-16", STATUS)).thenReturn(Optional.of(mock(Boat.class)));
+
+    prometheusService.accept(PAYLOAD);
+
+    Gauge p95 = prometheus.get(TelemetryService.LAG_PERCENTILE_METRIC).tag("phi", "0.95").gauge();
+    assertThat(p95.value()).isPositive();
   }
 }
