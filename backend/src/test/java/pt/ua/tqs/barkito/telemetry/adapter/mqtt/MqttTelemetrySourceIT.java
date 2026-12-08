@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.telemetry.adapter.mqtt;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import pt.ua.tqs.barkito.MosquittoTestcontainer;
 
 /** Telemetry the simulator publishes on a real Mosquitto broker reaches Barkito (BRK-1263). */
+@Requirement("BRK-45")
 class MqttTelemetrySourceIT {
 
   private static final int QOS_AT_LEAST_ONCE = 1;

@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.trips.adapter.mqtt;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -28,6 +29,7 @@ import tools.jackson.databind.ObjectMapper;
  * Lock and unlock commands go to the boat over a real Mosquitto broker, and its response decides
  * the outcome (BRK-1263). A test client stands in for the simulator.
  */
+@Requirement("BRK-53")
 class MqttBoatControlIT {
 
   private static final Instant NOW = Instant.parse("2026-12-04T10:00:00Z");
@@ -119,6 +121,7 @@ class MqttBoatControlIT {
   }
 
   @Test
+  @Requirement("BRK-52")
   void anUnlockGoesToItsOwnTopic() throws Exception {
     theSimulatorAnswers("COMPLETED", null);
 

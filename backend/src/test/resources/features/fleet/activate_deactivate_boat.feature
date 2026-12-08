@@ -15,7 +15,7 @@ Feature: Activate and deactivate a boat
       | B-30 | 29      | CHARGING  |
       | B-31 | 30      | AVAILABLE |
 
-  @BR19
+  @BR19 @BRK-1698
   Scenario: An activated boat is moored in the berth the operator chose
     Given the boat "B-41" is in the state "INACTIVE"
     And telemetry reports the boat "B-41" at its dock and plugged in with 80 % battery
@@ -23,7 +23,7 @@ Feature: Activate and deactivate a boat
     Then the boat "B-41" is now in the state "AVAILABLE"
     And the boat "B-41" is moored in the berth the operator chose
 
-  @BR19
+  @BR19 @BRK-1699
   Scenario Outline: A boat is not activated in a berth that cannot take it
     Given the boat "<code>" is in the state "INACTIVE"
     And telemetry reports the boat "<code>" at its dock and plugged in with 80 % battery

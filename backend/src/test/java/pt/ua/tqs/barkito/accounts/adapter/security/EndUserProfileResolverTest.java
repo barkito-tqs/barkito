@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +26,7 @@ import pt.ua.tqs.barkito.accounts.models.Role;
 /** The end user's profile comes from the token and is registered on the first request. */
 @WebMvcTest(EndUserProfileResolverTest.ProbeController.class)
 @Import({SecuredWebMvcTestConfig.class, EndUserProfileResolverTest.ProbeController.class})
+@Requirement("BRK-47")
 class EndUserProfileResolverTest {
 
   private static final String PATH = "/api/v1/payment-method";

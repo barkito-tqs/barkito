@@ -3,12 +3,14 @@ package pt.ua.tqs.barkito.maintenance.models;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import pt.ua.tqs.barkito.rules.models.OperatingHours;
 
+@Requirement("BRK-58")
 class TicketTest {
 
   private static final ZoneId ZONE = ZoneId.of("Europe/Lisbon");
@@ -87,6 +89,7 @@ class TicketTest {
   }
 
   @Test
+  @Requirement("BRK-59")
   void closingATicketRecordsTheClosingTime() {
     Ticket ticket =
         Ticket.open(
@@ -107,6 +110,7 @@ class TicketTest {
   }
 
   @Test
+  @Requirement("BRK-59")
   void aClosedTicketCannotBeClosedAgain() {
     Ticket closed =
         Ticket.open(
@@ -123,6 +127,7 @@ class TicketTest {
   }
 
   @Test
+  @Requirement("BRK-66")
   void aTicketClosedAtItsDeadlineMeetsTheSlaAndOneSecondLaterIsOverdue() {
     Instant deadline = Instant.parse("2026-11-26T12:00:00Z");
     Ticket onTime = charge();
@@ -137,6 +142,7 @@ class TicketTest {
   }
 
   @Test
+  @Requirement("BRK-66")
   void anOpenTicketIsMarkedOverdueOnlyOnceAfterItsDeadline() {
     Ticket ticket = charge();
     Instant deadline = ticket.dueAt();
@@ -160,6 +166,7 @@ class TicketTest {
   }
 
   @Test
+  @Requirement("BRK-60")
   void aClosedTicketCannotBeReassigned() {
     Ticket closed = charge();
     closed.close(TEN_AM);

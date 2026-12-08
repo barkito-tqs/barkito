@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.trips.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +29,7 @@ import pt.ua.tqs.barkito.trips.models.TripStatus;
 
 @DataJpaTest
 @ImportTestcontainers(PostgresTestcontainer.class)
+@Requirement("BRK-52")
 class TripRepositoryIT {
 
   private static final Instant TEN_O_CLOCK = Instant.parse("2026-11-30T10:00:00Z");
@@ -119,6 +121,7 @@ class TripRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-53")
   void storesWhereAndWhenATripEndedAndItsPrice() {
     Berth berth = berths.saveAndFlush(Berth.create(dock.id(), 1));
     Trip trip = aTripOf(customer);

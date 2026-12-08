@@ -58,7 +58,7 @@ Always:
 - [ ] Coverage on new code is at least 80%.
 - [ ] CI and the quality gate are green.
 - [ ] The PR is approved by another member.
-- [ ] The story is linked to its tests in Xray (PM5).
+- [ ] The story is linked to its tests in Xray (PM5): each Gherkin scenario carries the key of its Cucumber Test (`@BRK-n`), and each unit or integration test that covers the story carries `@Requirement("BRK-n")`, on the class when the whole class covers that story.
 - [ ] Documentation and API docs are updated, if applicable.
 
 Depending on the story:
