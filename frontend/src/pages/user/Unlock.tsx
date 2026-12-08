@@ -117,6 +117,7 @@ export function Unlock() {
   const [cameraNote, setCameraNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const codeRef = useRef<HTMLInputElement>(null);
+  const unlockButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -149,6 +150,17 @@ export function Unlock() {
     } finally {
       setBusy(false);
     }
+  }
+
+  /**
+   * A read QR code only fills in the code: the user still confirms the people on board (BR4)
+   * before the boat is unlocked and the trip starts to cost.
+   */
+  function fillScannedCode(value: string) {
+    setError(null);
+    setCode(value);
+    setMode('code');
+    window.requestAnimationFrame(() => unlockButtonRef.current?.focus());
   }
 
   function onSubmit(event: FormEvent) {
@@ -225,7 +237,7 @@ export function Unlock() {
                 </button>
               </Alert>
             ) : (
-              <QrScanner onCode={(value) => void submit(value)} onUnavailable={setCameraNote} />
+              <QrScanner onCode={fillScannedCode} onUnavailable={setCameraNote} />
             )
           ) : null}
 
@@ -258,7 +270,12 @@ export function Unlock() {
               )}
             </div>
             <PassengerField value={passengers} onChange={setPassengers} />
-            <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy}>
+            <button
+              ref={unlockButtonRef}
+              type="submit"
+              className="btn btn-primary btn-lg btn-block"
+              disabled={busy}
+            >
               {busy ? 'Unlocking…' : 'Unlock and Start Trip'}
             </button>
           </form>

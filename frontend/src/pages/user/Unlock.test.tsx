@@ -156,6 +156,55 @@ describe('unlocking a boat with its QR code (US-12)', () => {
     ).toBeInTheDocument();
   });
 
+  describe('scanning the QR code', () => {
+    /** A camera and a QR reader that finds the code at once, as Chrome on Android would. */
+    function aCameraThatReads(rawValue: string) {
+      vi.stubGlobal(
+        'BarcodeDetector',
+        class {
+          detect() {
+            return Promise.resolve([{ rawValue }]);
+          }
+        },
+      );
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: { getUserMedia: () => Promise.resolve({ getTracks: () => [] }) },
+      });
+      vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    }
+
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, 'mediaDevices');
+      vi.restoreAllMocks();
+    });
+
+    it('fills in the code it reads and waits for the user to confirm', async () => {
+      const fetchMock = theApi({});
+      aCameraThatReads('722692');
+      openUnlock();
+
+      expect(await screen.findByDisplayValue('722692')).toBeInTheDocument();
+      expect(unlockRequestsOf(fetchMock)).toHaveLength(0);
+      expect(screen.queryByText('My trip page')).not.toBeInTheDocument();
+    });
+
+    it('unlocks with the code it read once the user confirms the passengers', async () => {
+      const fetchMock = theApi({});
+      aCameraThatReads('722692');
+      openUnlock();
+
+      await screen.findByDisplayValue('722692');
+      fireEvent.click(screen.getByRole('button', { name: 'One person more' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Unlock and Start Trip' }));
+
+      expect(await screen.findByText('My trip page')).toBeInTheDocument();
+      expect(unlockRequestsOf(fetchMock)[0][1]?.body).toBe(
+        JSON.stringify({ unlockCode: '722692', passengers: 2 }),
+      );
+    });
+  });
+
   it('never lists the codes of the boats', async () => {
     theApi({});
     openUnlock();
