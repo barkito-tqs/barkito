@@ -43,7 +43,10 @@ class SecurityConfig {
                         "/actuator/health/**",
                         "/v3/api-docs/**",
                         "/swagger-ui/**",
-                        "/swagger-ui.html")
+                        "/swagger-ui.html",
+                        // BRK-1264: Prometheus scrapes this inside the Compose network and nginx
+                        // never proxies /actuator, so it needs no token
+                        "/actuator/prometheus")
                     .permitAll()
                     // SLO3: the admin reads the metrics, where the telemetry lag is published
                     .requestMatchers("/actuator/metrics", "/actuator/metrics/**")

@@ -15,6 +15,8 @@ while IFS= read -r line || [ -n "$line" ]; do
   [[ "$line" =~ ^([A-Z_][A-Z0-9_]*)=(.*)$ ]] || { echo "Malformed line in $env_file: $line" >&2; exit 1; }
   export "${BASH_REMATCH[1]}=${BASH_REMATCH[2]}"
 done < "$env_file"
+# Compose refuses a missing one too, but only after the checks below; this fails first and says where.
+: "${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in $env_file}"
 public_url=${BARKITO_PUBLIC_URL:-https://deti-tqs-03.ua.pt}
 public_url=${public_url%/}
 https_port=${BARKITO_HTTPS_PORT:-443}
@@ -93,6 +95,14 @@ status=$(curl --silent --show-error --insecure --output /dev/null --write-out '%
   "$web/api/v1/docks")
 [ "$status" = 401 ] \
   || { echo "Smoke test: GET /api/v1/docks without a token answered $status, not 401" >&2; exit 1; }
+# Grafana is public behind its own login; its health endpoint needs none.
+curl --fail --silent --show-error --insecure --retry 10 --retry-connrefused --retry-delay 3 \
+  --output /dev/null "$web/grafana/api/health" \
+  || { echo "Smoke test: GET /grafana/api/health did not answer 200" >&2; exit 1; }
+# The metrics have no auth, so they must not be public; the SPA answers 200, hence the body is checked.
+metrics=$(curl --silent --show-error --insecure "$web/actuator/prometheus")
+! grep --quiet "jvm_" <<< "$metrics" \
+  || { echo "Smoke test: /actuator/prometheus is reachable through the web" >&2; exit 1; }
 
 trap - EXIT
 docker image prune --force > /dev/null
