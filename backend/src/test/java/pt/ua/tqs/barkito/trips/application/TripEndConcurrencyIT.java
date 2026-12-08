@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.trips.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -44,6 +45,7 @@ import pt.ua.tqs.barkito.trips.repository.TripRepository;
  */
 @SpringBootTest(properties = OvertimeWarningJob.ENABLED + "=false")
 @ImportTestcontainers(PostgresTestcontainer.class)
+@Requirement("BRK-53")
 class TripEndConcurrencyIT {
 
   private static final int USERS = 5;

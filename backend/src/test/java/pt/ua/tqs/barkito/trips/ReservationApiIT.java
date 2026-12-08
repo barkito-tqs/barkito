@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.trips;
 
 import static org.hamcrest.Matchers.equalTo;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
@@ -11,6 +12,7 @@ import pt.ua.tqs.barkito.ApiIntegrationTest;
 import pt.ua.tqs.barkito.accounts.models.Role;
 
 /** US-10 and US-11 over HTTP: an end user reserves a boat and cancels the reservation. */
+@Requirement("BRK-50")
 class ReservationApiIT extends ApiIntegrationTest {
 
   private String reserve(String user, UUID boat) {
@@ -48,6 +50,7 @@ class ReservationApiIT extends ApiIntegrationTest {
   }
 
   @Test
+  @Requirement("BRK-51")
   void cancellingPaysTheStartedMinutesAndFreesTheBoat() {
     String user = newEndUser();
     saveCard(user);
@@ -113,6 +116,7 @@ class ReservationApiIT extends ApiIntegrationTest {
   }
 
   @Test
+  @Requirement("BRK-51")
   void aUserCannotCancelSomeoneElsesReservation() {
     String owner = newEndUser();
     String other = newEndUser();
@@ -140,11 +144,13 @@ class ReservationApiIT extends ApiIntegrationTest {
   }
 
   @Test
+  @Requirement("BRK-41")
   void reservationsNeedAToken() {
     anonymous().get("/api/v1/reservations/current").then().statusCode(401);
   }
 
   @Test
+  @Requirement("BRK-41")
   void anOperatorCannotReserve() {
     as(Role.OPERATOR)
         .body(Map.of("boatId", UUID.randomUUID()))

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -53,6 +54,7 @@ import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
 import pt.ua.tqs.barkito.trips.repository.TripRepository;
 
 @ExtendWith(MockitoExtension.class)
+@Requirement("BRK-50")
 class ReservationServiceTest {
 
   private static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");
@@ -150,6 +152,7 @@ class ReservationServiceTest {
   }
 
   @Test
+  @Requirement("BRK-57")
   void cancellingRecordsTheHoldFeeForPaymentsToCharge() {
     Reservation active =
         Reservation.start(
@@ -299,6 +302,7 @@ class ReservationServiceTest {
   }
 
   @Test
+  @Requirement("BRK-51")
   void oneExpiredReservationDoesNotBlock() {
     boatExists(standard);
     when(reservations.findByCustomerIdAndStatusOrderByEndedAtDesc(
@@ -309,6 +313,7 @@ class ReservationServiceTest {
   }
 
   @Test
+  @Requirement("BRK-51")
   void twoExpiredWithin24HoursTheLatestTodayBlockUntilMidnight() {
     boatExists(standard);
     when(reservations.findByCustomerIdAndStatusOrderByEndedAtDesc(
@@ -320,6 +325,7 @@ class ReservationServiceTest {
   }
 
   @Test
+  @Requirement("BRK-51")
   void twoExpiredYesterdayNoLongerBlock() {
     boatExists(standard);
     when(reservations.findByCustomerIdAndStatusOrderByEndedAtDesc(
@@ -333,6 +339,7 @@ class ReservationServiceTest {
   }
 
   @Test
+  @Requirement("BRK-51")
   void twoExpiredMoreThan24HoursApartDoNotBlock() {
     boatExists(standard);
     when(reservations.findByCustomerIdAndStatusOrderByEndedAtDesc(
@@ -358,6 +365,7 @@ class ReservationServiceTest {
 
   @ParameterizedTest(name = "closing 20:00, at {0} -> accepted {1}")
   @CsvSource({"19:45, true", "19:46, false"})
+  @Requirement("BRK-68")
   void reservationsCloseOneHoldBeforeTheClosingTheClientSet(String time, boolean accepted) {
     when(rulesOfUse.current())
         .thenReturn(
@@ -377,6 +385,7 @@ class ReservationServiceTest {
   }
 
   @Test
+  @Requirement("BRK-68")
   void theMinimumAgeIsTheOneTheClientSet() {
     when(rulesOfUse.current())
         .thenReturn(

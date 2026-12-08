@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.trips.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Instant;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,7 @@ import pt.ua.tqs.barkito.accounts.models.Customer;
 import pt.ua.tqs.barkito.trips.models.CustomerProfile;
 
 @ExtendWith(MockitoExtension.class)
+@Requirement("BRK-47")
 class AccountsCustomerProfilesTest {
 
   private static final String SUBJECT = "6f1c2a52-0000-4000-8000-000000000001";

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -49,6 +50,7 @@ import pt.ua.tqs.barkito.trips.repository.TripRepository;
 
 /** US-13: ending a trip at a dock. */
 @ExtendWith(MockitoExtension.class)
+@Requirement("BRK-53")
 class TripServiceTest {
 
   private static final String CUSTOMER = "user-1";
@@ -170,6 +172,7 @@ class TripServiceTest {
   }
 
   @Test
+  @Requirement("BRK-56")
   void aTripFromAReservationSettlesItsPricePlusTheHoldFee() {
     Reservation reservation = Reservation.start(CUSTOMER, boat.id(), BoatType.STANDARD, UNLOCKED);
     reservation.convert(UNLOCKED.plusSeconds(260));
