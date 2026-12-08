@@ -2,7 +2,7 @@ package pt.ua.tqs.barkito.fleet.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -23,6 +23,7 @@ import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStateChanged;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
+import pt.ua.tqs.barkito.fleet.models.BoatStatusRecorded;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
@@ -68,19 +69,32 @@ class BoatServiceEventsTest {
 
     service.recordStatus("B-07", reading(List.of("MOTOR_OVERHEAT")));
 
-    ArgumentCaptor<BoatStateChanged> event = ArgumentCaptor.forClass(BoatStateChanged.class);
-    verify(events).publishEvent(event.capture());
-    assertThat(event.getValue().boat().state()).isEqualTo(BoatState.REPAIR_REQUIRED);
-    assertThat(event.getValue().previousState()).isEqualTo(BoatState.AVAILABLE);
+    assertThat(published())
+        .filteredOn(BoatStateChanged.class::isInstance)
+        .map(BoatStateChanged.class::cast)
+        .singleElement()
+        .satisfies(
+            change -> {
+              assertThat(change.boat().state()).isEqualTo(BoatState.REPAIR_REQUIRED);
+              assertThat(change.previousState()).isEqualTo(BoatState.AVAILABLE);
+            });
   }
 
+  /** US-30: the reading is still published, so the operator dashboard shows its battery level. */
   @Test
-  void aReadingThatKeepsTheStatePublishesNothing() {
+  void aReadingThatKeepsTheStatePublishesOnlyTheReading() {
     when(boats.findByCode("B-07")).thenReturn(Optional.of(boatIn(BoatState.AVAILABLE)));
 
     service.recordStatus("B-07", reading(List.of()));
 
-    verify(events, never()).publishEvent(any());
+    assertThat(published()).singleElement().isInstanceOf(BoatStatusRecorded.class);
+  }
+
+  /** Every event the service published, in order. */
+  private List<Object> published() {
+    ArgumentCaptor<Object> event = ArgumentCaptor.forClass(Object.class);
+    verify(events, atLeastOnce()).publishEvent(event.capture());
+    return event.getAllValues();
   }
 
   @Test

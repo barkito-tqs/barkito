@@ -36,6 +36,7 @@ import pt.ua.tqs.barkito.fleet.models.BoatTransitionRefusedException;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.payments.models.DepositDeclinedException;
 import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
+import pt.ua.tqs.barkito.rules.models.RulesOfUse;
 import pt.ua.tqs.barkito.trips.application.ActiveBoatExistsException;
 import pt.ua.tqs.barkito.trips.application.BoatNotBookableException;
 import pt.ua.tqs.barkito.trips.application.BoatReservedException;
@@ -49,7 +50,6 @@ import pt.ua.tqs.barkito.trips.application.UnlockRefusedException;
 import pt.ua.tqs.barkito.trips.application.UnlockService;
 import pt.ua.tqs.barkito.trips.models.ReservationExpiredException;
 import pt.ua.tqs.barkito.trips.models.Trip;
-import pt.ua.tqs.barkito.trips.models.TripRules;
 import pt.ua.tqs.barkito.trips.port.BoatCommandRejectedException;
 import pt.ua.tqs.barkito.trips.port.BoatCommandTimeoutException;
 
@@ -125,7 +125,7 @@ class TripControllerTest {
             boat.id(),
             BoatType.STANDARD,
             Instant.EPOCH,
-            TripRules.DEFAULT.maxMinutes(),
+            RulesOfUse.DEFAULT.maxTripMinutes(),
             1);
     when(trips.endCurrentTrip(CUSTOMER, BERTH)).thenReturn(new TripDetails(trip, boat));
 
@@ -144,7 +144,7 @@ class TripControllerTest {
             boat.id(),
             BoatType.STANDARD,
             Instant.EPOCH,
-            TripRules.DEFAULT.maxMinutes(),
+            RulesOfUse.DEFAULT.maxTripMinutes(),
             4);
     when(trips.endCurrentTrip(CUSTOMER, BERTH)).thenReturn(new TripDetails(trip, boat));
 
@@ -189,7 +189,7 @@ class TripControllerTest {
             boat.id(),
             BoatType.STANDARD,
             Instant.EPOCH,
-            TripRules.DEFAULT.maxMinutes(),
+            RulesOfUse.DEFAULT.maxTripMinutes(),
             1);
     when(trips.currentTrip(CUSTOMER)).thenReturn(Optional.of(new TripDetails(trip, boat)));
     when(docks.freeBerthsAt(dock)).thenReturn(List.of(new Berth(BERTH, dock, 2, true)));
@@ -218,7 +218,7 @@ class TripControllerTest {
             boat.id(),
             BoatType.STANDARD,
             Instant.EPOCH,
-            TripRules.DEFAULT.maxMinutes(),
+            RulesOfUse.DEFAULT.maxTripMinutes(),
             1);
     when(trips.currentTrip(CUSTOMER)).thenReturn(Optional.of(new TripDetails(trip, boat)));
 
@@ -255,7 +255,7 @@ class TripControllerTest {
             boat.id(),
             BoatType.STANDARD,
             Instant.EPOCH,
-            TripRules.DEFAULT.maxMinutes(),
+            RulesOfUse.DEFAULT.maxTripMinutes(),
             2);
     when(unlocks.unlock(CUSTOMER, "722692", 2)).thenReturn(new TripDetails(trip, boat));
 
@@ -276,7 +276,7 @@ class TripControllerTest {
             boat.id(),
             BoatType.STANDARD,
             Instant.EPOCH,
-            TripRules.DEFAULT.maxMinutes(),
+            RulesOfUse.DEFAULT.maxTripMinutes(),
             2);
     when(unlocks.unlock(CUSTOMER, "722692", 2)).thenReturn(new TripDetails(trip, boat));
 

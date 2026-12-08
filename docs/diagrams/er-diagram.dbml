@@ -50,7 +50,7 @@ Table boat {
   state varchar [not null, note: 'one of the 10 lifecycle states (3.3)']
   home_dock_id uuid [not null, ref: > dock.id]
   berth_id uuid [note: 'DEVIATION: plain index (boat_berth), no FK and no unique constraint. It copies the last telemetry reading, which is stored even when its berth is unknown or reported by another boat. Null on the canal. BR14 (one boat per berth) is checked when a trip ends: US-14, whose migration may add the constraint']
-  unlock_code varchar(6) [not null, unique, note: 'US-12 (V16): six digits printed below the QR code, which holds them too; never sent to end users']
+  unlock_code varchar(6) [not null, unique, note: 'US-12 (V17): six digits printed below the QR code, which holds them too; never sent to end users']
   battery_level int [note: 'DEVIATION: nullable, null until the first reading. BR5 BR7']
   plugged_in boolean [note: 'DEVIATION: nullable, null until the first reading']
   latitude double precision [note: 'DEVIATION: double precision']
@@ -113,7 +113,7 @@ Table trip { // V7__trip.sql (US-13); DEVIATION: see er-diagram.md for the colum
   end_dock_id uuid [ref: > dock.id, note: 'null while in progress']
   status varchar [not null, note: 'IN_PROGRESS, ENDED']
   end_reason varchar [note: 'AT_DOCK, ABANDONED, EMPTY_BATTERY, FAULT (BR15, BR16)']
-  passengers int [not null, note: 'BR4 (V16): at least 1, at most the capacity of the boat type']
+  passengers int [not null, note: 'BR4 (V17): at least 1, at most the capacity of the boat type']
   started_at timestamptz [not null]
   ended_at timestamptz
   max_duration_minutes int [not null, note: 'rules in force at the start (US-26)']
@@ -190,28 +190,28 @@ Table ticket_note {
 }
 
 // ---------- Rules ----------
-Table usage_rules { // PLANNED: no table yet, added with US-26
+Table usage_rules { // V16 (US-26); DEVIATION: only id, max_trip_minutes, opens_at, closes_at, updated_at exist, the rest is PLANNED
   id uuid [pk, note: 'single row, set by the municipality']
   max_trip_minutes int [not null, default: 90, note: 'BR12']
   opens_at time [not null, default: '08:00', note: 'BR6']
   closes_at time [not null, default: '22:00', note: 'BR6']
-  reservation_hold_minutes int [not null, default: 15, note: 'BR8']
-  min_battery_percent int [not null, default: 30, note: 'BR5']
-  user_warn_battery_percent int [not null, default: 20, note: 'BR7']
-  operator_alert_battery_percent int [not null, default: 10, note: 'BR7']
-  max_open_tickets_per_technician int [not null, note: 'BR17']
+  reservation_hold_minutes int [not null, default: 15, note: 'BR8; PLANNED']
+  min_battery_percent int [not null, default: 30, note: 'BR5; PLANNED']
+  user_warn_battery_percent int [not null, default: 20, note: 'BR7; PLANNED']
+  operator_alert_battery_percent int [not null, default: 10, note: 'BR7; PLANNED']
+  max_open_tickets_per_technician int [not null, note: 'BR17; PLANNED']
   updated_at timestamptz [not null, note: 'new values apply to the next trips']
 }
 
-Table boat_type_rules { // PLANNED: no table yet, added with US-26
+Table boat_type_rules { // V16 (US-26); DEVIATION: only type_code and min_driver_age exist, the rest is PLANNED
   type_code varchar [pk, ref: - boat_type.code]
   min_driver_age int [not null, note: 'BR1: 18 / 21, set by the municipality']
-  unlock_fee_cents int [not null, note: 'BR11']
-  price_per_minute_cents int [not null, note: 'BR11']
-  overtime_per_minute_cents int [not null, note: 'BR12']
-  hold_fee_per_minute_cents int [not null, note: 'BR8']
-  deposit_cents int [not null, note: 'BR13']
-  recovery_fee_cents int [not null, note: 'BR15']
+  unlock_fee_cents int [not null, note: 'BR11; PLANNED']
+  price_per_minute_cents int [not null, note: 'BR11; PLANNED']
+  overtime_per_minute_cents int [not null, note: 'BR12; PLANNED']
+  hold_fee_per_minute_cents int [not null, note: 'BR8; PLANNED']
+  deposit_cents int [not null, note: 'BR13; PLANNED']
+  recovery_fee_cents int [not null, note: 'BR15; PLANNED']
 }
 
 // ---------- Extensions ----------

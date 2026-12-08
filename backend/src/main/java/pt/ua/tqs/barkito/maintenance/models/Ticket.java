@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Objects;
 import java.util.UUID;
+import pt.ua.tqs.barkito.rules.models.OperatingHours;
 
 /**
  * Work for a Field Technician on one boat (US-21). The technician is null only when no Field

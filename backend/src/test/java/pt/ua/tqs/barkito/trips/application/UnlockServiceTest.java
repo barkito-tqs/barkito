@@ -38,12 +38,13 @@ import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.payments.application.DepositService;
 import pt.ua.tqs.barkito.payments.models.DepositDeclinedException;
+import pt.ua.tqs.barkito.rules.application.RulesService;
+import pt.ua.tqs.barkito.rules.models.RulesOfUse;
 import pt.ua.tqs.barkito.trips.models.CustomerProfile;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.ReservationExpiredException;
 import pt.ua.tqs.barkito.trips.models.ReservationStatus;
 import pt.ua.tqs.barkito.trips.models.Trip;
-import pt.ua.tqs.barkito.trips.models.TripRules;
 import pt.ua.tqs.barkito.trips.models.TripStatus;
 import pt.ua.tqs.barkito.trips.port.BoatCommandRejectedException;
 import pt.ua.tqs.barkito.trips.port.BoatCommandTimeoutException;
@@ -73,9 +74,11 @@ class UnlockServiceTest {
   @Mock private DepositService deposits;
   @Mock private BoatControl boatControl;
   @Mock private UnlockAttempts attempts;
+  @Mock private RulesService rulesOfUse;
 
   @BeforeEach
   void anEligibleAdultAndNoActiveBoat() {
+    lenient().when(rulesOfUse.current()).thenReturn(RulesOfUse.DEFAULT);
     lenient()
         .when(profiles.profileOf(CUSTOMER))
         .thenReturn(new CustomerProfile(LocalDate.of(1990, 1, 1)));
@@ -102,7 +105,7 @@ class UnlockServiceTest {
         profiles,
         deposits,
         boatControl,
-        TripRules.DEFAULT,
+        rulesOfUse,
         attempts,
         Clock.fixed(now.toInstant(), LISBON));
   }
@@ -272,7 +275,7 @@ class UnlockServiceTest {
                     UUID.randomUUID(),
                     BoatType.STANDARD,
                     TODAY.atTime(9, 30).atZone(LISBON).toInstant(),
-                    TripRules.DEFAULT.maxMinutes(),
+                    RulesOfUse.DEFAULT.maxTripMinutes(),
                     1)));
 
     assertThatThrownBy(() -> serviceAt("10:00").unlock(CUSTOMER, CODE, 1))
@@ -308,7 +311,7 @@ class UnlockServiceTest {
                     UUID.randomUUID(),
                     BoatType.STANDARD,
                     TODAY.atTime(9, 30).atZone(LISBON).toInstant(),
-                    TripRules.DEFAULT.maxMinutes(),
+                    RulesOfUse.DEFAULT.maxTripMinutes(),
                     1)));
 
     assertThatThrownBy(() -> serviceAt("10:00").unlock(CUSTOMER, CODE, 1))

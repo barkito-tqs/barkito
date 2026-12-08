@@ -18,13 +18,14 @@ import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
-import pt.ua.tqs.barkito.maintenance.models.OperatingHours;
 import pt.ua.tqs.barkito.payments.application.DepositService;
+import pt.ua.tqs.barkito.rules.application.RulesService;
+import pt.ua.tqs.barkito.rules.models.OperatingHours;
+import pt.ua.tqs.barkito.rules.models.RulesOfUse;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.ReservationExpiredException;
 import pt.ua.tqs.barkito.trips.models.ReservationStatus;
 import pt.ua.tqs.barkito.trips.models.Trip;
-import pt.ua.tqs.barkito.trips.models.TripRules;
 import pt.ua.tqs.barkito.trips.models.TripStatus;
 import pt.ua.tqs.barkito.trips.port.BoatControl;
 import pt.ua.tqs.barkito.trips.port.CustomerProfiles;
@@ -45,9 +46,6 @@ public class UnlockService {
   /** The unique index that holds one trip in progress per customer (BR3). */
   static final String ONE_TRIP_IN_PROGRESS_PER_CUSTOMER = "trip_one_in_progress_per_customer";
 
-  /** BR6: the boats operate 08:00 to 22:00 until the client sets other hours (US-26). */
-  private static final OperatingHours HOURS = OperatingHours.DEFAULT;
-
   /** Releases the whole deposit of a trip that never started. */
   private static final int NOTHING_DUE = 0;
 
@@ -59,7 +57,7 @@ public class UnlockService {
   private final CustomerProfiles profiles;
   private final DepositService deposits;
   private final BoatControl boatControl;
-  private final TripRules rules;
+  private final RulesService rulesOfUse;
   private final UnlockAttempts attempts;
   private final Clock clock;
 
@@ -75,7 +73,7 @@ public class UnlockService {
       CustomerProfiles profiles,
       DepositService deposits,
       BoatControl boatControl,
-      TripRules rules,
+      RulesService rulesOfUse,
       UnlockAttempts attempts,
       Clock clock) {
     this.boats = boats;
@@ -86,7 +84,7 @@ public class UnlockService {
     this.profiles = profiles;
     this.deposits = deposits;
     this.boatControl = boatControl;
-    this.rules = rules;
+    this.rulesOfUse = rulesOfUse;
     this.attempts = attempts;
     this.clock = clock;
   }
@@ -126,11 +124,12 @@ public class UnlockService {
     if (own.isEmpty() && !boat.isBookable()) {
       throw new BoatNotBookableException();
     }
-    checkRules(customerId, boat.type(), passengers, own.isPresent(), now);
+    RulesOfUse rules = rulesOfUse.current();
+    checkRules(customerId, boat.type(), passengers, own.isPresent(), now, rules);
 
     own.ifPresent(reservation -> convert(reservation, now));
     Boat unlocked = boats.unlock(boat.id());
-    Trip trip = startTrip(customerId, unlocked, own, now, passengers);
+    Trip trip = startTrip(customerId, unlocked, own, now, passengers, rules.maxTripMinutes());
     deposits.hold(customerId, trip.id(), unlocked.type());
     sendUnlock(trip, unlocked.code());
     return new TripDetails(trip, unlocked);
@@ -196,7 +195,12 @@ public class UnlockService {
 
   /** BR2, BR4 and BR6 always; BR1 only without a reservation, as reserving checked it. */
   private void checkRules(
-      String customerId, BoatType type, int passengers, boolean reserved, Instant now) {
+      String customerId,
+      BoatType type,
+      int passengers,
+      boolean reserved,
+      Instant now,
+      RulesOfUse rules) {
     try {
       customers.requireCanReserveOrUnlock(customerId);
     } catch (ReserveOrUnlockRefusedException e) {
@@ -204,20 +208,23 @@ public class UnlockService {
     }
     ZonedDateTime localNow = now.atZone(clock.getZone());
     if (!reserved
-        && profiles.profileOf(customerId).ageOn(localNow.toLocalDate()) < type.minimumAge()) {
+        && profiles.profileOf(customerId).ageOn(localNow.toLocalDate())
+            < rules.minDriverAge(type)) {
       throw new UnlockRefusedException(
           "BR1",
-          "You must be at least %d to unlock a %s boat.".formatted(type.minimumAge(), type.name()));
+          "You must be at least %d to unlock a %s boat."
+              .formatted(rules.minDriverAge(type), type.name()));
     }
     if (passengers > type.capacity()) {
       throw new UnlockRefusedException(
           "BR4", "A %s boat carries at most %d people.".formatted(type.name(), type.capacity()));
     }
     LocalTime minute = localNow.toLocalTime().truncatedTo(ChronoUnit.MINUTES);
-    if (minute.isBefore(HOURS.opensAt()) || !minute.isBefore(HOURS.closesAt())) {
+    OperatingHours hours = rules.operatingHours();
+    if (minute.isBefore(hours.opensAt()) || !minute.isBefore(hours.closesAt())) {
       throw new UnlockRefusedException(
           "BR6",
-          "Boats are unlocked from %s until %s.".formatted(HOURS.opensAt(), HOURS.closesAt()));
+          "Boats are unlocked from %s until %s.".formatted(hours.opensAt(), hours.closesAt()));
     }
   }
 
@@ -237,13 +244,16 @@ public class UnlockService {
   }
 
   private Trip startTrip(
-      String customerId, Boat boat, Optional<Reservation> own, Instant now, int passengers) {
+      String customerId,
+      Boat boat,
+      Optional<Reservation> own,
+      Instant now,
+      int passengers,
+      int maxMinutes) {
     Trip trip =
-        own.map(reservation -> Trip.start(reservation, now, rules.maxMinutes(), passengers))
+        own.map(reservation -> Trip.start(reservation, now, maxMinutes, passengers))
             .orElseGet(
-                () ->
-                    Trip.start(
-                        customerId, boat.id(), boat.type(), now, rules.maxMinutes(), passengers));
+                () -> Trip.start(customerId, boat.id(), boat.type(), now, maxMinutes, passengers));
     try {
       return trips.saveAndFlush(trip);
     } catch (DataIntegrityViolationException e) {

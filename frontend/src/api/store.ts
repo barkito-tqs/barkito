@@ -7,6 +7,7 @@ import type {
   Dock,
   Reservation,
   RetirementReason,
+  RulesOfUse,
   Technician,
   TechnicianTicket,
   Ticket,
@@ -16,7 +17,8 @@ import type {
 } from '../domain/types';
 import { toMapPoint } from '../domain/geo';
 import { ApiError, http } from './http';
-import type { OperatorAlert } from './alerts';
+import type { DashboardChange, OperatorAlert } from './alerts';
+import { getRulesOfUse, saveRulesOfUse } from './rules';
 import { BOATS, DOCKS, TECHNICIANS, USERS, seedTickets, seedTrips } from './mockData';
 
 /**
@@ -64,6 +66,8 @@ export interface State {
   /** Why the Field Technicians could not be loaded from the API, if they could not (US-39). */
   techniciansError: string | null;
   settings: Settings;
+  /** Why the rules of use could not be loaded from the API, if they could not (US-26). */
+  rulesOfUseError: string | null;
   notices: Notice[];
   /** Expired reservations per user, for BR9. */
   expiredReservations: Record<string, number[]>;
@@ -94,6 +98,7 @@ let state: State = {
     minAge: { ...RULES.minAge },
     slaHours: { TOW: 2, CHARGE: 2, RETURN: 4, REPAIR: 24 },
   },
+  rulesOfUseError: null,
   notices: [],
   expiredReservations: {},
   sentAlerts: {},
@@ -138,6 +143,30 @@ function notify(audience: Notice['audience'], tone: Notice['tone'], text: string
 export function receiveOperatorAlert(alert: OperatorAlert) {
   set({ notices: [...state.notices, notify('OPERATOR', 'danger', alert.message)] });
   if (alert.type === 'TICKET_OVERDUE') void loadTickets();
+}
+
+/** US-30: however many changes arrive, each part of the dashboard reloads at most once in this. */
+const DASHBOARD_RELOAD_MS = 1000;
+
+const DASHBOARD_RELOADS: Record<DashboardChange['what'], () => Promise<void>> = {
+  FLEET: () => loadBoats(),
+  TICKETS: () => loadTickets(),
+};
+
+const pendingReloads = new Set<DashboardChange['what']>();
+
+/**
+ * US-30: something on the operator dashboard changed. The part that changed reloads after a short
+ * wait; the changes that arrive meanwhile join that reload, so telemetry readings do not reload the
+ * fleet for each boat.
+ */
+export function receiveDashboardChange(change: DashboardChange) {
+  if (pendingReloads.has(change.what)) return;
+  pendingReloads.add(change.what);
+  setTimeout(() => {
+    pendingReloads.delete(change.what);
+    void DASHBOARD_RELOADS[change.what]();
+  }, DASHBOARD_RELOAD_MS);
 }
 
 /** A notice pushed by the backend to the signed-in audience, such as an overtime warning (BR12). */
@@ -557,12 +586,38 @@ export async function closeMyTicket(ticketId: string): Promise<TechnicianTicket>
 
 // ---------- Client manager (US-26 to US-28) ----------
 
-export function updateSettings(next: Settings) {
-  if (next.maxTripMinutes < 15)
-    throw new ApiError(400, 'The maximum trip duration must be at least 15 minutes.');
-  if (next.opensAt >= next.closesAt)
-    throw new ApiError(400, 'Closing time must be after opening time.');
-  set({ settings: next });
+function withRulesOfUse(rules: RulesOfUse): Settings {
+  return {
+    ...state.settings,
+    maxTripMinutes: rules.maxTripMinutes,
+    opensAt: rules.opensAt,
+    closesAt: rules.closesAt,
+    minAge: { ...rules.minDriverAge },
+  };
+}
+
+/** US-26: loads the rules of use in force into the settings the other screens read. */
+export async function loadRulesOfUse(): Promise<void> {
+  try {
+    const rules = await getRulesOfUse();
+    set({ settings: withRulesOfUse(rules), rulesOfUseError: null });
+  } catch (e) {
+    set({ rulesOfUseError: failedWith(e, 'The rules of use could not be loaded.') });
+  }
+}
+
+/**
+ * US-26: changes the rules of use. A refusal (400, or 422 for a value outside the limits) comes
+ * back as ApiError and leaves the settings as they were.
+ */
+export async function changeRulesOfUse(next: RulesOfUse): Promise<void> {
+  const rules = await saveRulesOfUse(next);
+  set({ settings: withRulesOfUse(rules), rulesOfUseError: null });
+}
+
+/** US-28 (mock until it is built): the SLA deadline of each ticket type, in hours. */
+export function updateSlaHours(slaHours: Record<TicketType, number>) {
+  set({ settings: { ...state.settings, slaHours } });
 }
 
 export function setBerthsInService(dockId: string, berthsInService: number) {
