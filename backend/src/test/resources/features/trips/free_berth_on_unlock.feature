@@ -12,13 +12,13 @@ Feature: Free the berth when a boat is unlocked
     And it is 10:00
     And the user has a saved payment method
 
-  @BR14
+  @BR14 @BRK-2875
   Scenario: The berth a boat leaves is free once it is unlocked
     When the user unlocks the boat "Q-01" with 1 passenger
     And the user looks at the free berths of each dock
     Then the dock "Quay" shows 2 free berths
 
-  @BR14
+  @BR14 @BRK-2876
   Scenario: A boat that does not open keeps its berth
     Given the boat "Q-01" does not answer the unlock command
     When the user unlocks the boat "Q-01" with 1 passenger
