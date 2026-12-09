@@ -452,6 +452,33 @@ class BoatTest {
     assertThat(boat.state()).isEqualTo(BoatState.IN_USE);
   }
 
+  /** A boat that ended its last trip in {@link #BERTH_IN_SERVICE}, AVAILABLE again. */
+  private static Boat mooredAvailableBoat() {
+    Boat boat = boatReporting(BoatState.IN_USE, false, FULL_BATTERY, List.of());
+    boat.endTrip(BERTH_IN_SERVICE.id(), false);
+    return boat;
+  }
+
+  @Test
+  @Requirement("BRK-2874")
+  void unlockingABoatFreesTheBerthItLeaves() {
+    Boat boat = mooredAvailableBoat();
+
+    boat.unlock();
+
+    assertThat(boat.berthId()).isEmpty();
+  }
+
+  @Test
+  @Requirement("BRK-2874")
+  void aBoatThatIsNotUnlockedKeepsItsBerth() {
+    Boat boat = mooredAvailableBoat();
+    boat.deactivate();
+
+    assertThatThrownBy(boat::unlock).isInstanceOf(BoatTransitionRefusedException.class);
+    assertThat(boat.berthId()).contains(BERTH_IN_SERVICE.id());
+  }
+
   @Test
   @Requirement("BRK-52")
   void anAvailableBoatBelowTheMinimumBatteryIsNotUnlocked() {

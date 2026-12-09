@@ -49,7 +49,7 @@ Table boat {
   type_code varchar [not null, ref: > boat_type.code]
   state varchar [not null, note: 'one of the 10 lifecycle states (3.3)']
   home_dock_id uuid [not null, ref: > dock.id]
-  berth_id uuid [note: 'DEVIATION: plain index (boat_berth), no FK and no unique constraint. It copies the last telemetry reading, which is stored even when its berth is unknown or reported by another boat. Null on the canal. BR14 (one boat per berth) is checked when a trip ends: US-14, whose migration may add the constraint']
+  berth_id uuid [note: 'DEVIATION: plain index (boat_berth), no FK and no unique constraint. It copies the last telemetry reading, which is stored even when its berth is unknown or reported by another boat. Null on the canal: it is cleared when the boat is unlocked (BRK-2874). BR14 (one boat per berth) is checked when a trip ends: US-14, whose migration may add the constraint']
   unlock_code varchar(6) [not null, unique, note: 'US-12 (V17): six digits printed below the QR code, which holds them too; never sent to end users']
   battery_level int [note: 'DEVIATION: nullable, null until the first reading. BR5 BR7']
   plugged_in boolean [note: 'DEVIATION: nullable, null until the first reading']
