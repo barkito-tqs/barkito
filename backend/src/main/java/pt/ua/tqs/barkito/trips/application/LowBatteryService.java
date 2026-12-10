@@ -78,44 +78,54 @@ public class LowBatteryService {
       return;
     }
     try {
-      transaction.executeWithoutResult(done -> check(boat, status.get()));
+      // The user is told only once the trip's mark is stored, so a failed commit cannot warn twice.
+      Optional<Warning> warning = transaction.execute(done -> check(boat, status.get()));
+      if (warning != null) {
+        warning.ifPresent(w -> notifier.lowBatteryWarning(w.customerId(), w.notice()));
+      }
     } catch (RuntimeException e) {
       LOG.error("Could not check the low battery of boat {}", boat.code(), e);
     }
   }
 
-  private void check(Boat boat, BoatStatus status) {
-    trips
+  private Optional<Warning> check(Boat boat, BoatStatus status) {
+    return trips
         .findLockedByBoatIdAndStatus(boat.id(), TripStatus.IN_PROGRESS)
-        .ifPresent(trip -> warn(trip, boat, status));
+        .flatMap(trip -> warn(trip, boat, status));
   }
 
-  private void warn(Trip trip, Boat boat, BoatStatus status) {
+  /**
+   * Marks the alerts the trip owes and publishes the operators' alert, which the alerts module
+   * sends after the commit; returns the end user's warning, to be sent after the commit too.
+   */
+  private Optional<Warning> warn(Trip trip, Boat boat, BoatStatus status) {
     int battery = status.batteryPercent();
     Destination destination = destination(trip, status.position());
     Set<BatteryAlert> due =
         trip.dueBatteryAlerts(battery, destination.advice() == DockAdvice.NEAREST_FULL);
     if (due.isEmpty()) {
-      return;
+      return Optional.empty();
     }
     Instant now = clock.instant();
     trip.markBatteryAlerts(due, now);
     trips.save(trip);
-    if (due.contains(BatteryAlert.USER)) {
-      notifier.lowBatteryWarning(
-          trip.customerId(),
-          new LowBatteryNotice(
-              trip.id(),
-              battery,
-              destination.advice(),
-              destination.dock(),
-              destination.freeBerths()));
-    }
     if (due.contains(BatteryAlert.OPERATOR)) {
       events.publishEvent(
           new OperatorAlert(
               AlertType.LOW_BATTERY, boat.id(), alertMessage(boat, battery, destination), now));
     }
+    if (!due.contains(BatteryAlert.USER)) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        new Warning(
+            trip.customerId(),
+            new LowBatteryNotice(
+                trip.id(),
+                battery,
+                destination.advice(),
+                destination.dock(),
+                destination.freeBerths())));
   }
 
   /**
@@ -149,4 +159,7 @@ public class LowBatteryService {
   }
 
   private record Destination(DockAdvice advice, String dock, long freeBerths) {}
+
+  /** The warning owed to an end user, sent once the trip's mark is committed. */
+  private record Warning(String customerId, LowBatteryNotice notice) {}
 }

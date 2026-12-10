@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -25,6 +25,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
 import pt.ua.tqs.barkito.alerts.models.AlertType;
 import pt.ua.tqs.barkito.alerts.models.OperatorAlert;
@@ -61,6 +62,7 @@ class LowBatteryServiceTest {
   @Mock private DockService docks;
   @Mock private TripNotifier notifier;
   @Mock private ApplicationEventPublisher events;
+  @Mock private PlatformTransactionManager transactionManager;
 
   private LowBatteryService service;
   private UUID boatId;
@@ -75,7 +77,7 @@ class LowBatteryServiceTest {
             notifier,
             events,
             Clock.fixed(NOW, ZoneId.of("Europe/Lisbon")),
-            mock(PlatformTransactionManager.class));
+            transactionManager);
     boatId = UUID.randomUUID();
     trip =
         Trip.start(
@@ -227,5 +229,16 @@ class LowBatteryServiceTest {
 
     assertThatCode(() -> readingOnATrip(5)).doesNotThrowAnyException();
     verifyNoInteractions(notifier, events);
+  }
+
+  @Test
+  void theUserIsNotWarnedWhenTheMarkIsNotStored() {
+    doThrow(new DataIntegrityViolationException("flush failed"))
+        .when(transactionManager)
+        .commit(any());
+
+    readingOnATrip(20);
+
+    verifyNoInteractions(notifier);
   }
 }
