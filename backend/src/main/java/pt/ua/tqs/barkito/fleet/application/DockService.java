@@ -133,6 +133,12 @@ public class DockService {
     return berths.findLockedById(berthId);
   }
 
+  /** US-29: the dock a berth belongs to, empty for an unknown berth. */
+  @Transactional(readOnly = true)
+  public Optional<UUID> dockOfBerth(UUID berthId) {
+    return berths.findById(berthId).map(Berth::dockId);
+  }
+
   private DockDetails withBerths(Dock dock) {
     return new DockDetails(dock, berths.findByDockIdOrderByNumberAsc(dock.id()));
   }

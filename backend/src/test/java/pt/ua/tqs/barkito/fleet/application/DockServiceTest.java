@@ -254,4 +254,23 @@ class DockServiceTest {
 
     assertThat(service.nearestDockWithFreeBerth(LOCATION)).isEmpty();
   }
+
+  @Test
+  @Requirement("BRK-71")
+  void findsTheDockOfABerth() {
+    UUID dock = UUID.randomUUID();
+    Berth berth = Berth.create(dock, 3);
+    when(berths.findById(berth.id())).thenReturn(Optional.of(berth));
+
+    assertThat(service.dockOfBerth(berth.id())).contains(dock);
+  }
+
+  @Test
+  @Requirement("BRK-71")
+  void anUnknownBerthHasNoDock() {
+    UUID unknown = UUID.randomUUID();
+    when(berths.findById(unknown)).thenReturn(Optional.empty());
+
+    assertThat(service.dockOfBerth(unknown)).isEmpty();
+  }
 }

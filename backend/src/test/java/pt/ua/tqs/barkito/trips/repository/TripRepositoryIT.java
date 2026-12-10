@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +36,8 @@ class TripRepositoryIT {
   private static final Instant TEN_O_CLOCK = Instant.parse("2026-11-30T10:00:00Z");
 
   @Autowired private TripRepository trips;
+
+  @Autowired private EntityManager entityManager;
 
   @Autowired private BoatRepository boats;
 
@@ -134,6 +137,26 @@ class TripRepositoryIT {
     assertThat(stored.endedAt()).isEqualTo(TEN_O_CLOCK.plusSeconds(740));
     assertThat(stored.endBerthId()).isEqualTo(berth.id());
     assertThat(stored.priceCents()).isEqualTo(750);
+  }
+
+  @Test
+  @Requirement("BRK-71")
+  void storesTheStartDock() {
+    String code = "B-" + UUID.randomUUID().toString().substring(0, 6);
+    Boat boat = boats.saveAndFlush(Boat.register(code, BoatType.STANDARD, dock.id()));
+    Trip trip =
+        trips.saveAndFlush(
+            Trip.start(
+                customer,
+                boat.id(),
+                BoatType.STANDARD,
+                TEN_O_CLOCK,
+                RulesOfUse.DEFAULT.maxTripMinutes(),
+                1,
+                dock.id()));
+    entityManager.clear();
+
+    assertThat(trips.findById(trip.id()).orElseThrow().startDockId()).contains(dock.id());
   }
 
   @Test
