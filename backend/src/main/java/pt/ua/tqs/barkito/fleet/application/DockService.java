@@ -1,6 +1,7 @@
 package pt.ua.tqs.barkito.fleet.application;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -137,6 +138,19 @@ public class DockService {
   @Transactional(readOnly = true)
   public Optional<UUID> dockOfBerth(UUID berthId) {
     return berths.findById(berthId).map(Berth::dockId);
+  }
+
+  /** US-29: the dock of each of these berths, read at once; an unknown berth is left out. */
+  @Transactional(readOnly = true)
+  public Map<UUID, UUID> docksOfBerths(Collection<UUID> berthIds) {
+    return berths.findAllById(berthIds).stream()
+        .collect(Collectors.toMap(Berth::id, Berth::dockId));
+  }
+
+  /** US-29: the name of each of these docks, read at once; an unknown dock is left out. */
+  @Transactional(readOnly = true)
+  public Map<UUID, String> dockNames(Collection<UUID> dockIds) {
+    return docks.findAllById(dockIds).stream().collect(Collectors.toMap(Dock::id, Dock::name));
   }
 
   private DockDetails withBerths(Dock dock) {

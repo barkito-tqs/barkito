@@ -160,6 +160,40 @@ class TripRepositoryIT {
   }
 
   @Test
+  @Requirement("BRK-71")
+  void findsTheEndedTripsWithAPriceNewestFirst() {
+    Berth berth = berths.saveAndFlush(Berth.create(dock.id(), 1));
+    Trip older = aTripOf(customer);
+    older.end(berth.id(), TEN_O_CLOCK.plusSeconds(600), TripPrice.NO_HOLD_FEE);
+    trips.saveAndFlush(older);
+    Trip newer = aTripOf(customer);
+    newer.end(berth.id(), TEN_O_CLOCK.plusSeconds(1200), TripPrice.NO_HOLD_FEE);
+    trips.saveAndFlush(newer);
+    trips.saveAndFlush(aTripOf(customer));
+    Trip someoneElses = aTripOf("user-" + UUID.randomUUID());
+    someoneElses.end(berth.id(), TEN_O_CLOCK.plusSeconds(900), TripPrice.NO_HOLD_FEE);
+    trips.saveAndFlush(someoneElses);
+    Trip beforeTheBreakdown = aTripOf(customer);
+    beforeTheBreakdown.end(berth.id(), TEN_O_CLOCK.plusSeconds(1500), TripPrice.NO_HOLD_FEE);
+    trips.saveAndFlush(beforeTheBreakdown);
+    // A trip ended before BRK-65 kept only its total.
+    entityManager
+        .createNativeQuery(
+            "update trip set unlock_cents = null, normal_minutes = null, minutes_cents = null,"
+                + " overtime_minutes = null, overtime_cents = null, hold_fee_cents = null"
+                + " where id = :id")
+        .setParameter("id", beforeTheBreakdown.id())
+        .executeUpdate();
+    entityManager.clear();
+
+    assertThat(
+            trips.findByCustomerIdAndStatusAndUnlockCentsNotNullOrderByEndedAtDesc(
+                customer, TripStatus.ENDED))
+        .extracting(Trip::id)
+        .containsExactly(newer.id(), older.id());
+  }
+
+  @Test
   void storesTheReservationATripStartedFrom() {
     String code = "B-" + UUID.randomUUID().toString().substring(0, 6);
     Boat boat = boats.saveAndFlush(Boat.register(code, BoatType.STANDARD, dock.id()));
