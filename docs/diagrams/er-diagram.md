@@ -40,7 +40,7 @@ The Flyway migrations in `backend/src/main/resources/db/migration` create 14 of 
 | `V20__trip_start_dock.sql` | `trip.start_dock_id`: the dock of the berth the boat left when it was unlocked, shown on the user dashboard (US-29) |
 | `V21__trip_battery_alerts.sql` | `trip.low_battery_warned_at` and `operator_alerted_at`: when the end user was warned of a low battery and the operators alerted, so each is sent once per trip (US-08, BR7) |
 
-The other tables in the DBML (`telemetry_reading`, `problem_report`, `promotion`, `trip_discount`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which. `points_entry` is out of scope (US-33 and US-34, team decision of 10 Dec 2026): charging does not depend on the end user.
+The other tables in the DBML (`telemetry_reading`, `problem_report`, `promotion`, `trip_discount`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which. `points_entry` was removed: points are out of scope (US-33 and US-34, team decision of 10 Dec 2026), because charging does not depend on the end user.
 
 ## Tables by module
 

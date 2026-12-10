@@ -430,9 +430,9 @@ Iteration 2 total: 7 stories, 17 points.
 
 - Free unlock: Standard 20 points, XL 40 points; 10 free minutes: Standard 100 points, XL 200 points (BR26).
 - Points do not expire (BR26).
+- Only one discount applies per trip, the largest; the others are not consumed (BR24).
 
 **Out of scope** with US-33 (team decision, 10 Dec 2026): without points to earn there is nothing to exchange.
-- Only one discount applies per trip, the largest; the others are not consumed (BR24).
 
 **Points:** 2 · **Iteration:** —
 

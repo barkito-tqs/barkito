@@ -230,18 +230,8 @@ Table promotion { // PLANNED: no table yet, added with US-35 and US-36
 
 Table trip_discount { // PLANNED: no table yet, added with US-35 and US-36
   trip_id uuid [pk, ref: - trip.id, note: 'pk: at most one discount per trip (BR24)']
-  promotion_id uuid [ref: > promotion.id, note: 'null when the discount is a reward']
-  points_entry_id uuid [unique, ref: - points_entry.id, note: 'OUT OF SCOPE with points_entry (US-34): only promotions give discounts']
+  promotion_id uuid [not null, ref: > promotion.id, note: 'the promotion applied; points rewards (US-34) are out of scope']
   discount_cents int [not null, note: 'BR23: on the unlock fee and normal minutes only']
-}
-
-Table points_entry { // OUT OF SCOPE (US-33, US-34, team decision 10 Dec 2026): charging does not depend on the end user, so no points
-  id uuid [pk]
-  customer_id uuid [not null, ref: > customer.id]
-  trip_id uuid [ref: > trip.id, note: 'null for a redemption']
-  points int [not null, note: '+ earned (BR25), - redeemed (BR26)']
-  reason varchar [not null, note: 'PLUGGED_IN, FREE_UNLOCK, FREE_MINUTES']
-  created_at timestamptz [not null]
 }
 
 // ---------- Modules (section 4.3) ----------
@@ -284,6 +274,5 @@ TableGroup rules {
 
 TableGroup extensions {
   promotion
-  points_entry
   trip_discount
 }
