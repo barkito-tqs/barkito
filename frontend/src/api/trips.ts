@@ -75,6 +75,27 @@ export async function freeBerthsPerDock(): Promise<DockFreeBerths[]> {
   return docks.map((dock) => ({ ...dock, ...toMapPoint(dock.latitude, dock.longitude) }));
 }
 
+/**
+ * US-29: an ended trip on the user's dashboard: its boat, the names of the docks it went from and
+ * to, when, and its price as charged (BR8, BR11, BR12). `startDock` is null when it was not
+ * recorded; `endDock` is null when the trip did not end in a berth.
+ */
+export interface ApiPastTrip {
+  id: string;
+  boatCode: string;
+  boatType: BoatType;
+  startDock: string | null;
+  endDock: string | null;
+  startedAt: string;
+  endedAt: string;
+  price: ApiTripPrice;
+}
+
+/** US-29: the user's ended trips, the last one to end first. */
+export function pastTrips(): Promise<ApiPastTrip[]> {
+  return http.get<ApiPastTrip[]>('/trips');
+}
+
 /** The user's trip in progress, or null when there is none. */
 export async function currentTrip(): Promise<ApiTrip | null> {
   try {

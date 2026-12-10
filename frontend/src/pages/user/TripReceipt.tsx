@@ -1,72 +1,68 @@
-import { useStore } from '../../api/store';
+import type { ApiPastTrip } from '../../api/trips';
 import { TypeChip } from '../../components/ui';
-import { PRICES, formatCents, tripCharges } from '../../domain/pricing';
-import type { Trip } from '../../domain/types';
+import { formatCents } from '../../domain/pricing';
 import { formatDateTime, formatDuration } from '../../lib/format';
 
-/** Trip charges broken down: unlock fee, normal minutes, overtime and hold fee (US-29, BR11, BR12). */
-export function TripReceipt({ trip }: { trip: Trip }) {
-  const boats = useStore((s) => s.boats);
-  const docks = useStore((s) => s.docks);
-  const maxMinutes = useStore((s) => s.settings.maxTripMinutes);
-  const boat = boats.find((b) => b.id === trip.boatId);
-  if (!boat || trip.endedAt === null) return null;
-  const charges = tripCharges(
-    boat.type,
-    (trip.endedAt - trip.startedAt) / 1000,
-    trip.holdSeconds,
-    maxMinutes,
-  );
-  const from = docks.find((d) => d.id === trip.fromDockId)?.name ?? '—';
-  const to = docks.find((d) => d.id === trip.toDockId)?.name ?? '—';
+/** Said in place of a dock the trip has no name for. */
+const START_DOCK_NOT_RECORDED = 'Start dock not recorded';
+const ENDED_ON_THE_CANAL = 'Ended on the canal';
+
+function Dock({ name, missing }: { name: string | null; missing: string }) {
+  return name ?? <span className="muted">{missing}</span>;
+}
+
+/**
+ * An ended trip with its charges as they were made, apart: unlock fee, minutes, overtime and hold
+ * fee, then the total (US-29, BR8, BR11, BR12).
+ */
+export function TripReceipt({ trip }: { trip: ApiPastTrip }) {
+  const startedAt = Date.parse(trip.startedAt);
+  const endedAt = Date.parse(trip.endedAt);
+  const { price } = trip;
 
   return (
     <article className="card receipt">
       <header className="row between">
         <div>
           <h3>
-            {from} → {to}
+            <Dock name={trip.startDock} missing={START_DOCK_NOT_RECORDED} /> →{' '}
+            <Dock name={trip.endDock} missing={ENDED_ON_THE_CANAL} />
           </h3>
           <p className="small muted">
-            {formatDateTime(trip.startedAt)} · {formatDuration(trip.endedAt - trip.startedAt)}
+            {formatDateTime(startedAt)} · {formatDuration(endedAt - startedAt)}
           </p>
         </div>
         <span className="row">
           <span className="code" translate="no">
-            {boat.code}
+            {trip.boatCode}
           </span>
-          <TypeChip type={boat.type} />
+          <TypeChip type={trip.boatType} />
         </span>
       </header>
       <dl className="facts">
         <div>
           <dt>Unlock fee</dt>
-          <dd>{formatCents(charges.unlockFee)}</dd>
+          <dd>{formatCents(price.unlockCents)}</dd>
         </div>
         <div>
-          <dt>
-            {charges.normalMinutes} min × {formatCents(PRICES.perMinute[boat.type])}
-          </dt>
-          <dd>{formatCents(charges.normalCost)}</dd>
+          <dt>{price.normalMinutes} min</dt>
+          <dd>{formatCents(price.minutesCents)}</dd>
         </div>
-        {charges.overtimeMinutes > 0 && (
+        {price.overtimeMinutes > 0 && (
           <div>
-            <dt>
-              {charges.overtimeMinutes} min overtime ×{' '}
-              {formatCents(PRICES.overtimePerMinute[boat.type])}
-            </dt>
-            <dd>{formatCents(charges.overtimeCost)}</dd>
+            <dt>{price.overtimeMinutes} min overtime</dt>
+            <dd>{formatCents(price.overtimeCents)}</dd>
           </div>
         )}
-        {charges.holdFee > 0 && (
+        {price.holdFeeCents > 0 && (
           <div>
             <dt>Hold fee</dt>
-            <dd>{formatCents(charges.holdFee)}</dd>
+            <dd>{formatCents(price.holdFeeCents)}</dd>
           </div>
         )}
         <div className="total">
           <dt>Total</dt>
-          <dd>{formatCents(charges.total)}</dd>
+          <dd>{formatCents(price.totalCents)}</dd>
         </div>
       </dl>
     </article>
