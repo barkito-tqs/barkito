@@ -1,5 +1,6 @@
 package pt.ua.tqs.barkito.fleet.application;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -244,6 +245,12 @@ public class BoatService {
   @Transactional(readOnly = true)
   public Optional<Boat> findById(UUID id) {
     return boats.findById(id);
+  }
+
+  /** US-29: the boats with these ids, read at once; an unknown id is left out. */
+  @Transactional(readOnly = true)
+  public List<Boat> findAllById(Collection<UUID> ids) {
+    return boats.findAllById(ids);
   }
 
   /** The operator's fleet list. */

@@ -27,6 +27,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Dock;
 import pt.ua.tqs.barkito.fleet.models.Position;
+import pt.ua.tqs.barkito.fleet.models.TestDocks;
 import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 import pt.ua.tqs.barkito.fleet.repository.FreeBerthCount;
@@ -253,5 +254,46 @@ class DockServiceTest {
     when(berths.countFreeBerthsPerDock()).thenReturn(List.of());
 
     assertThat(service.nearestDockWithFreeBerth(LOCATION)).isEmpty();
+  }
+
+  @Test
+  @Requirement("BRK-71")
+  void findsTheDockOfABerth() {
+    UUID dock = UUID.randomUUID();
+    Berth berth = Berth.create(dock, 3);
+    when(berths.findById(berth.id())).thenReturn(Optional.of(berth));
+
+    assertThat(service.dockOfBerth(berth.id())).contains(dock);
+  }
+
+  @Test
+  @Requirement("BRK-71")
+  void anUnknownBerthHasNoDock() {
+    UUID unknown = UUID.randomUUID();
+    when(berths.findById(unknown)).thenReturn(Optional.empty());
+
+    assertThat(service.dockOfBerth(unknown)).isEmpty();
+  }
+
+  @Test
+  @Requirement("BRK-71")
+  void findsTheDocksOfSeveralBerthsAtOnce() {
+    UUID dock = UUID.randomUUID();
+    Berth first = Berth.create(dock, 1);
+    Berth second = Berth.create(dock, 2);
+    when(berths.findAllById(List.of(first.id(), second.id()))).thenReturn(List.of(first, second));
+
+    assertThat(service.docksOfBerths(List.of(first.id(), second.id())))
+        .containsOnly(Map.entry(first.id(), dock), Map.entry(second.id(), dock));
+  }
+
+  @Test
+  @Requirement("BRK-71")
+  void namesSeveralDocksAtOnce() {
+    Dock oldMarket = TestDocks.dock("Old Market");
+    when(docks.findAllById(List.of(oldMarket.id()))).thenReturn(List.of(oldMarket));
+
+    assertThat(service.dockNames(List.of(oldMarket.id())))
+        .containsOnly(Map.entry(oldMarket.id(), "Old Market"));
   }
 }

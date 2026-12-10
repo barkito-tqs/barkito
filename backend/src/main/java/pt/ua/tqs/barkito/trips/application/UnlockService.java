@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.accounts.models.ReserveOrUnlockRefusedException;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
+import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
@@ -50,6 +51,7 @@ public class UnlockService {
   private static final int NOTHING_DUE = 0;
 
   private final BoatService boats;
+  private final DockService docks;
   private final ReservationRepository reservations;
   private final ReservationService reservationService;
   private final TripRepository trips;
@@ -66,6 +68,7 @@ public class UnlockService {
   @SuppressWarnings({"java:S107", "java:S9352"})
   public UnlockService(
       BoatService boats,
+      DockService docks,
       ReservationRepository reservations,
       ReservationService reservationService,
       TripRepository trips,
@@ -77,6 +80,7 @@ public class UnlockService {
       UnlockAttempts attempts,
       Clock clock) {
     this.boats = boats;
+    this.docks = docks;
     this.reservations = reservations;
     this.reservationService = reservationService;
     this.trips = trips;
@@ -128,8 +132,11 @@ public class UnlockService {
     checkRules(customerId, boat.type(), passengers, own.isPresent(), now, rules);
 
     own.ifPresent(reservation -> convert(reservation, now));
+    // Read before the unlock, which frees the berth the boat leaves (BRK-2874).
+    UUID startDock = boat.berthId().flatMap(docks::dockOfBerth).orElse(null);
     Boat unlocked = boats.unlock(boat.id());
-    Trip trip = startTrip(customerId, unlocked, own, now, passengers, rules.maxTripMinutes());
+    Trip trip =
+        startTrip(customerId, unlocked, own, now, passengers, rules.maxTripMinutes(), startDock);
     deposits.hold(customerId, trip.id(), unlocked.type());
     sendUnlock(trip, unlocked.code());
     return new TripDetails(trip, unlocked);
@@ -249,11 +256,20 @@ public class UnlockService {
       Optional<Reservation> own,
       Instant now,
       int passengers,
-      int maxMinutes) {
+      int maxMinutes,
+      UUID startDock) {
     Trip trip =
-        own.map(reservation -> Trip.start(reservation, now, maxMinutes, passengers))
+        own.map(reservation -> Trip.start(reservation, now, maxMinutes, passengers, startDock))
             .orElseGet(
-                () -> Trip.start(customerId, boat.id(), boat.type(), now, maxMinutes, passengers));
+                () ->
+                    Trip.start(
+                        customerId,
+                        boat.id(),
+                        boat.type(),
+                        now,
+                        maxMinutes,
+                        passengers,
+                        startDock));
     try {
       return trips.saveAndFlush(trip);
     } catch (DataIntegrityViolationException e) {

@@ -117,6 +117,7 @@ class EndpointAuthorizationTest {
     new Endpoint(HttpMethod.GET, "/api/v1/reservations/current", Role.END_USER),
     new Endpoint(HttpMethod.GET, "/api/v1/reservations/latest", Role.END_USER),
     new Endpoint(HttpMethod.POST, "/api/v1/reservations/" + ID + "/cancel", Role.END_USER),
+    new Endpoint(HttpMethod.GET, "/api/v1/trips", Role.END_USER),
     new Endpoint(HttpMethod.GET, "/api/v1/trips/current", Role.END_USER),
     new Endpoint(HttpMethod.POST, "/api/v1/trips/current/end", Role.END_USER),
     new Endpoint(HttpMethod.POST, "/api/v1/trips", Role.END_USER),

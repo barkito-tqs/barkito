@@ -26,6 +26,26 @@ class TripTest {
   }
 
   @Test
+  @Requirement("BRK-71")
+  void aTripKeepsTheDockItStartedFrom() {
+    UUID dock = UUID.randomUUID();
+
+    Trip trip =
+        Trip.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED, MAX_MINUTES, 1, dock);
+
+    assertThat(trip.startDockId()).contains(dock);
+  }
+
+  @Test
+  @Requirement("BRK-71")
+  void aTripMayStartFromAnUnknownDock() {
+    Trip trip =
+        Trip.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED, MAX_MINUTES, 1, null);
+
+    assertThat(trip.startDockId()).isEmpty();
+  }
+
+  @Test
   @Requirement("BRK-52")
   void aTripKeepsHowManyPeopleAreOnBoard() {
     Trip trip =

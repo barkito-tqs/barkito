@@ -6,9 +6,14 @@ import static pt.ua.tqs.barkito.trips.application.TripEndRefusal.NOT_MOORED;
 import static pt.ua.tqs.barkito.trips.application.TripEndRefusal.WRONG_DOCK;
 
 import java.time.Clock;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -73,6 +78,45 @@ public class TripService {
     this.notifier = notifier;
     this.clock = clock;
     this.events = events;
+  }
+
+  /**
+   * US-29: the customer's ended trips that keep the breakdown of their price, the last one to end
+   * first, each with its boat's code and the names of the docks it went from and to. The boats,
+   * berths and docks of all the trips are read at once.
+   */
+  @Transactional(readOnly = true)
+  public List<PastTrip> pastTrips(String customerId) {
+    List<Trip> ended =
+        trips.findByCustomerIdAndStatusAndUnlockCentsNotNullOrderByEndedAtDesc(
+            customerId, TripStatus.ENDED);
+    if (ended.isEmpty()) {
+      return List.of();
+    }
+    Map<UUID, String> boatCodes =
+        boats.findAllById(ended.stream().map(Trip::boatId).collect(Collectors.toSet())).stream()
+            .collect(Collectors.toMap(Boat::id, Boat::code));
+    Map<UUID, UUID> endDocks =
+        docks.docksOfBerths(
+            ended.stream()
+                .map(Trip::endBerthId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet()));
+    Set<UUID> dockIds = new HashSet<>(endDocks.values());
+    ended.forEach(trip -> trip.startDockId().ifPresent(dockIds::add));
+    Map<UUID, String> dockNames = docks.dockNames(dockIds);
+    return ended.stream()
+        .map(
+            trip ->
+                new PastTrip(
+                    trip,
+                    boatCodes.get(trip.boatId()),
+                    trip.startDockId().map(dockNames::get).orElse(null),
+                    Optional.ofNullable(trip.endBerthId())
+                        .map(endDocks::get)
+                        .map(dockNames::get)
+                        .orElse(null)))
+        .toList();
   }
 
   /** The customer's trip in progress, with its boat. */

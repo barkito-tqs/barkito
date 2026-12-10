@@ -1,10 +1,12 @@
 package pt.ua.tqs.barkito.trips.controller;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.ua.tqs.barkito.accounts.adapter.security.TestRoles.as;
@@ -44,6 +46,7 @@ import pt.ua.tqs.barkito.trips.application.ActiveBoatExistsException;
 import pt.ua.tqs.barkito.trips.application.BoatNotBookableException;
 import pt.ua.tqs.barkito.trips.application.BoatReservedException;
 import pt.ua.tqs.barkito.trips.application.NotTheReservedBoatException;
+import pt.ua.tqs.barkito.trips.application.PastTrip;
 import pt.ua.tqs.barkito.trips.application.ReservationNotActiveException;
 import pt.ua.tqs.barkito.trips.application.TooManyUnlockAttemptsException;
 import pt.ua.tqs.barkito.trips.application.TripDetails;
@@ -53,6 +56,7 @@ import pt.ua.tqs.barkito.trips.application.UnlockRefusedException;
 import pt.ua.tqs.barkito.trips.application.UnlockService;
 import pt.ua.tqs.barkito.trips.models.ReservationExpiredException;
 import pt.ua.tqs.barkito.trips.models.Trip;
+import pt.ua.tqs.barkito.trips.models.TripPrice;
 import pt.ua.tqs.barkito.trips.port.BoatCommandRejectedException;
 import pt.ua.tqs.barkito.trips.port.BoatCommandTimeoutException;
 
@@ -505,5 +509,62 @@ class TripControllerTest {
         .andExpect(status().isBadRequest());
 
     verifyNoInteractions(trips);
+  }
+
+  /** A 12-minute STANDARD trip from Old Market to University, ended at 10:12. */
+  private static PastTrip aPastTrip(String startDock, String endDock) {
+    Trip trip =
+        Trip.start(
+            CUSTOMER,
+            UUID.randomUUID(),
+            BoatType.STANDARD,
+            Instant.parse("2026-12-09T10:00:00Z"),
+            RulesOfUse.DEFAULT.maxTripMinutes(),
+            1);
+    trip.end(BERTH, Instant.parse("2026-12-09T10:12:00Z"), TripPrice.NO_HOLD_FEE);
+    return new PastTrip(trip, "T-01", startDock, endDock);
+  }
+
+  @Test
+  @Requirement("BRK-71")
+  void listsThePastTripsOfTheUser() throws Exception {
+    PastTrip past = aPastTrip("Old Market", "University");
+    when(trips.pastTrips(CUSTOMER)).thenReturn(List.of(past));
+
+    mockMvc
+        .perform(get("/api/v1/trips").with(as(Role.END_USER, CUSTOMER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].id").value(past.trip().id().toString()))
+        .andExpect(jsonPath("$[0].boatCode").value("T-01"))
+        .andExpect(jsonPath("$[0].boatType").value("STANDARD"))
+        .andExpect(jsonPath("$[0].startDock").value("Old Market"))
+        .andExpect(jsonPath("$[0].endDock").value("University"))
+        .andExpect(jsonPath("$[0].startedAt").value("2026-12-09T10:00:00Z"))
+        .andExpect(jsonPath("$[0].endedAt").value("2026-12-09T10:12:00Z"))
+        .andExpect(jsonPath("$[0].price.normalMinutes").value(12))
+        .andExpect(jsonPath("$[0].price.totalCents").value(past.trip().priceCents()));
+  }
+
+  @Test
+  @Requirement("BRK-71")
+  void aTripWithAnUnknownStartDockHasNullStartDock() throws Exception {
+    when(trips.pastTrips(CUSTOMER)).thenReturn(List.of(aPastTrip(null, "University")));
+
+    mockMvc
+        .perform(get("/api/v1/trips").with(as(Role.END_USER, CUSTOMER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].startDock").value(nullValue()))
+        .andExpect(jsonPath("$[0].endDock").value("University"));
+  }
+
+  @Test
+  @Requirement("BRK-71")
+  void aUserWithoutTripsGetsAnEmptyList() throws Exception {
+    when(trips.pastTrips(CUSTOMER)).thenReturn(List.of());
+
+    mockMvc
+        .perform(get("/api/v1/trips").with(as(Role.END_USER, CUSTOMER)))
+        .andExpect(status().isOk())
+        .andExpect(content().json("[]"));
   }
 }

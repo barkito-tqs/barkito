@@ -18,6 +18,13 @@ public interface TripRepository extends JpaRepository<Trip, UUID> {
   Optional<Trip> findByCustomerIdAndStatus(String customerId, TripStatus status);
 
   /**
+   * US-29: the customer's trips in a status that keep the breakdown of their price, the last one to
+   * end first. The trips ended before the breakdown was kept (BRK-65) are left out.
+   */
+  List<Trip> findByCustomerIdAndStatusAndUnlockCentsNotNullOrderByEndedAtDesc(
+      String customerId, TripStatus status);
+
+  /**
    * The same, locked until the transaction ends, so that two requests ending one trip queue; the
    * second then finds the trip no longer in that status.
    */

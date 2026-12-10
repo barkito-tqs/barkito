@@ -37,6 +37,7 @@ The Flyway migrations in `backend/src/main/resources/db/migration` create 14 of 
 | `V17__unlock.sql` | `boat.unlock_code` (six digits, unique, printed below the QR code; existing boats get a random one), `trip.passengers` (BR4) and the index `trip_one_in_progress_per_customer` (BR3) (US-12) |
 | `V18__sla_policy.sql` | `sla_policy` (`ticket_type`, `deadline_minutes`, `updated_at`), seeded with the BR18 defaults and checked against the limits of the SLA deadlines (US-28: more than 0 minutes, TOW more than 30); `ticket.type` now references it |
 | `V19__reported_problem.sql` | `ticket.reported_category` and `reported_note`: the problem an end user reported when ending a trip, kept on the boat's REPAIR ticket (US-38) |
+| `V20__trip_start_dock.sql` | `trip.start_dock_id`: the dock of the berth the boat left when it was unlocked, shown on the user dashboard (US-29) |
 
 The other tables in the DBML (`telemetry_reading`, `problem_report`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
 
@@ -90,6 +91,7 @@ The migrations follow the code, which reached some tables before the stories tha
 | `boat.last_reading_at` | absent | in the DBML | Added with US-07. |
 | `ticket.arrived_at` | absent | in the DBML | Added with US-25. |
 | `ticket.reported_category`, `ticket.reported_note` | on `ticket` (V19) | the DBML planned a `problem_report` table with `ticket.problem_report_id` | US-38 only needs the report on the REPAIR ticket the technician reads; a `problem_report` table, with its own history, can come with BRK-1094 if reporting before unlocking needs it. |
+| `trip.start_dock_id` | nullable (V20) | `not null` | Trips that started before V20 have no start dock; the dashboard says "Start dock not recorded" for them (US-29). |
 | `ticket_note.text` | `varchar(1000)` | `varchar` | A length limit on a note. |
 | `usage_rules` | `id`, `max_trip_minutes`, `opens_at`, `closes_at`, `updated_at` | also the hold, battery thresholds and maximum of open tickets | US-26 sets only the maximum trip, the hours and the minimum ages; the other values stay code constants until a story lets someone change them. |
 | `sla_policy` | `ticket_type`, `deadline_minutes`, `updated_at` | also `on_site_minutes` and `clock_runs_outside_hours` | US-28 lets the client manager change only the closing deadline; the 30 min on site and the clock of towing are fixed in `SlaPolicy`. |

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +36,8 @@ class TripRepositoryIT {
   private static final Instant TEN_O_CLOCK = Instant.parse("2026-11-30T10:00:00Z");
 
   @Autowired private TripRepository trips;
+
+  @Autowired private EntityManager entityManager;
 
   @Autowired private BoatRepository boats;
 
@@ -134,6 +137,60 @@ class TripRepositoryIT {
     assertThat(stored.endedAt()).isEqualTo(TEN_O_CLOCK.plusSeconds(740));
     assertThat(stored.endBerthId()).isEqualTo(berth.id());
     assertThat(stored.priceCents()).isEqualTo(750);
+  }
+
+  @Test
+  @Requirement("BRK-71")
+  void storesTheStartDock() {
+    String code = "B-" + UUID.randomUUID().toString().substring(0, 6);
+    Boat boat = boats.saveAndFlush(Boat.register(code, BoatType.STANDARD, dock.id()));
+    Trip trip =
+        trips.saveAndFlush(
+            Trip.start(
+                customer,
+                boat.id(),
+                BoatType.STANDARD,
+                TEN_O_CLOCK,
+                RulesOfUse.DEFAULT.maxTripMinutes(),
+                1,
+                dock.id()));
+    entityManager.clear();
+
+    assertThat(trips.findById(trip.id()).orElseThrow().startDockId()).contains(dock.id());
+  }
+
+  @Test
+  @Requirement("BRK-71")
+  void findsTheEndedTripsWithAPriceNewestFirst() {
+    Berth berth = berths.saveAndFlush(Berth.create(dock.id(), 1));
+    Trip older = aTripOf(customer);
+    older.end(berth.id(), TEN_O_CLOCK.plusSeconds(600), TripPrice.NO_HOLD_FEE);
+    trips.saveAndFlush(older);
+    Trip newer = aTripOf(customer);
+    newer.end(berth.id(), TEN_O_CLOCK.plusSeconds(1200), TripPrice.NO_HOLD_FEE);
+    trips.saveAndFlush(newer);
+    trips.saveAndFlush(aTripOf(customer));
+    Trip someoneElses = aTripOf("user-" + UUID.randomUUID());
+    someoneElses.end(berth.id(), TEN_O_CLOCK.plusSeconds(900), TripPrice.NO_HOLD_FEE);
+    trips.saveAndFlush(someoneElses);
+    Trip beforeTheBreakdown = aTripOf(customer);
+    beforeTheBreakdown.end(berth.id(), TEN_O_CLOCK.plusSeconds(1500), TripPrice.NO_HOLD_FEE);
+    trips.saveAndFlush(beforeTheBreakdown);
+    // A trip ended before BRK-65 kept only its total.
+    entityManager
+        .createNativeQuery(
+            "update trip set unlock_cents = null, normal_minutes = null, minutes_cents = null,"
+                + " overtime_minutes = null, overtime_cents = null, hold_fee_cents = null"
+                + " where id = :id")
+        .setParameter("id", beforeTheBreakdown.id())
+        .executeUpdate();
+    entityManager.clear();
+
+    assertThat(
+            trips.findByCustomerIdAndStatusAndUnlockCentsNotNullOrderByEndedAtDesc(
+                customer, TripStatus.ENDED))
+        .extracting(Trip::id)
+        .containsExactly(newer.id(), older.id());
   }
 
   @Test

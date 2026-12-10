@@ -4,6 +4,7 @@ import {
   currentTrip,
   endCurrentTrip,
   freeBerthsPerDock,
+  pastTrips,
   tripEndRefusalOf,
   unlockBoat,
   type ApiTrip,
@@ -72,6 +73,14 @@ describe('ending a trip through the REST API (US-13)', () => {
 
     expect(await currentTrip()).toEqual(TRIP);
     expect(fetchMock).toHaveBeenCalledWith('/api/v1/trips/current', expect.anything());
+  });
+
+  it('loads the past trips of the user (US-29)', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(reply(200, []));
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await pastTrips()).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/trips', expect.anything());
   });
 
   it('has no trip in progress when the server answers 404', async () => {

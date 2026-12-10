@@ -94,6 +94,10 @@ public class Trip {
   @Column(name = "hold_fee_cents")
   private Integer holdFeeCents;
 
+  /** The dock of the berth the boat left when it was unlocked; null when it was not known. */
+  @Column(name = "start_dock_id")
+  private UUID startDockId;
+
   @Version private Long version;
 
   protected Trip() {}
@@ -105,7 +109,8 @@ public class Trip {
       BoatType boatType,
       Instant startedAt,
       int maxMinutes,
-      int passengers) {
+      int passengers,
+      UUID startDockId) {
     if (passengers < MIN_PASSENGERS) {
       throw new IllegalArgumentException("A trip carries at least its driver: " + passengers);
     }
@@ -118,11 +123,12 @@ public class Trip {
     this.startedAt = Objects.requireNonNull(startedAt);
     this.maxMinutes = maxMinutes;
     this.passengers = passengers;
+    this.startDockId = startDockId;
   }
 
   /**
-   * A trip that starts now, when the boat is unlocked (US-12), with a maximum of {@code maxMinutes}
-   * before overtime (BR12).
+   * The same as {@link #start(String, UUID, BoatType, Instant, int, int, UUID)}, from an unknown
+   * dock.
    */
   public static Trip start(
       String customerId,
@@ -131,7 +137,22 @@ public class Trip {
       Instant now,
       int maxMinutes,
       int passengers) {
-    return new Trip(customerId, boatId, null, boatType, now, maxMinutes, passengers);
+    return start(customerId, boatId, boatType, now, maxMinutes, passengers, null);
+  }
+
+  /**
+   * A trip that starts now, when the boat is unlocked (US-12), with a maximum of {@code maxMinutes}
+   * before overtime (BR12), from the dock {@code startDockId} (US-29), or null when it is unknown.
+   */
+  public static Trip start(
+      String customerId,
+      UUID boatId,
+      BoatType boatType,
+      Instant now,
+      int maxMinutes,
+      int passengers,
+      UUID startDockId) {
+    return new Trip(customerId, boatId, null, boatType, now, maxMinutes, passengers, startDockId);
   }
 
   /**
@@ -139,6 +160,16 @@ public class Trip {
    * a maximum of {@code maxMinutes} before overtime (BR12).
    */
   public static Trip start(Reservation converted, Instant now, int maxMinutes, int passengers) {
+    return start(converted, now, maxMinutes, passengers, null);
+  }
+
+  /**
+   * A trip that starts now on the boat of {@code converted}, unlocked by its customer (US-18), with
+   * a maximum of {@code maxMinutes} before overtime (BR12), from the dock {@code startDockId}
+   * (US-29), or null when it is unknown.
+   */
+  public static Trip start(
+      Reservation converted, Instant now, int maxMinutes, int passengers, UUID startDockId) {
     if (converted.status() != ReservationStatus.CONVERTED) {
       throw new IllegalStateException(
           "Reservation %s is %s, not CONVERTED".formatted(converted.id(), converted.status()));
@@ -150,7 +181,8 @@ public class Trip {
         converted.boatType(),
         now,
         maxMinutes,
-        passengers);
+        passengers,
+        startDockId);
   }
 
   /**
@@ -241,6 +273,11 @@ public class Trip {
 
   public Instant endedAt() {
     return endedAt;
+  }
+
+  /** US-29: the dock the trip started from, empty when it was not known. */
+  public Optional<UUID> startDockId() {
+    return Optional.ofNullable(startDockId);
   }
 
   public UUID endBerthId() {
