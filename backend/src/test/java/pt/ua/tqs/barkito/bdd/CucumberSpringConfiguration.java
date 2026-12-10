@@ -12,15 +12,18 @@ import org.springframework.context.annotation.Primary;
 import pt.ua.tqs.barkito.PostgresTestcontainer;
 import pt.ua.tqs.barkito.trips.adapter.simulator.SimulatedBoatControl;
 import pt.ua.tqs.barkito.trips.application.OvertimeWarningJob;
+import pt.ua.tqs.barkito.trips.application.ReservationExpiryJob;
 
 /**
  * Runs the Gherkin scenarios against the whole application through MockMvc. The clock is one the
  * scenarios can set, and the operator alerts and the end users' notices are recorded instead of
- * pushed over WebSocket, and the boat commands are recorded. The overtime warning job is off: the
- * scenarios run its check themselves, at the time they set.
+ * pushed over WebSocket, and the boat commands are recorded. The overtime warning and reservation
+ * expiry jobs are off: the scenarios run their checks themselves, at the time they set, and a job
+ * running in the background would act on a scenario's data while ScenarioCleanup deletes it.
  */
 @CucumberContextConfiguration
-@SpringBootTest(properties = OvertimeWarningJob.ENABLED + "=false")
+@SpringBootTest(
+    properties = {OvertimeWarningJob.ENABLED + "=false", ReservationExpiryJob.ENABLED + "=false"})
 @ImportTestcontainers(PostgresTestcontainer.class)
 @AutoConfigureMockMvc
 @Import(CucumberSpringConfiguration.ScenarioClock.class)
