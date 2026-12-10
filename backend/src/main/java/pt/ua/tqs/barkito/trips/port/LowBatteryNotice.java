@@ -13,7 +13,7 @@ import java.util.UUID;
 public record LowBatteryNotice(
     String type, UUID tripId, int batteryPercent, DockAdvice advice, String dock, long freeBerths) {
 
-  public static final String TYPE = "LOW_BATTERY";
+  public static final String NOTICE_TYPE = "LOW_BATTERY";
 
   /** Where the end user is sent. */
   public enum DockAdvice {
@@ -29,6 +29,6 @@ public record LowBatteryNotice(
 
   public LowBatteryNotice(
       UUID tripId, int batteryPercent, DockAdvice advice, String dock, long freeBerths) {
-    this(TYPE, tripId, batteryPercent, advice, dock, freeBerths);
+    this(NOTICE_TYPE, tripId, batteryPercent, advice, dock, freeBerths);
   }
 }

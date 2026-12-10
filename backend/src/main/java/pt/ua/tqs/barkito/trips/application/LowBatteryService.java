@@ -79,9 +79,9 @@ public class LowBatteryService {
     }
     try {
       // The user is told only once the trip's mark is stored, so a failed commit cannot warn twice.
-      Optional<Warning> warning = transaction.execute(done -> check(boat, status.get()));
+      Warning warning = transaction.execute(done -> check(boat, status.get()).orElse(null));
       if (warning != null) {
-        warning.ifPresent(w -> notifier.lowBatteryWarning(w.customerId(), w.notice()));
+        notifier.lowBatteryWarning(warning.customerId(), warning.notice());
       }
     } catch (RuntimeException e) {
       LOG.error("Could not check the low battery of boat {}", boat.code(), e);

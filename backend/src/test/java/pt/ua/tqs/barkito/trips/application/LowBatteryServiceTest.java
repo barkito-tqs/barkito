@@ -126,7 +126,7 @@ class LowBatteryServiceTest {
     readingOnATrip(20);
 
     LowBatteryNotice notice = theWarning();
-    assertThat(notice.type()).isEqualTo(LowBatteryNotice.TYPE);
+    assertThat(notice.type()).isEqualTo(LowBatteryNotice.NOTICE_TYPE);
     assertThat(notice.tripId()).isEqualTo(trip.id());
     assertThat(notice.batteryPercent()).isEqualTo(20);
     assertThat(notice.advice()).isEqualTo(DockAdvice.NEAREST_WITH_FREE_BERTH);
