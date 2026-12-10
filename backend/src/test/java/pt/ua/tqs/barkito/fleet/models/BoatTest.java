@@ -460,7 +460,7 @@ class BoatTest {
   }
 
   @Test
-  @Requirement("BRK-2874")
+  @Requirement("BRK-52")
   void unlockingABoatFreesTheBerthItLeaves() {
     Boat boat = mooredAvailableBoat();
 
@@ -470,7 +470,7 @@ class BoatTest {
   }
 
   @Test
-  @Requirement("BRK-2874")
+  @Requirement("BRK-52")
   void aBoatThatIsNotUnlockedKeepsItsBerth() {
     Boat boat = mooredAvailableBoat();
     boat.deactivate();
