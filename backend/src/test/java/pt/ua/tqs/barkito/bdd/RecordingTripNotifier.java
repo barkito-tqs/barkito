@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.bdd;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import pt.ua.tqs.barkito.trips.port.LowBatteryNotice;
 import pt.ua.tqs.barkito.trips.port.OvertimeWarningNotice;
 import pt.ua.tqs.barkito.trips.port.TripNotifier;
 
@@ -14,11 +15,24 @@ public class RecordingTripNotifier implements TripNotifier {
   /** A notice and the end user it was sent to. */
   public record Sent(String customerId, OvertimeWarningNotice notice) {}
 
+  /** A low-battery warning and the end user it was sent to (BR7). */
+  public record SentLowBattery(String customerId, LowBatteryNotice notice) {}
+
   private final List<Sent> sent = new CopyOnWriteArrayList<>();
+  private final List<SentLowBattery> lowBattery = new CopyOnWriteArrayList<>();
 
   @Override
   public void overtimeWarning(String customerId, OvertimeWarningNotice notice) {
     sent.add(new Sent(customerId, notice));
+  }
+
+  @Override
+  public void lowBatteryWarning(String customerId, LowBatteryNotice notice) {
+    lowBattery.add(new SentLowBattery(customerId, notice));
+  }
+
+  public List<SentLowBattery> lowBattery() {
+    return List.copyOf(lowBattery);
   }
 
   public List<Sent> sent() {
@@ -27,5 +41,6 @@ public class RecordingTripNotifier implements TripNotifier {
 
   public void clear() {
     sent.clear();
+    lowBattery.clear();
   }
 }

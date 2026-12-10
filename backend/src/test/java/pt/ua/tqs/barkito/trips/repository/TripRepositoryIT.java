@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,7 @@ import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 import pt.ua.tqs.barkito.rules.models.RulesOfUse;
+import pt.ua.tqs.barkito.trips.models.BatteryAlert;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.Trip;
 import pt.ua.tqs.barkito.trips.models.TripPrice;
@@ -191,6 +193,17 @@ class TripRepositoryIT {
                 customer, TripStatus.ENDED))
         .extracting(Trip::id)
         .containsExactly(newer.id(), older.id());
+  }
+
+  @Test
+  @Requirement("BRK-49")
+  void storesWhenTheBatteryAlertsWereSent() {
+    Trip trip = aTripOf(customer);
+    trip.markBatteryAlerts(Set.of(BatteryAlert.USER, BatteryAlert.OPERATOR), TEN_O_CLOCK);
+    trips.saveAndFlush(trip);
+    entityManager.clear();
+
+    assertThat(trips.findById(trip.id()).orElseThrow().dueBatteryAlerts(5, true)).isEmpty();
   }
 
   @Test

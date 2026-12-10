@@ -9,8 +9,10 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 
@@ -31,6 +33,12 @@ public class Trip {
 
   /** BR12: how long before the maximum the end user gets the first warning. */
   public static final Duration WARNING_BEFORE_MAX = Duration.ofMinutes(10);
+
+  /** BR7: at this battery or less the end user is warned. */
+  public static final int LOW_BATTERY_PERCENT = 20;
+
+  /** BR7: at this battery or less the operators are alerted. */
+  public static final int CRITICAL_BATTERY_PERCENT = 10;
 
   @Id private UUID id;
 
@@ -93,6 +101,12 @@ public class Trip {
 
   @Column(name = "hold_fee_cents")
   private Integer holdFeeCents;
+
+  @Column(name = "low_battery_warned_at")
+  private Instant lowBatteryWarnedAt;
+
+  @Column(name = "operator_alerted_at")
+  private Instant operatorAlertedAt;
 
   /** The dock of the berth the boat left when it was unlocked; null when it was not known. */
   @Column(name = "start_dock_id")
@@ -239,6 +253,37 @@ public class Trip {
     }
     if (warnedApproachingAt == null) {
       this.warnedApproachingAt = now;
+    }
+  }
+
+  /**
+   * BR7: the battery alerts this trip owes at {@code batteryPercent}: the end user's at {@link
+   * #LOW_BATTERY_PERCENT} or less; the operators' at {@link #CRITICAL_BATTERY_PERCENT} or less, or
+   * already at {@link #LOW_BATTERY_PERCENT} when {@code noFreeBerth}, since the user has nowhere to
+   * end the trip. Each is owed once per trip, and an ended trip owes none.
+   */
+  public Set<BatteryAlert> dueBatteryAlerts(int batteryPercent, boolean noFreeBerth) {
+    if (status != TripStatus.IN_PROGRESS || batteryPercent > LOW_BATTERY_PERCENT) {
+      return Set.of();
+    }
+    Set<BatteryAlert> due = EnumSet.noneOf(BatteryAlert.class);
+    if (lowBatteryWarnedAt == null) {
+      due.add(BatteryAlert.USER);
+    }
+    if (operatorAlertedAt == null && (batteryPercent <= CRITICAL_BATTERY_PERCENT || noFreeBerth)) {
+      due.add(BatteryAlert.OPERATOR);
+    }
+    return Set.copyOf(due);
+  }
+
+  /** Records that {@code alerts} were sent now, so they are not owed again on this trip. */
+  public void markBatteryAlerts(Set<BatteryAlert> alerts, Instant now) {
+    Objects.requireNonNull(now);
+    if (alerts.contains(BatteryAlert.USER)) {
+      this.lowBatteryWarnedAt = now;
+    }
+    if (alerts.contains(BatteryAlert.OPERATOR)) {
+      this.operatorAlertedAt = now;
     }
   }
 

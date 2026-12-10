@@ -38,6 +38,7 @@ The Flyway migrations in `backend/src/main/resources/db/migration` create 14 of 
 | `V18__sla_policy.sql` | `sla_policy` (`ticket_type`, `deadline_minutes`, `updated_at`), seeded with the BR18 defaults and checked against the limits of the SLA deadlines (US-28: more than 0 minutes, TOW more than 30); `ticket.type` now references it |
 | `V19__reported_problem.sql` | `ticket.reported_category` and `reported_note`: the problem an end user reported when ending a trip, kept on the boat's REPAIR ticket (US-38) |
 | `V20__trip_start_dock.sql` | `trip.start_dock_id`: the dock of the berth the boat left when it was unlocked, shown on the user dashboard (US-29) |
+| `V21__trip_battery_alerts.sql` | `trip.low_battery_warned_at` and `operator_alerted_at`: when the end user was warned of a low battery and the operators alerted, so each is sent once per trip (US-08, BR7) |
 
 The other tables in the DBML (`telemetry_reading`, `problem_report`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
 

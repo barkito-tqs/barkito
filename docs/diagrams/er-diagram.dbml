@@ -1,6 +1,6 @@
 Project barkito {
   database_type: 'PostgreSQL'
-  Note: 'Barkito data model, from the Product Specification: conceptual model (3.1), business rules (3.2) and boat lifecycle (3.3). Money in cents; timestamps in UTC. The points balance is the sum of points_entry. Tables created by the Flyway migrations V1 to V20 (backend/src/main/resources/db/migration): boat_type, dock, berth, boat, field_technician, ticket, ticket_note, sla_policy, reservation, customer, payment, trip, usage_rules, boat_type_rules. The others are the target model and get their migration with the story named in their note. Columns that differ from the migrations are marked DEVIATION or PLANNED in their note; see er-diagram.md.'
+  Note: 'Barkito data model, from the Product Specification: conceptual model (3.1), business rules (3.2) and boat lifecycle (3.3). Money in cents; timestamps in UTC. The points balance is the sum of points_entry. Tables created by the Flyway migrations V1 to V21 (backend/src/main/resources/db/migration): boat_type, dock, berth, boat, field_technician, ticket, ticket_note, sla_policy, reservation, customer, payment, trip, usage_rules, boat_type_rules. The others are the target model and get their migration with the story named in their note. Columns that differ from the migrations are marked DEVIATION or PLANNED in their note; see er-diagram.md.'
 }
 
 // ---------- Accounts ----------
@@ -122,6 +122,8 @@ Table trip { // V7__trip.sql (US-13); DEVIATION: see er-diagram.md for the colum
   overtime_minutes int [note: 'BR12']
   hold_fee_cents int [note: 'BR8']
   total_cents int [note: 'after any discount in trip_discount']
+  low_battery_warned_at timestamptz [note: 'V21 (US-08, BR7): when the end user was warned at 20 % or less; null if never']
+  operator_alerted_at timestamptz [note: 'V21 (US-08, BR7): when the operators were alerted; null if never']
 
   Note: 'BR3: partial unique index on (customer_id) WHERE status = IN_PROGRESS'
 }

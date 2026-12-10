@@ -12,10 +12,50 @@ export interface OvertimeWarningNotice {
   overtimeCentsPerMinute: number;
 }
 
+/** BR7, BR14: the battery of the user's boat is low; where to go, as the backend chose it. */
+export interface LowBatteryNotice {
+  type: 'LOW_BATTERY';
+  tripId: string;
+  batteryPercent: number;
+  advice: 'NEAREST_WITH_FREE_BERTH' | 'NEAREST_FULL' | 'TRIP_START' | 'NONE';
+  /** The dock to go to; null with NONE. */
+  dock: string | null;
+  freeBerths: number;
+}
+
+/** Every notice pushed to the end user, told apart by its type. */
+export type TripNotice = OvertimeWarningNotice | LowBatteryNotice;
+
 const NOTICES = '/user/queue/notices';
 const RECONNECT_MS = 5000;
 
-function show(notice: OvertimeWarningNotice) {
+function lowBatteryText({ batteryPercent, advice, dock, freeBerths }: LowBatteryNotice): string {
+  const battery = `Battery at ${batteryPercent} %.`;
+  switch (advice) {
+    case 'NEAREST_WITH_FREE_BERTH':
+      return `${battery} Head to ${dock} now: ${freeBerths} free ${freeBerths === 1 ? 'berth' : 'berths'}.`;
+    case 'NEAREST_FULL':
+      return (
+        `${battery} Head to ${dock} now. Its berths are all taken at the moment; wait close to it` +
+        ' and end your trip as soon as one is free. The operator has been told.'
+      );
+    case 'TRIP_START':
+      return `${battery} Head back to ${dock}, where your trip started.`;
+    case 'NONE':
+      return `${battery} Head back to the nearest dock now.`;
+  }
+}
+
+/** Shows a notice pushed to the end user as a toast. */
+export function showNotice(notice: TripNotice) {
+  if (notice.type === 'LOW_BATTERY') {
+    pushNotice('USER', 'warning', lowBatteryText(notice));
+    return;
+  }
+  showOvertime(notice);
+}
+
+function showOvertime(notice: OvertimeWarningNotice) {
   const perMinute = formatCents(notice.overtimeCentsPerMinute);
   if (notice.type === 'APPROACHING') {
     pushNotice(
@@ -46,7 +86,7 @@ export function connectNotices(): () => void {
       client.connectHeaders = await authorizationHeader();
     },
     onConnect: () => {
-      client.subscribe(NOTICES, (frame) => show(JSON.parse(frame.body) as OvertimeWarningNotice));
+      client.subscribe(NOTICES, (frame) => showNotice(JSON.parse(frame.body) as TripNotice));
     },
   });
   client.activate();

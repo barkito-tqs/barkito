@@ -257,6 +257,28 @@ class DockServiceTest {
   }
 
   @Test
+  @Requirement("BRK-49")
+  void theNearestDockMayBeFull() {
+    Position boat = new Position(40.6365, -8.6430);
+    Dock closeButFull = docks.saveAndFlush(Dock.register("Fish Quay", "Aveiro", boat));
+    docks.saveAndFlush(Dock.register("Old Market", "Aveiro", LOCATION));
+    when(berths.countFreeBerthsPerDock()).thenReturn(List.of());
+
+    NearestDock nearest = service.nearestDock(boat).orElseThrow();
+
+    assertThat(nearest.dock()).isEqualTo(closeButFull);
+    assertThat(nearest.freeBerths()).isZero();
+  }
+
+  @Test
+  @Requirement("BRK-49")
+  void noDocksNoNearestDock() {
+    when(berths.countFreeBerthsPerDock()).thenReturn(List.of());
+
+    assertThat(service.nearestDock(LOCATION)).isEmpty();
+  }
+
+  @Test
   @Requirement("BRK-71")
   void findsTheDockOfABerth() {
     UUID dock = UUID.randomUUID();

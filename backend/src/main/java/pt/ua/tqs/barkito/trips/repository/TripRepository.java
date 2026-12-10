@@ -47,6 +47,15 @@ public interface TripRepository extends JpaRepository<Trip, UUID> {
       @Param("now") Instant now, @Param("minutesBeforeMax") int minutesBeforeMax);
 
   /**
+   * BR7: the trip of a boat in a status, locked until the transaction ends, so that two readings of
+   * the boat checked at once queue and the second sees what the first marked.
+   */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select trip from Trip trip where trip.boatId = :boatId and trip.status = :status")
+  Optional<Trip> findLockedByBoatIdAndStatus(
+      @Param("boatId") UUID boatId, @Param("status") TripStatus status);
+
+  /**
    * A trip locked until the transaction ends, so that warning it and ending it queue; the second
    * then finds it as the first left it.
    */

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
@@ -186,5 +187,73 @@ class TripTest {
     trip.end(BERTH, after(85, 0), TripPrice.NO_HOLD_FEE);
 
     assertThat(trip.dueWarning(after(85, 0))).isEmpty();
+  }
+
+  @Test
+  @Requirement("BRK-49")
+  void at21NothingIsOwed() {
+    assertThat(aTrip().dueBatteryAlerts(21, false)).isEmpty();
+  }
+
+  @Test
+  @Requirement("BRK-49")
+  void at20TheUserIsOwedAWarning() {
+    assertThat(aTrip().dueBatteryAlerts(20, false)).containsExactly(BatteryAlert.USER);
+  }
+
+  @Test
+  @Requirement("BRK-49")
+  void at11TheOperatorIsNotOwed() {
+    Trip trip = aTrip();
+    trip.markBatteryAlerts(Set.of(BatteryAlert.USER), UNLOCKED);
+
+    assertThat(trip.dueBatteryAlerts(11, false)).isEmpty();
+  }
+
+  @Test
+  @Requirement("BRK-49")
+  void at10TheOperatorIsOwedAnAlert() {
+    Trip trip = aTrip();
+    trip.markBatteryAlerts(Set.of(BatteryAlert.USER), UNLOCKED);
+
+    assertThat(trip.dueBatteryAlerts(10, false)).containsExactly(BatteryAlert.OPERATOR);
+  }
+
+  @Test
+  @Requirement("BRK-49")
+  void aDropPastBothLimitsOwesBoth() {
+    assertThat(aTrip().dueBatteryAlerts(9, false))
+        .containsExactlyInAnyOrder(BatteryAlert.USER, BatteryAlert.OPERATOR);
+  }
+
+  @Test
+  @Requirement("BRK-49")
+  void eachAlertIsOwedOncePerTrip() {
+    Trip trip = aTrip();
+    trip.markBatteryAlerts(trip.dueBatteryAlerts(9, false), UNLOCKED);
+
+    assertThat(trip.dueBatteryAlerts(8, false)).isEmpty();
+  }
+
+  @Test
+  @Requirement("BRK-49")
+  void withNoFreeBerthTheOperatorIsOwedAt20() {
+    assertThat(aTrip().dueBatteryAlerts(20, true))
+        .containsExactlyInAnyOrder(BatteryAlert.USER, BatteryAlert.OPERATOR);
+  }
+
+  @Test
+  @Requirement("BRK-49")
+  void withNoFreeBerthNothingIsOwedAt21() {
+    assertThat(aTrip().dueBatteryAlerts(21, true)).isEmpty();
+  }
+
+  @Test
+  @Requirement("BRK-49")
+  void anEndedTripOwesNothing() {
+    Trip trip = aTrip();
+    trip.end(BERTH, after(12, 0), TripPrice.NO_HOLD_FEE);
+
+    assertThat(trip.dueBatteryAlerts(5, true)).isEmpty();
   }
 }
