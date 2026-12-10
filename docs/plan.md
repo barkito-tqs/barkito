@@ -20,7 +20,7 @@ The backlog has 39 stories and 100 points; each member gets between 22 and 28.
 | I2 | US-09 | US-02, US-07 | US-04 | US-03, US-05 |
 | I3 | US-10, US-11 | US-01, US-08, US-13, US-38 | US-12, US-16, US-17, US-18, US-19 | US-06, US-21, US-22, US-23, US-39 |
 | I4 | US-29 | US-14, US-15, US-32 | US-20, US-26, US-27, US-28, US-31 | US-24, US-25, US-30 |
-| I5 (extensions) | US-33, US-34, US-35, US-36 | US-37 | — | — |
+| I5 (extensions) | US-35, US-36 (US-33 and US-34 are out of scope) | US-37 | — | — |
 
 ## Dependencies between members
 

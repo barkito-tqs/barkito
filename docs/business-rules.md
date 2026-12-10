@@ -6,7 +6,7 @@ Source: Product Specification, sections 3.2 and 3.3. This file is the reference 
 
 - The values are defaults. The client sets the rules of use and the agreed SLAs (BR1, BR6, BR12, BR14, BR18) in the client backoffice. The operator sets every other parameter.
 - Durations are charged per started minute.
-- BR21–BR26 belong to extensions planned for later iterations.
+- BR21–BR24 belong to extensions planned for later iterations. BR25 and BR26 (points) are out of scope (team decision, 10 Dec 2026): charging does not depend on the end user, because when a trip ends in a berth the backend locks the boat, and the telemetry simulator charges every boat locked at a dock, so points for plugging the boat in would reward nothing the user does.
 - Not yet in this table: a dock has 1 to 10 berths (agreed for US-04, `Dock.MIN_BERTHS` / `Dock.MAX_BERTHS`).
 
 ## Rules
@@ -36,9 +36,9 @@ Source: Product Specification, sections 3.2 and 3.3. This file is the reference 
 | BR21 | New end users get 10 % off their first completed trip and 10 % off the next trip if it starts within 24 hours | First trip within 30 days of sign-up (day 30 accepted / day 31 refused); 2nd trip at 24:00:00 accepted / 24:00:01 refused | Unit; @BR21 |
 | BR22 | A seasonal campaign gives a one-time discount to long-standing end users on one trip started within the campaign period | e.g. 25 %; account older than 30 days and ≥ 3 completed trips (30 days or 2 trips refused); the trip start time decides | Unit; pairwise; @BR22 |
 | BR23 | Discounts apply only to the unlock fee and normal minutes | Never to overtime, hold fees, expired reservations or recovery fees | Unit; @BR23 |
-| BR24 | Only one discount applies per trip: the largest available; the others are not consumed | Promotion vs reward: the larger is applied, the other stays available | Unit; @BR24 |
-| BR25 | Points are earned only when a trip ends at a dock and the boat is plugged in | Standard 1 pt/min, XL 2 pt/min; overtime and hold minutes earn nothing; not plugged in → 0 points | Unit; telemetry integration; @BR25 |
-| BR26 | Points can be exchanged for trip rewards and do not expire | Free unlock: Standard 20 pts, XL 40 pts; 10 free minutes: Standard 100 pts, XL 200 pts | Unit; @BR26 |
+| BR24 | Only one discount applies per trip: the largest available; the others are not consumed | New-customer promotion vs seasonal campaign: the larger is applied, the other stays available | Unit; @BR24 |
+| BR25 | *Out of scope.* Points are earned only when a trip ends at a dock and the boat is plugged in | Standard 1 pt/min, XL 2 pt/min; overtime and hold minutes earn nothing; not plugged in → 0 points | Unit; telemetry integration; @BR25 |
+| BR26 | *Out of scope.* Points can be exchanged for trip rewards and do not expire | Free unlock: Standard 20 pts, XL 40 pts; 10 free minutes: Standard 100 pts, XL 200 pts | Unit; @BR26 |
 
 ## Boat lifecycle
 
@@ -57,7 +57,7 @@ Code comments cite transitions by number ("lifecycle transition 15").
 | 7 | RESERVED → IN_USE | Unlocked by the user who reserved it | BR4, BR8, BR13 |
 | 8 | AVAILABLE → IN_USE | Unlocked without a reservation | BR1–BR6, BR13 |
 | 9 | IN_USE → ◇ (decision) | Trip ends at a dock with a free berth | BR11, BR12, BR14 |
-| 10 | ◇ → CHARGING | [plugged in] | BR20, BR25 |
+| 10 | ◇ → CHARGING | [plugged in] | BR20 |
 | 11 | ◇ → AVAILABLE | [not plugged in, battery ≥ 30 %] | BR20 |
 | 12 | ◇ → CHARGE_REQUIRED | [not plugged in, battery < 30 %] | BR20 |
 | 13 | ◇ → REPAIR_REQUIRED | [fault or reported problem] | BR20 |
