@@ -127,6 +127,7 @@ All members are developers.
 - Jira backlog: <https://barkito-tqs.atlassian.net/jira/software/projects/BRK/boards/1/backlog>
 - Related repositories: none
 - API documentation: Swagger UI at `/swagger-ui.html` on the running backend (locally <http://localhost:8080/swagger-ui.html>); OpenAPI document at `/v3/api-docs`
+- Public GBFS v3.0 feed (US-37): <https://deti-tqs-03.ua.pt/api/v1/gbfs/gbfs.json> (locally <http://localhost:8080/api/v1/gbfs/gbfs.json>); open data, no sign-in
 - Static analysis dashboard: TBD
 - Observability dashboard: TBD
 - Deployed application: <https://deti-tqs-03.ua.pt> (university network or UA VPN only; available after the first deploy)
