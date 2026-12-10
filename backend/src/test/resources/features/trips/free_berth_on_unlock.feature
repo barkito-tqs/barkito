@@ -1,4 +1,4 @@
-@BRK-2874
+@BRK-52
 Feature: Free the berth when a boat is unlocked
   As an end user, I want the berth a boat leaves to be free while the boat is on a trip, so that
   another boat can end its trip there.
