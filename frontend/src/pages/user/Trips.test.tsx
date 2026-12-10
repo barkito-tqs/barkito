@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ApiPastTrip } from '../../api/trips';
 import { formatCents } from '../../domain/pricing';
@@ -41,13 +41,15 @@ interface Api {
   past?: ApiPastTrip[];
   pastStatus?: number;
   current?: unknown;
+  currentStatus?: number;
 }
 
 /** The REST API with the user's past trips and, when given, their trip in progress. */
-function theApi({ past = [], pastStatus = 200, current }: Api) {
+function theApi({ past = [], pastStatus = 200, current, currentStatus }: Api) {
   const fetchMock = vi.fn((url: string) => {
     if (url === '/api/v1/trips') return reply(pastStatus, past);
     if (url === '/api/v1/trips/current') {
+      if (currentStatus) return reply(currentStatus, { status: currentStatus });
       return current ? reply(200, current) : reply(404, { status: 404 });
     }
     return reply(404, { status: 404 });
@@ -158,7 +160,8 @@ describe('the user dashboard (US-29)', () => {
 
     openTrips();
 
-    const trips = (await screen.findByText('Trips')).parentElement as HTMLElement;
+    await screen.findAllByRole('heading', { name: 'Old Market → University' });
+    const trips = screen.getByText('Trips').parentElement as HTMLElement;
     expect(within(trips).getByText('2')).toBeInTheDocument();
     expect(screen.getByText('Time on the water').nextSibling).toHaveTextContent('32 min');
     expect(screen.getByText('Spent').nextSibling).toHaveTextContent(formatCents(2900));
@@ -192,7 +195,7 @@ describe('the user dashboard (US-29)', () => {
     expect(screen.getByText('Active trip').nextSibling).toHaveTextContent('None');
   });
 
-  it('says when the trips could not be loaded', async () => {
+  it('says when the trips could not be loaded, and shows no totals', async () => {
     theApi({ pastStatus: 500 });
 
     openTrips();
@@ -200,5 +203,18 @@ describe('the user dashboard (US-29)', () => {
     expect(
       await screen.findByText('Your trips could not be loaded. Try again later.'),
     ).toBeInTheDocument();
+    expect(screen.getByText('Spent').nextSibling).toHaveTextContent('—');
+    expect(screen.getByText('Time on the water').nextSibling).toHaveTextContent('—');
+  });
+
+  it('does not say there is no active trip when it could not be loaded', async () => {
+    theApi({ currentStatus: 500 });
+
+    openTrips();
+
+    await screen.findByRole('heading', { name: 'No Trips Yet' });
+    await waitFor(() =>
+      expect(screen.getByText('Active trip').nextSibling).toHaveTextContent('Unavailable'),
+    );
   });
 });

@@ -9,16 +9,27 @@ import { useNow } from '../../lib/useNow';
 import { TripReceipt } from './TripReceipt';
 
 const NOT_LOADED = 'Your trips could not be loaded. Try again later.';
+/** Shown in a box whose value is not known: still loading, or it could not be loaded. */
+const UNKNOWN = '—';
 
 interface Dashboard {
   past: ApiPastTrip[] | null;
   active: ApiTrip | null;
+  activeUnavailable: boolean;
   error: string | null;
 }
 
-/** The user's past trips and trip in progress from the REST API; `past` is null until loaded. */
+/**
+ * The user's past trips and trip in progress from the REST API; `past` is null until loaded, and
+ * `activeUnavailable` says the trip in progress could not be read, so it is not shown as none.
+ */
 function useDashboard(): Dashboard {
-  const [dashboard, setDashboard] = useState<Dashboard>({ past: null, active: null, error: null });
+  const [dashboard, setDashboard] = useState<Dashboard>({
+    past: null,
+    active: null,
+    activeUnavailable: false,
+    error: null,
+  });
 
   useEffect(() => {
     let live = true;
@@ -27,13 +38,15 @@ function useDashboard(): Dashboard {
         if (live) setDashboard((d) => ({ ...d, past }));
       })
       .catch(() => {
-        if (live) setDashboard((d) => ({ ...d, past: [], error: NOT_LOADED }));
+        if (live) setDashboard((d) => ({ ...d, error: NOT_LOADED }));
       });
     currentTrip()
       .then((active) => {
         if (live) setDashboard((d) => ({ ...d, active }));
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (live) setDashboard((d) => ({ ...d, activeUnavailable: true }));
+      });
     return () => {
       live = false;
     };
@@ -42,11 +55,18 @@ function useDashboard(): Dashboard {
   return dashboard;
 }
 
+/** The running clock of the trip in progress, "None" without one, "Unavailable" when not read. */
+function activeValue(active: ApiTrip | null, unavailable: boolean, now: number): string {
+  if (active) return formatClock((now - Date.parse(active.startedAt)) / 1000);
+  return unavailable ? 'Unavailable' : 'None';
+}
+
 /** US-29: active and past trips with their charges. */
 export function Trips() {
   const now = useNow();
-  const { past, active, error } = useDashboard();
+  const { past, active, activeUnavailable, error } = useDashboard();
   const trips = past ?? [];
+  const known = past !== null;
   const spent = trips.reduce((sum, t) => sum + t.price.totalCents, 0);
   const minutes = trips.reduce(
     (sum, t) => sum + (Date.parse(t.endedAt) - Date.parse(t.startedAt)) / 60_000,
@@ -64,17 +84,17 @@ export function Trips() {
       {error && <Alert tone="danger">{error}</Alert>}
 
       <dl className="stats">
-        <Stat label="Trips" value={trips.length} />
-        <Stat label="Time on the water" value={`${Math.round(minutes)} min`} />
-        <Stat label="Spent" value={formatCents(spent)} />
+        <Stat label="Trips" value={known ? trips.length : UNKNOWN} />
+        <Stat label="Time on the water" value={known ? `${Math.round(minutes)} min` : UNKNOWN} />
+        <Stat label="Spent" value={known ? formatCents(spent) : UNKNOWN} />
         <Stat
           label="Active trip"
-          value={active ? formatClock((now - Date.parse(active.startedAt)) / 1000) : 'None'}
+          value={activeValue(active, activeUnavailable, now)}
           hint={active ? <Link to="/trip">Open my trip</Link> : undefined}
         />
       </dl>
 
-      {past !== null && trips.length === 0 && !error && (
+      {known && trips.length === 0 && (
         <div className="card">
           <Empty icon={<History aria-hidden="true" />} title="No Trips Yet">
             <p>Your trips show up here once you end them at a dock.</p>
