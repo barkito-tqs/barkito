@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.gbfs.application;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -78,6 +79,11 @@ public class GbfsFeedService {
 
   public Instant now() {
     return clock.instant();
+  }
+
+  /** The zone of Ria Nova, in which the operating hours are set. */
+  public ZoneId zone() {
+    return clock.getZone();
   }
 
   private static Map<BoatType, Long> everyType(Map<BoatType, Long> counts) {
