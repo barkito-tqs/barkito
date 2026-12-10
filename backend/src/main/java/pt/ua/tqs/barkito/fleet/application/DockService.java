@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -107,8 +108,17 @@ public class DockService {
   /** BR14: the dock nearest to {@code from} that has a free berth, if any has one. */
   @Transactional(readOnly = true)
   public Optional<NearestDock> nearestDockWithFreeBerth(Position from) {
-    return freeBerthsPerDock().stream()
-        .filter(free -> free.freeBerths() > 0)
+    return nearest(from, freeBerthsPerDock().stream().filter(free -> free.freeBerths() > 0));
+  }
+
+  /** BR7: the dock nearest to {@code from}, with its free berths, even when it has none. */
+  @Transactional(readOnly = true)
+  public Optional<NearestDock> nearestDock(Position from) {
+    return nearest(from, freeBerthsPerDock().stream());
+  }
+
+  private static Optional<NearestDock> nearest(Position from, Stream<DockFreeBerths> docks) {
+    return docks
         .map(
             free ->
                 new NearestDock(
