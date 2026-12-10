@@ -40,7 +40,7 @@ The Flyway migrations in `backend/src/main/resources/db/migration` create 14 of 
 | `V20__trip_start_dock.sql` | `trip.start_dock_id`: the dock of the berth the boat left when it was unlocked, shown on the user dashboard (US-29) |
 | `V21__trip_battery_alerts.sql` | `trip.low_battery_warned_at` and `operator_alerted_at`: when the end user was warned of a low battery and the operators alerted, so each is sent once per trip (US-08, BR7) |
 
-The other tables in the DBML (`telemetry_reading`, `problem_report`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
+The other tables in the DBML (`telemetry_reading`, `problem_report`, `promotion`, `trip_discount`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which. `points_entry` was removed: points are out of scope (US-33 and US-34, team decision of 10 Dec 2026), because charging does not depend on the end user.
 
 ## Tables by module
 
@@ -55,7 +55,7 @@ The "Tables" column is the target; the ones marked (planned) do not exist yet.
 | Payments | `payment` (debt in `customer.debt_cents`) | US-16 to US-20 |
 | Maintenance | `field_technician` (with its assigned `dock_id`), `ticket`, `ticket_note`, `sla_policy` | US-21 to US-25, US-28, US-39 |
 | Rules | `usage_rules`, `boat_type_rules` (in code with the columns of US-26; the other columns planned) | US-26 |
-| Extensions | `promotion`, `points_entry`, `trip_discount` (planned; the points balance is the sum of `points_entry`) | US-33 to US-36 |
+| Extensions | `promotion`, `trip_discount` (planned); `points_entry` out of scope | US-35, US-36 (US-33 and US-34 out of scope) |
 
 ## Constraints the database must guard
 
@@ -116,5 +116,5 @@ The class diagram and the code use these names, so entities, DTOs and columns ma
 | Field Technician | `name`, `idpSubject` | Email and login come from the identity provider; no phone, because no use case needs it and the platform keeps as little personal data as possible. |
 | Per-type prices and age | `BoatTypeRules` in the Rules module | Section 4.3: the operator's prices and the municipality's minimum age are rule parameters. `BoatType` keeps the capacity. |
 | Saved card | `Customer.gatewayCustomerId`, `Customer.paymentMethodId` and `Customer.paymentMethodExpiry` only | US-16: card details go from the browser to Stripe. A payment method can be charged off-session (US-17, US-19) only when it is attached to a Stripe customer, so the customer id is kept too. Brand and last 4 digits are read from Stripe when shown; the expiry is copied when the card is saved, so that BR2 needs no call to Stripe. |
-| Discounts and points | `TripDiscount` and `PointsEntry` in the Extensions module | Extensions stay out of the MVP tables. |
+| Discounts and points | `TripDiscount` in the Extensions module; `PointsEntry` out of scope | Extensions stay out of the MVP tables. |
 

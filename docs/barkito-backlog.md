@@ -48,8 +48,8 @@ Conventions, following the QA Manual (2.2):
 | US-30 | BRK-72 | Dashboards and KPIs | Operator dashboard | — | 3 | I4 |
 | US-31 | BRK-73 | Dashboards and KPIs | Client business KPIs | — | 3 | I4 |
 | US-32 | BRK-74 | Dashboards and KPIs | Client technical metrics | — | 3 | I4 |
-| US-33 | BRK-75 | Extensions | Earn points for plugging the boat in | BR25 | 2 | I5 |
-| US-34 | BRK-76 | Extensions | Exchange points for rewards | BR24, BR26 | 2 | I5 |
+| US-33 | BRK-75 | Extensions | Earn points for plugging the boat in (out of scope) | BR25 | 2 | — |
+| US-34 | BRK-76 | Extensions | Exchange points for rewards (out of scope) | BR24, BR26 | 2 | — |
 | US-35 | BRK-77 | Extensions | New-customer promotion | BR21, BR23, BR24 | 3 | I5 |
 | US-36 | BRK-78 | Extensions | Seasonal campaign | BR22, BR23, BR24 | 3 | I5 |
 | US-37 | BRK-79 | Extensions | Public GBFS feed | — | 3 | I5 |
@@ -421,7 +421,9 @@ Iteration 2 total: 7 stories, 17 points.
 - Standard 1 point/min, XL 2 points/min (BR25).
 - Overtime and hold minutes earn no points; a boat not plugged in earns 0 points (BR25).
 
-**Points:** 2 · **Iteration:** I5
+**Out of scope** (team decision, 10 Dec 2026): charging does not depend on the end user, because when a trip ends in a berth the backend locks the boat, and the telemetry simulator charges every boat locked at a dock. The points would not change what the user does.
+
+**Points:** 2 · **Iteration:** —
 
 ### US-34 Exchange points for rewards (BRK-76)
 **As an** end user, **I want** to exchange my points for a free unlock or free minutes, **so that** my points have value.
@@ -430,7 +432,9 @@ Iteration 2 total: 7 stories, 17 points.
 - Points do not expire (BR26).
 - Only one discount applies per trip, the largest; the others are not consumed (BR24).
 
-**Points:** 2 · **Iteration:** I5
+**Out of scope** with US-33 (team decision, 10 Dec 2026): without points to earn there is nothing to exchange.
+
+**Points:** 2 · **Iteration:** —
 
 ### US-35 New-customer promotion (BRK-77)
 **As an** operator, **I want** new customers to get a discount on their first trips, **so that** they try the service.

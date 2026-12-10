@@ -196,7 +196,7 @@ A business or technical indicator the client manager follows.
 ## Extensions (after the MVP)
 
 **Points**:
-What an end user earns, for example by plugging the boat in, and exchanges for rewards.
+What an end user would earn by plugging the boat in and exchange for rewards. Out of scope (US-33, US-34): charging does not depend on the end user.
 _Avoid_: Credits, coins
 
 **Promotion**:
