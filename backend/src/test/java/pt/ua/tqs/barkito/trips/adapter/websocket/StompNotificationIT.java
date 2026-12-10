@@ -27,6 +27,8 @@ import pt.ua.tqs.barkito.ApiIntegrationTest;
 import pt.ua.tqs.barkito.accounts.models.Role;
 import pt.ua.tqs.barkito.bdd.DevTokens;
 import pt.ua.tqs.barkito.trips.models.OvertimeWarning;
+import pt.ua.tqs.barkito.trips.port.LowBatteryNotice;
+import pt.ua.tqs.barkito.trips.port.LowBatteryNotice.DockAdvice;
 import pt.ua.tqs.barkito.trips.port.OvertimeWarningNotice;
 import pt.ua.tqs.barkito.trips.port.TripNotifier;
 
@@ -70,6 +72,25 @@ class StompNotificationIT extends ApiIntegrationTest {
   }
 
   @Test
+  @Requirement("BRK-49")
+  void anEndUserReceivesTheirLowBatteryWarning() throws Exception {
+    String subject = newEndUser();
+    BlockingQueue<LowBatteryNotice> lowBattery = new LinkedBlockingQueue<>();
+    listenAs(subject, lowBattery, LowBatteryNotice.class);
+    LowBatteryNotice sent =
+        new LowBatteryNotice(UUID.randomUUID(), 18, DockAdvice.NEAREST_WITH_FREE_BERTH, "Quay", 2);
+
+    LowBatteryNotice notice = null;
+    for (int attempt = 0; notice == null && attempt < ATTEMPTS; attempt++) {
+      notifier.lowBatteryWarning(subject, sent);
+      notice = lowBattery.poll(RETRY_MILLIS, TimeUnit.MILLISECONDS);
+    }
+
+    assertThat(notice).isEqualTo(sent);
+    assertThat(notice.type()).isEqualTo("LOW_BATTERY");
+  }
+
+  @Test
   void anEndUserDoesNotReceiveTheWarningsOfAnother() throws Exception {
     String warned = newEndUser();
     BlockingQueue<OvertimeWarningNotice> receivedByOther = new LinkedBlockingQueue<>();
@@ -101,13 +122,19 @@ class StompNotificationIT extends ApiIntegrationTest {
         OvertimeWarning.APPROACHING, UUID.randomUUID(), MAX_MINUTES, OVERTIME_CENTS_PER_MINUTE);
   }
 
-  /** Connects as the end user and keeps the notices they receive in {@code inbox}. */
+  /** Connects as the end user and keeps the overtime warnings they receive in {@code inbox}. */
   private void listenAs(String subject, BlockingQueue<OvertimeWarningNotice> inbox)
+      throws Exception {
+    listenAs(subject, inbox, OvertimeWarningNotice.class);
+  }
+
+  /** Connects as the end user and keeps the notices of type {@code type} they receive. */
+  private <T> void listenAs(String subject, BlockingQueue<T> inbox, Class<T> type)
       throws Exception {
     StompHeaders connect = new StompHeaders();
     connect.add(HttpHeaders.AUTHORIZATION, tokens.bearer(Role.END_USER, subject));
     StompSession session = connect(connect).get(WAIT_SECONDS, TimeUnit.SECONDS);
-    session.subscribe(NOTICES, new Collector(inbox));
+    session.subscribe(NOTICES, new Collector<>(inbox, type));
   }
 
   /**
@@ -134,22 +161,24 @@ class StompNotificationIT extends ApiIntegrationTest {
   }
 
   /** Keeps every notice received on the subscription. */
-  private static final class Collector extends StompSessionHandlerAdapter {
+  private static final class Collector<T> extends StompSessionHandlerAdapter {
 
-    private final BlockingQueue<OvertimeWarningNotice> inbox;
+    private final BlockingQueue<T> inbox;
+    private final Class<T> type;
 
-    Collector(BlockingQueue<OvertimeWarningNotice> inbox) {
+    Collector(BlockingQueue<T> inbox, Class<T> type) {
       this.inbox = inbox;
+      this.type = type;
     }
 
     @Override
     public Type getPayloadType(StompHeaders headers) {
-      return OvertimeWarningNotice.class;
+      return type;
     }
 
     @Override
     public void handleFrame(StompHeaders headers, Object payload) {
-      inbox.add((OvertimeWarningNotice) payload);
+      inbox.add(type.cast(payload));
     }
   }
 }
