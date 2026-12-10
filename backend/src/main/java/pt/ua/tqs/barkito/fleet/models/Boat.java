@@ -218,7 +218,9 @@ public class Boat {
   /**
    * Lifecycle transitions 7 and 8: an end user unlocks the boat at the start of a trip (US-12),
    * either the RESERVED boat they reserved or, without a reservation, a {@linkplain #isBookable()
-   * bookable} boat (BR5). Whose reservation it is, is checked by the caller.
+   * bookable} boat (BR5). Whose reservation it is, is checked by the caller. The boat leaves the
+   * dock, so the berth it was moored in is free for other boats (BR14); it is moored again in the
+   * berth its trip ends in.
    */
   public void unlock() {
     if (state != BoatState.RESERVED && !isBookable()) {
@@ -227,6 +229,7 @@ public class Boat {
               .formatted(code, state, MIN_BOOKABLE_BATTERY_PERCENT));
     }
     this.state = BoatState.IN_USE;
+    this.berthId = null;
   }
 
   /**
