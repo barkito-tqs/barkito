@@ -117,7 +117,7 @@ public class EndTripSteps {
     return devTokens.bearer(Role.END_USER, subject);
   }
 
-  @Given("the dock {string} has {int} berths in service and {int} out of service")
+  @Given("the dock {string} has {int} berth(s) in service and {int} out of service")
   public void theDockHasBerths(String name, int inService, int outOfService) {
     addBerths(name, docks.save(TestDocks.uniqueDock(name)), inService, outOfService);
   }
