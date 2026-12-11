@@ -14,25 +14,33 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionalEventListener;
 import pt.ua.tqs.barkito.fleet.application.BoatNotFoundException;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatProblemReported;
+import pt.ua.tqs.barkito.fleet.models.BoatState;
+import pt.ua.tqs.barkito.fleet.models.BoatStateChanged;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.Position;
 import pt.ua.tqs.barkito.fleet.models.ProblemCategory;
 import pt.ua.tqs.barkito.payments.application.DepositService;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.Trip;
+import pt.ua.tqs.barkito.trips.models.TripEndReason;
 import pt.ua.tqs.barkito.trips.models.TripPrice;
 import pt.ua.tqs.barkito.trips.models.TripStatus;
 import pt.ua.tqs.barkito.trips.port.BoatControl;
 import pt.ua.tqs.barkito.trips.port.OvertimeWarningNotice;
+import pt.ua.tqs.barkito.trips.port.TripEndedNotice;
 import pt.ua.tqs.barkito.trips.port.TripNotifier;
 import pt.ua.tqs.barkito.trips.repository.ReservationRepository;
 import pt.ua.tqs.barkito.trips.repository.TripRepository;
@@ -44,10 +52,14 @@ import pt.ua.tqs.barkito.trips.repository.TripRepository;
  * command or the payment gateway fails nothing is ended and the user can try again; both are safe
  * to repeat. The trip row is locked first, so two requests ending one trip (a double click, a
  * retry) end it once. BR12: the end user of a trip in progress is warned before and at its maximum
- * duration, each warning once.
+ * duration, each warning once. BR16: a boat that runs out of battery or reports a fault outside a
+ * dock ends its trip on the canal, with no berth and no towing fee, and the end user is told after
+ * the transaction commits.
  */
 @Service
 public class TripService {
+
+  private static final Logger LOG = LoggerFactory.getLogger(TripService.class);
 
   private final TripRepository trips;
   private final ReservationRepository reservations;
@@ -220,6 +232,50 @@ public class TripService {
         .map(id -> reservations.findById(id).orElseThrow())
         .map(Reservation::holdFeeCents)
         .orElse(TripPrice.NO_HOLD_FEE);
+  }
+
+  /**
+   * BR16: the boat on a trip reported 0 % battery or a fault outside a dock (lifecycle transition
+   * 21), so its trip ends now on the canal, with no berth and no towing fee. It runs inside the
+   * reading's transaction, like BR10, so a failure rolls the reading, the boat change and the
+   * ticket back and the next reading tries again. No lock command is sent: the boat waits for a
+   * tow. The end user is told after the transaction commits.
+   */
+  @EventListener
+  public void onBoatStateChanged(BoatStateChanged event) {
+    Boat boat = event.boat();
+    if (event.previousState() != BoatState.IN_USE || boat.state() != BoatState.TOW_REQUIRED) {
+      return;
+    }
+    Optional<Trip> inProgress =
+        trips.findLockedByBoatIdAndStatus(boat.id(), TripStatus.IN_PROGRESS);
+    if (inProgress.isEmpty()) {
+      LOG.warn("No trip in progress for boat {} that ended on the canal", boat.code());
+      return;
+    }
+    Trip trip = inProgress.get();
+    trip.endOnTheCanal(clock.instant(), holdFeeOf(trip));
+    Trip ended = trips.saveAndFlush(trip);
+    deposits.settle(ended.id(), ended.priceCents());
+    events.publishEvent(
+        new TripEndedOnTheCanal(
+            ended.customerId(),
+            new TripEndedNotice(
+                ended.id(), TripEndReason.of(boat.status().orElseThrow()), ended.priceCents())));
+  }
+
+  /**
+   * BR16: the end user is told their trip ended on the canal, after the reading's transaction
+   * committed. A failed push is logged and never thrown.
+   */
+  @TransactionalEventListener(fallbackExecution = true)
+  public void onTripEndedOnTheCanal(TripEndedOnTheCanal event) {
+    try {
+      notifier.tripEnded(event.customerId(), event.notice());
+    } catch (RuntimeException e) {
+      // The trip identifies the end user without writing personal data to the log.
+      LOG.error("Could not tell the end user of trip {} that it ended", event.notice().tripId(), e);
+    }
   }
 
   /** BR14: the chosen berth is of the dock the boat is at, in service and free of other boats. */
