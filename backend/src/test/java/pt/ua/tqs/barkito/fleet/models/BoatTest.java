@@ -559,4 +559,61 @@ class BoatTest {
     assertThatThrownBy(() -> boat.activate(BERTH_IN_SERVICE))
         .isInstanceOf(BoatTransitionRefusedException.class);
   }
+
+  /** Transition 21 (BR16): 0 % battery or any fault outside a dock ends an IN_USE boat's trip. */
+  @ParameterizedTest
+  @CsvSource({
+    // battery, fault, atDock, withPosition, expected
+    "0,  false, false, true,  TOW_REQUIRED",
+    "1,  true,  false, true,  TOW_REQUIRED",
+    "0,  false, false, false, TOW_REQUIRED",
+    "1,  false, false, true,  IN_USE",
+    "0,  false, true,  false, IN_USE",
+    "50, true,  true,  false, IN_USE"
+  })
+  @Requirement("BRK-64")
+  void aBoatInUseFollowsBr16(
+      int battery, boolean fault, boolean atDock, boolean withPosition, BoatState expected) {
+    Boat boat = boatIn(BoatState.IN_USE);
+    BoatStatus status =
+        new BoatStatus(
+            battery,
+            atDock ? DOCK : null,
+            withPosition ? new Position(40.64, -8.65) : null,
+            false,
+            false,
+            fault ? List.of("MOTOR_OVERHEAT") : List.of());
+
+    boat.applyStatus(status);
+
+    assertThat(boat.state()).isEqualTo(expected);
+    assertThat(boat.berthId()).isEmpty();
+  }
+
+  /** Transition 22 (BR16): a RETURN_REQUIRED boat whose battery runs out needs a tow. */
+  @ParameterizedTest
+  @CsvSource({"0, false, TOW_REQUIRED", "1, false, RETURN_REQUIRED", "5, true, RETURN_REQUIRED"})
+  @Requirement("BRK-64")
+  void aReturnRequiredBoatWhoseBatteryRunsOutNeedsATow(
+      int battery, boolean fault, BoatState expected) {
+    Boat boat = boatIn(BoatState.RETURN_REQUIRED);
+    BoatStatus status =
+        new BoatStatus(
+            battery, null, null, false, false, fault ? List.of("MOTOR_OVERHEAT") : List.of());
+
+    boat.applyStatus(status);
+
+    assertThat(boat.state()).isEqualTo(expected);
+  }
+
+  /** A TOW_REQUIRED boat stays TOW_REQUIRED whatever the reading reports. */
+  @Test
+  @Requirement("BRK-64")
+  void aTowRequiredBoatStaysTowRequired() {
+    Boat boat = boatIn(BoatState.TOW_REQUIRED);
+
+    boat.applyStatus(new BoatStatus(0, null, null, false, false, List.of("MOTOR_OVERHEAT")));
+
+    assertThat(boat.state()).isEqualTo(BoatState.TOW_REQUIRED);
+  }
 }
