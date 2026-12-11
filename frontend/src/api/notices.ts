@@ -23,8 +23,16 @@ export interface LowBatteryNotice {
   freeBerths: number;
 }
 
+/** BR16: the trip ended on the canal because the boat ran out of battery or broke down. */
+export interface TripEndedNotice {
+  type: 'TRIP_ENDED';
+  tripId: string;
+  reason: 'BATTERY_EMPTY' | 'BOAT_FAULT';
+  priceCents: number;
+}
+
 /** Every notice pushed to the end user, told apart by its type. */
-export type TripNotice = OvertimeWarningNotice | LowBatteryNotice;
+export type TripNotice = OvertimeWarningNotice | LowBatteryNotice | TripEndedNotice;
 
 const NOTICES = '/user/queue/notices';
 const RECONNECT_MS = 5000;
@@ -46,10 +54,22 @@ function lowBatteryText({ batteryPercent, advice, dock, freeBerths }: LowBattery
   }
 }
 
+function tripEndedText({ reason, priceCents }: TripEndedNotice): string {
+  const cause = reason === 'BATTERY_EMPTY' ? 'ran out of battery' : 'broke down';
+  return (
+    `Your boat ${cause}, so your trip has ended. You paid ${formatCents(priceCents)}, with no` +
+    ' towing fee. The boat will be towed back to a dock.'
+  );
+}
+
 /** Shows a notice pushed to the end user as a toast. */
 export function showNotice(notice: TripNotice) {
   if (notice.type === 'LOW_BATTERY') {
     pushNotice('USER', 'warning', lowBatteryText(notice));
+    return;
+  }
+  if (notice.type === 'TRIP_ENDED') {
+    pushNotice('USER', 'danger', tripEndedText(notice));
     return;
   }
   showOvertime(notice);
