@@ -1916,6 +1916,9 @@
     ]
   },
   "internationalizationEnabled": false,
+  "displayName": "Barkito",
+  "displayNameHtml": "<span>Barkito</span>",
+  "loginTheme": "barkito",
   "authenticationFlows": [
     {
       "id": "129c8ce8-fb87-4190-af33-bf7029a718f5",
