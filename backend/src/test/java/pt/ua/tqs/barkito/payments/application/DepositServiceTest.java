@@ -211,6 +211,24 @@ class DepositServiceTest {
   }
 
   @Test
+  void aPendingCaptureIsSettledInPlaceWhenTheSettlementIsRetried() {
+    depositOf(STANDARD_DEPOSIT);
+    Payment pending = Payment.record(CUSTOMER_ID, TRIP, CAPTURE, PENDING, 750, "pi_dep", NOW);
+    when(payments.findLockedByTripIdAndKindAndStatus(TRIP, CAPTURE, PENDING))
+        .thenReturn(Optional.of(pending));
+
+    service.settle(TRIP, 750);
+
+    assertThat(pending.status()).isEqualTo(CAPTURED);
+    assertThat(pending.gatewayReference()).isEqualTo("pi_dep");
+    verify(payments).save(pending);
+    assertThat(saved)
+        .filteredOn(payment -> payment != pending)
+        .extracting(Payment::kind)
+        .doesNotContain(CAPTURE);
+  }
+
+  @Test
   void aSettlementAfterTheCommitThatWorksRecordsTheCapture() {
     depositOf(STANDARD_DEPOSIT);
 

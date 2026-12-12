@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.payments.application;
 
 import java.time.Clock;
 import java.util.EnumSet;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -109,8 +110,13 @@ public class DepositService {
         payments
             .findLockedByTripIdAndKind(tripId, PaymentKind.DEPOSIT)
             .orElseThrow(() -> new IllegalStateException("This trip has no deposit"));
-    if (payments.existsByTripIdAndKindIn(
-        tripId, EnumSet.of(PaymentKind.CAPTURE, PaymentKind.RELEASE))) {
+    // BR16: a capture this service failed to take is PENDING; the retry settles that row in place.
+    Optional<Payment> unsettled =
+        payments.findLockedByTripIdAndKindAndStatus(
+            tripId, PaymentKind.CAPTURE, PaymentStatus.PENDING);
+    if (unsettled.isEmpty()
+        && payments.existsByTripIdAndKindIn(
+            tripId, EnumSet.of(PaymentKind.CAPTURE, PaymentKind.RELEASE))) {
       throw new IllegalStateException("This trip's deposit was already settled");
     }
     if (amountDueCents < 0) {
@@ -122,7 +128,13 @@ public class DepositService {
     int released = deposit.amountCents() - captured;
     if (captured > 0) {
       gateway.capture(reference, captured, CAPTURE_KEY + tripId);
-      record(customerId, tripId, PaymentKind.CAPTURE, PaymentStatus.CAPTURED, captured, reference);
+      if (unsettled.isPresent()) {
+        unsettled.get().settle(PaymentStatus.CAPTURED, reference);
+        payments.save(unsettled.get());
+      } else {
+        record(
+            customerId, tripId, PaymentKind.CAPTURE, PaymentStatus.CAPTURED, captured, reference);
+      }
     } else {
       gateway.cancelAuthorisation(reference, CANCEL_KEY + tripId);
     }
@@ -151,7 +163,7 @@ public class DepositService {
     try {
       settle(tripId, amountDueCents);
       return true;
-    } catch (RuntimeException failure) {
+    } catch (PaymentGatewayException failure) {
       recordUnsettled(tripId, amountDueCents);
       LOG.error(
           "Could not settle the price of trip {}; a pending capture is kept", tripId, failure);
@@ -159,8 +171,16 @@ public class DepositService {
     }
   }
 
-  /** The capture that the gateway did not take, for the operator and for a later retry (BR16). */
+  /**
+   * The capture that the gateway did not take, for the operator and for the retry that {@link
+   * #settle} makes (BR16). Nothing is recorded when the deposit was settled meanwhile, or when one
+   * PENDING capture already waits.
+   */
   private void recordUnsettled(UUID tripId, int amountDueCents) {
+    if (payments.existsByTripIdAndKindIn(
+        tripId, EnumSet.of(PaymentKind.CAPTURE, PaymentKind.RELEASE))) {
+      return;
+    }
     payments
         .findLockedByTripIdAndKind(tripId, PaymentKind.DEPOSIT)
         .ifPresent(
@@ -171,7 +191,7 @@ public class DepositService {
                         tripId,
                         PaymentKind.CAPTURE,
                         PaymentStatus.PENDING,
-                        amountDueCents,
+                        Math.min(amountDueCents, deposit.amountCents()),
                         deposit.gatewayReference(),
                         clock.instant())));
   }
