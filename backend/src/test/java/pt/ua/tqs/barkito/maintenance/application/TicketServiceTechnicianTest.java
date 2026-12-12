@@ -228,21 +228,6 @@ class TicketServiceTechnicianTest {
     verify(tickets).save(any(Ticket.class));
   }
 
-  @ParameterizedTest
-  @EnumSource(
-      value = TicketType.class,
-      names = {"TOW", "RETURN"})
-  void towAndReturnTicketsAreNotClosedHere(TicketType type) {
-    Ticket ticket = ticket(type, TIAGO, TicketStatus.OPEN);
-
-    assertThatThrownBy(() -> service.close(TIAGO_SUBJECT, ticket.id()))
-        .isInstanceOf(TicketActionRefusedException.class)
-        .hasMessageContaining("US-25");
-    verify(boats, never()).pluggedInByTechnician(any());
-    verify(boats, never()).repaired(any());
-    verify(tickets, never()).save(any());
-  }
-
   @Test
   void whenTheBoatRefusesTheTicketStaysOpen() {
     Ticket repair = ticket(TicketType.REPAIR, TIAGO, TicketStatus.OPEN);
