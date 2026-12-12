@@ -4,6 +4,7 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
 import pt.ua.tqs.barkito.trips.port.LowBatteryNotice;
 import pt.ua.tqs.barkito.trips.port.OvertimeWarningNotice;
+import pt.ua.tqs.barkito.trips.port.TripEndedNotice;
 import pt.ua.tqs.barkito.trips.port.TripNotifier;
 
 /**
@@ -29,6 +30,11 @@ class StompTripNotifier implements TripNotifier {
 
   @Override
   public void lowBatteryWarning(String customerId, LowBatteryNotice notice) {
+    messages.convertAndSendToUser(customerId, NOTICES, notice);
+  }
+
+  @Override
+  public void tripEnded(String customerId, TripEndedNotice notice) {
     messages.convertAndSendToUser(customerId, NOTICES, notice);
   }
 }

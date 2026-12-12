@@ -92,6 +92,28 @@ class BoatServiceEventsTest {
     assertThat(published()).singleElement().isInstanceOf(BoatStatusRecorded.class);
   }
 
+  /** Transition 21 (BR16): an IN_USE boat that runs out of battery on the canal needs a tow. */
+  @Test
+  @Requirement("BRK-64")
+  void aBoatThatRunsOutOfBatteryOnTheCanalPublishesTowRequired() {
+    when(boats.findByCode("B-07")).thenReturn(Optional.of(boatIn(BoatState.IN_USE)));
+
+    service.recordStatus("B-07", new BoatStatus(0, null, null, false, false, List.of()));
+
+    List<Object> events = published();
+    assertThat(events)
+        .filteredOn(BoatStateChanged.class::isInstance)
+        .map(BoatStateChanged.class::cast)
+        .singleElement()
+        .satisfies(
+            change -> {
+              assertThat(change.boat().state()).isEqualTo(BoatState.TOW_REQUIRED);
+              assertThat(change.previousState()).isEqualTo(BoatState.IN_USE);
+            });
+    assertThat(events)
+        .anySatisfy(event -> assertThat(event).isInstanceOf(BoatStatusRecorded.class));
+  }
+
   /** Every event the service published, in order. */
   private List<Object> published() {
     ArgumentCaptor<Object> event = ArgumentCaptor.forClass(Object.class);

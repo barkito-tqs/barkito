@@ -256,4 +256,44 @@ class TripTest {
 
     assertThat(trip.dueBatteryAlerts(5, true)).isEmpty();
   }
+
+  @Test
+  @Requirement("BRK-64")
+  void aTripEndedOnTheCanalIsChargedUntilThenWithoutABerth() {
+    Trip trip = aTrip();
+    Instant ended = UNLOCKED.plus(Duration.ofMinutes(12).plusSeconds(20));
+
+    trip.endOnTheCanal(ended, TripPrice.NO_HOLD_FEE);
+
+    assertThat(trip.status()).isEqualTo(TripStatus.ENDED);
+    assertThat(trip.endedAt()).isEqualTo(ended);
+    assertThat(trip.endBerthId()).isNull();
+    assertThat(trip.priceCents()).isEqualTo(750);
+    assertThat(trip.price().get().normalMinutes()).isEqualTo(13);
+  }
+
+  @Test
+  @Requirement("BRK-64")
+  void aTripEndedOnTheCanalKeepsTheHoldFeeOfItsReservation() {
+    Reservation reservation =
+        Reservation.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED);
+    Instant unlocked = UNLOCKED.plus(Duration.ofMinutes(4).plusSeconds(20));
+    reservation.convert(unlocked);
+    Trip trip = Trip.start(reservation, unlocked, MAX_MINUTES, 1);
+
+    trip.endOnTheCanal(
+        unlocked.plus(Duration.ofMinutes(12).plusSeconds(20)), reservation.holdFeeCents());
+
+    assertThat(trip.priceCents()).isEqualTo(875);
+  }
+
+  @Test
+  @Requirement("BRK-64")
+  void anEndedTripIsNotEndedOnTheCanalAgain() {
+    Trip trip = aTrip();
+    trip.endOnTheCanal(UNLOCKED.plusSeconds(60), TripPrice.NO_HOLD_FEE);
+
+    assertThatThrownBy(() -> trip.endOnTheCanal(UNLOCKED.plusSeconds(120), TripPrice.NO_HOLD_FEE))
+        .isInstanceOf(IllegalStateException.class);
+  }
 }

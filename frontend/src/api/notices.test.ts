@@ -1,3 +1,4 @@
+import { formatCents } from '../domain/pricing';
 import { getState } from './store';
 import { showNotice, type LowBatteryNotice } from './notices';
 
@@ -62,5 +63,24 @@ describe('the notices pushed to the end user', () => {
     showNotice(lowBattery({ advice: 'NONE', dock: null, freeBerths: 0 }));
 
     expect(lastNotice()?.text).toBe('Battery at 18 %. Head back to the nearest dock now.');
+  });
+
+  it('tells the user the trip ended because the battery ran out (BR16)', () => {
+    showNotice({ type: 'TRIP_ENDED', tripId: 't-1', reason: 'BATTERY_EMPTY', priceCents: 750 });
+
+    expect(lastNotice()).toMatchObject({ audience: 'USER', tone: 'danger' });
+    expect(lastNotice()?.text).toBe(
+      `Your boat ran out of battery, so your trip has ended. You paid ${formatCents(750)}, with no towing fee. The boat will be towed back to a dock.`,
+    );
+    expect(lastNotice()?.text).toContain('€7.50');
+  });
+
+  it('tells the user the trip ended because the boat broke down (BR16)', () => {
+    showNotice({ type: 'TRIP_ENDED', tripId: 't-1', reason: 'BOAT_FAULT', priceCents: 700 });
+
+    expect(lastNotice()).toMatchObject({ audience: 'USER', tone: 'danger' });
+    expect(lastNotice()?.text).toBe(
+      `Your boat broke down, so your trip has ended. You paid ${formatCents(700)}, with no towing fee. The boat will be towed back to a dock.`,
+    );
   });
 });

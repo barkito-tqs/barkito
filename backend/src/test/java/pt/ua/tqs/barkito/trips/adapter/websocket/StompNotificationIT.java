@@ -27,9 +27,11 @@ import pt.ua.tqs.barkito.ApiIntegrationTest;
 import pt.ua.tqs.barkito.accounts.models.Role;
 import pt.ua.tqs.barkito.bdd.DevTokens;
 import pt.ua.tqs.barkito.trips.models.OvertimeWarning;
+import pt.ua.tqs.barkito.trips.models.TripEndReason;
 import pt.ua.tqs.barkito.trips.port.LowBatteryNotice;
 import pt.ua.tqs.barkito.trips.port.LowBatteryNotice.DockAdvice;
 import pt.ua.tqs.barkito.trips.port.OvertimeWarningNotice;
+import pt.ua.tqs.barkito.trips.port.TripEndedNotice;
 import pt.ua.tqs.barkito.trips.port.TripNotifier;
 
 /**
@@ -88,6 +90,24 @@ class StompNotificationIT extends ApiIntegrationTest {
 
     assertThat(notice).isEqualTo(sent);
     assertThat(notice.type()).isEqualTo("LOW_BATTERY");
+  }
+
+  @Test
+  @Requirement("BRK-64")
+  void anEndUserReceivesTheTripEndedNotice() throws Exception {
+    String subject = newEndUser();
+    BlockingQueue<TripEndedNotice> tripEnded = new LinkedBlockingQueue<>();
+    listenAs(subject, tripEnded, TripEndedNotice.class);
+    TripEndedNotice sent = new TripEndedNotice(UUID.randomUUID(), TripEndReason.BATTERY_EMPTY, 750);
+
+    TripEndedNotice notice = null;
+    for (int attempt = 0; notice == null && attempt < ATTEMPTS; attempt++) {
+      notifier.tripEnded(subject, sent);
+      notice = tripEnded.poll(RETRY_MILLIS, TimeUnit.MILLISECONDS);
+    }
+
+    assertThat(notice).isEqualTo(sent);
+    assertThat(notice.type()).isEqualTo("TRIP_ENDED");
   }
 
   @Test

@@ -211,6 +211,24 @@ public class Trip {
     this.status = TripStatus.ENDED;
     this.endedAt = Objects.requireNonNull(now);
     this.endBerthId = Objects.requireNonNull(berthId);
+    applyPrice(now, holdFeeCents);
+  }
+
+  /**
+   * BR16: the trip ends now on the canal, with no berth; same price as {@link #end(UUID, Instant,
+   * int)} (BR11, BR12, BR8).
+   */
+  public void endOnTheCanal(Instant now, int holdFeeCents) {
+    if (status != TripStatus.IN_PROGRESS) {
+      throw new IllegalStateException("Trip " + id + " has already ended");
+    }
+    this.status = TripStatus.ENDED;
+    this.endedAt = Objects.requireNonNull(now);
+    applyPrice(now, holdFeeCents);
+  }
+
+  /** BR11, BR12, BR8: records the breakdown of the price of a trip that ended at {@code now}. */
+  private void applyPrice(Instant now, int holdFeeCents) {
     TripPrice price =
         TripPrice.of(boatType, Duration.between(startedAt, now), maxMinutes, holdFeeCents);
     this.unlockCents = price.unlockCents();
