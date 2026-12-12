@@ -275,6 +275,37 @@ class DepositServiceTest {
   }
 
   @Test
+  void aPendingChargeIsTakenWhenTheSettlementIsRetried() {
+    depositOf(500);
+    Payment pending = Payment.record(CUSTOMER_ID, TRIP, CHARGE, PENDING, 400, null, NOW);
+    when(payments.findLockedByTripIdAndKindAndStatus(TRIP, CHARGE, PENDING))
+        .thenReturn(Optional.of(pending));
+    when(gateway.charge("cus_1", "pm_1", 400, "charge-" + TRIP)).thenReturn("ch_1");
+
+    service.settle(TRIP, 900);
+
+    assertThat(pending.status()).isEqualTo(CAPTURED);
+    assertThat(pending.gatewayReference()).isEqualTo("ch_1");
+    verify(payments).save(pending);
+    assertThat(saved).noneMatch(payment -> payment.kind() == CAPTURE);
+  }
+
+  @Test
+  void aPendingChargeThatTheCardDeclinesBecomesDebt() {
+    depositOf(500);
+    Payment pending = Payment.record(CUSTOMER_ID, TRIP, CHARGE, PENDING, 400, null, NOW);
+    when(payments.findLockedByTripIdAndKindAndStatus(TRIP, CHARGE, PENDING))
+        .thenReturn(Optional.of(pending));
+    when(gateway.charge("cus_1", "pm_1", 400, "charge-" + TRIP))
+        .thenThrow(new ChargeDeclinedException("declined"));
+
+    service.settle(TRIP, 900);
+
+    assertThat(pending.status()).isEqualTo(FAILED);
+    verify(customers).addDebt(CUSTOMER_ID, 400);
+  }
+
+  @Test
   void aSettlementAfterTheCommitThatWorksRecordsTheCapture() {
     depositOf(STANDARD_DEPOSIT);
 

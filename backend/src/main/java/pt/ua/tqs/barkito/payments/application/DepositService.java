@@ -94,11 +94,13 @@ public class DepositService {
 
   /**
    * Pays for a trip from its deposit: captures up to the deposit, releases the rest, and charges
-   * what exceeds it. An amount the card declines, or an account with no saved card, becomes the
-   * account's debt. The deposit is read locked, so that two settlements of the same trip queue and
-   * the second one is refused. When the capture or the release fails, nothing is recorded and
-   * nothing is charged: a timeout may hide a capture that went through, so the caller retries, and
-   * the idempotency keys keep the retry from moving the money twice.
+   * what exceeds it. A PENDING charge of that excess, left by an earlier settlement after the
+   * commit (BR16), is taken first and this returns once it is closed. An amount the card declines,
+   * or an account with no saved card, becomes the account's debt. The deposit is read locked, so
+   * that two settlements of the same trip queue and the second one is refused. When the capture or
+   * the release fails, nothing is recorded and nothing is charged: a timeout may hide a capture
+   * that went through, so the caller retries, and the idempotency keys keep the retry from moving
+   * the money twice.
    *
    * @throws IllegalStateException when the trip has no deposit or it was already settled
    * @throws IllegalArgumentException when the amount due is negative
@@ -110,6 +112,15 @@ public class DepositService {
         payments
             .findLockedByTripIdAndKind(tripId, PaymentKind.DEPOSIT)
             .orElseThrow(() -> new IllegalStateException("This trip has no deposit"));
+    // BR16: the capture went through but the charge of the excess did not. A later settlement only
+    // has to take that charge.
+    Optional<Payment> pendingCharge =
+        payments.findLockedByTripIdAndKindAndStatus(
+            tripId, PaymentKind.CHARGE, PaymentStatus.PENDING);
+    if (pendingCharge.isPresent()) {
+      chargePending(tripId, deposit.customerId(), pendingCharge.get());
+      return;
+    }
     // BR16: a capture this service failed to take is PENDING; the retry settles that row in place.
     Optional<Payment> unsettled =
         payments.findLockedByTripIdAndKindAndStatus(
@@ -209,6 +220,29 @@ public class DepositService {
               excess,
               null,
               clock.instant()));
+    }
+  }
+
+  /** Takes a PENDING charge of the excess over the deposit, closing that row (BR16, BR2). */
+  private void chargePending(UUID tripId, UUID customerId, Payment pendingCharge) {
+    Customer customer = customers.find(customerId);
+    int cents = pendingCharge.amountCents();
+    if (customer.paymentMethodId() == null) {
+      pendingCharge.settle(PaymentStatus.FAILED, null);
+      payments.save(pendingCharge);
+      customers.addDebt(customerId, cents);
+      return;
+    }
+    try {
+      String reference =
+          gateway.charge(
+              customer.gatewayCustomerId(), customer.paymentMethodId(), cents, CHARGE_KEY + tripId);
+      pendingCharge.settle(PaymentStatus.CAPTURED, reference);
+      payments.save(pendingCharge);
+    } catch (ChargeDeclinedException e) {
+      pendingCharge.settle(PaymentStatus.FAILED, null);
+      payments.save(pendingCharge);
+      customers.addDebt(customerId, cents);
     }
   }
 
