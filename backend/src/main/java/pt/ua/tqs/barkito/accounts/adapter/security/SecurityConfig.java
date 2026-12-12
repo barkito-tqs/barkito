@@ -55,6 +55,9 @@ class SecurityConfig {
                     // and StompSecurityConfig checks it and each subscription
                     .requestMatchers(HttpMethod.GET, "/api/v1/ws")
                     .permitAll()
+                    // US-37: the GBFS feed is open data, read by other apps without an account
+                    .requestMatchers(HttpMethod.GET, "/api/v1/gbfs/*.json")
+                    .permitAll()
                     .requestMatchers("/api/v1/boats/**")
                     .hasRole(Role.OPERATOR.name())
                     .requestMatchers(HttpMethod.GET, "/api/v1/docks/*/boats")
@@ -62,6 +65,9 @@ class SecurityConfig {
                     // US-13: where the end user can end a trip
                     .requestMatchers(HttpMethod.GET, "/api/v1/docks/free-berths")
                     .hasRole(Role.END_USER.name())
+                    // US-25: the Field Technician picks the berth a towed boat is moored in
+                    .requestMatchers(HttpMethod.GET, "/api/v1/docks/*/free-berths")
+                    .hasAnyRole(Role.OPERATOR.name(), Role.TECHNICIAN.name())
                     // US-04: registering and reading docks; after the end-user rule above
                     .requestMatchers("/api/v1/docks/**")
                     .hasRole(Role.OPERATOR.name())

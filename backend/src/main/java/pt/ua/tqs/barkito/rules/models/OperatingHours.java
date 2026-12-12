@@ -25,6 +25,11 @@ public record OperatingHours(LocalTime opensAt, LocalTime closesAt) {
     }
   }
 
+  /** BR6: whether boats operate at this time of day; the closing minute is already closed. */
+  public boolean isOpenAt(LocalTime time) {
+    return !time.isBefore(opensAt) && time.isBefore(closesAt);
+  }
+
   /**
    * The instant reached by counting {@code duration} from {@code start}, counting only the time
    * within the operating hours of each day in the given zone.

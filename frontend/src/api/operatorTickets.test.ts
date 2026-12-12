@@ -19,6 +19,9 @@ const TOW: TicketResponse = {
   onSiteDueAt: '2026-11-26T08:30:00Z',
   closedAt: null,
   overdue: false,
+  arrivedAt: null,
+  onSiteOverdue: false,
+  boatDockId: null,
   notes: [
     {
       technicianId: 'tiago',
