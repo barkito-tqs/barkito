@@ -26,6 +26,18 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
 
   boolean existsByTripIdAndKindIn(UUID tripId, Collection<PaymentKind> kinds);
 
+  /**
+   * The movement of this kind in this status, locked until the transaction ends. BR16: a settlement
+   * that failed after the commit leaves a PENDING capture, which the retry settles in place.
+   */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query(
+      "select p from Payment p where p.tripId = :tripId and p.kind = :kind and p.status = :status")
+  Optional<Payment> findLockedByTripIdAndKindAndStatus(
+      @Param("tripId") UUID tripId,
+      @Param("kind") PaymentKind kind,
+      @Param("status") PaymentStatus status);
+
   /** The movement of this kind of a reservation; a reservation has at most one hold fee. */
   Optional<Payment> findByReservationIdAndKind(UUID reservationId, PaymentKind kind);
 

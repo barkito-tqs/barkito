@@ -100,6 +100,10 @@ services:
       BARKITO_STAFF_PASSWORD: ${BARKITO_STAFF_PASSWORD:-barkito-staff}
     volumes:
       - ./keycloak/barkito-realm.json:/opt/keycloak/data/import/barkito-realm.json:ro
+      # The login theme of the realm (loginTheme=barkito). start-dev does not cache themes, so
+      # editing the CSS shows up on the next page load, without a restart. In production mode
+      # (docker-compose.deploy.yml) the theme is cached, so a change needs the container recreated.
+      - ./keycloak/themes:/opt/keycloak/themes:ro
     ports:
       - "8180:8080"
     restart: unless-stopped

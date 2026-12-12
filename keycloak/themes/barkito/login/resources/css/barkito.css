@@ -1,0 +1,217 @@
+/*
+ * Barkito login theme, a child of keycloak.v2 (PatternFly 5).
+ *
+ * The colours are the tokens of frontend/src/styles/tokens.css and the type is the same Red Hat
+ * Display/Text pair the web UI loads. Keep this file small: keycloak.v2 draws the page, and only
+ * the brand layer lives here.
+ */
+@font-face {
+  font-family: "Red Hat Display";
+  src: url("../fonts/red-hat-display-latin.woff2") format("woff2-variations");
+  font-weight: 300 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Red Hat Text";
+  src: url("../fonts/red-hat-text-latin.woff2") format("woff2-variations");
+  font-weight: 300 900;
+  font-display: swap;
+}
+
+:root {
+  /* Brand tokens, copied from the web UI. */
+  --navy-950: #021f38;
+  --navy-900: #032d51;
+  --navy-800: #053e6d;
+  --sky-600: #0284c0;
+  --coral-500: #ff5a47;
+  --ink: #0d2236;
+  --muted: #5f7489;
+  --hairline: #dbe3eb;
+  --canvas: #f4f7fa;
+  --surface: #ffffff;
+  --radius-md: 12px;
+  --radius-pill: 999px;
+  --shadow-2: 0 4px 16px rgb(3 45 81 / 0.1);
+
+  /* Hooks of the keycloak.v2 sheet. */
+  --keycloak-bg-logo-url: none;
+  --keycloak-card-top-color: var(--coral-500);
+
+  /* PatternFly 5 tokens we repaint. */
+  --pf-v5-global--primary-color--100: var(--navy-900);
+  --pf-v5-global--primary-color--200: var(--navy-800);
+  --pf-v5-global--link--Color: var(--sky-600);
+  --pf-v5-global--link--Color--hover: var(--navy-800);
+  --pf-v5-global--FontFamily--text: "Red Hat Text", system-ui, sans-serif;
+  --pf-v5-global--FontFamily--heading: "Red Hat Display", system-ui, sans-serif;
+}
+
+/* The canvas of the web UI, in place of the stock photograph. */
+.login-pf body {
+  background: var(--canvas);
+  font-family: "Red Hat Text", system-ui, sans-serif;
+  color: var(--ink);
+}
+
+/* The mark of the logo, centred where the stock theme puts the realm name. The text stays in
+ * the page for screen readers, so it is only hidden visually. */
+#kc-header-wrapper {
+  background: url("../img/barkito-mark.png") no-repeat center center;
+  background-size: auto 88px;
+  height: 112px;
+  font-size: 0;
+  line-height: 0;
+}
+
+.pf-v5-c-login__main {
+  background: var(--surface);
+  border-radius: 20px;
+  box-shadow: var(--shadow-2);
+  overflow: hidden;
+}
+
+#kc-page-title {
+  font-family: "Red Hat Display", system-ui, sans-serif;
+  font-weight: 700;
+  color: var(--navy-900);
+}
+
+.pf-v5-c-button.pf-m-primary {
+  background-color: var(--navy-900);
+  border-radius: var(--radius-pill);
+  font-family: "Red Hat Display", system-ui, sans-serif;
+  font-weight: 600;
+}
+
+.pf-v5-c-button.pf-m-primary:hover,
+.pf-v5-c-button.pf-m-primary:focus {
+  background-color: var(--navy-800);
+}
+
+.pf-v5-c-form-control {
+  border-radius: var(--radius-md);
+  border-color: var(--hairline);
+  font-family: "Red Hat Text", system-ui, sans-serif;
+}
+
+a,
+.pf-v5-c-button.pf-m-link {
+  color: var(--sky-600);
+  font-weight: 500;
+}
+
+a:hover,
+.pf-v5-c-button.pf-m-link:hover {
+  color: var(--navy-800);
+}
+
+#kc-info-wrapper,
+.pf-v5-c-login__main-footer-band {
+  color: var(--muted);
+}
+
+/* Errors and confirmations take the Barkito tones instead of PatternFly's. */
+.pf-v5-c-alert.pf-m-danger {
+  --pf-v5-c-alert--BackgroundColor: #fdecea;
+  --pf-v5-c-alert--BorderColor: #b8321f;
+}
+
+.pf-v5-c-alert.pf-m-success {
+  --pf-v5-c-alert--BackgroundColor: #e3f5ee;
+  --pf-v5-c-alert--BorderColor: #0f7a57;
+}
+
+/* A field with a button in it (the eye of the password, the restart-login icon) is one control:
+ * the border is drawn once, on the group, and the button stretches to the field's height, so the
+ * two cannot drift apart whatever padding PatternFly or the read-only state gives each of them. */
+.pf-v5-c-input-group {
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  align-items: stretch;
+  overflow: hidden;
+}
+
+.pf-v5-c-input-group:focus-within {
+  border-color: var(--sky-600);
+}
+
+.pf-v5-c-input-group .pf-v5-c-form-control,
+.pf-v5-c-input-group .pf-v5-c-form-control > input {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.pf-v5-c-input-group__item {
+  display: flex;
+  align-items: stretch;
+}
+
+.pf-v5-c-input-group__item:last-child .pf-v5-c-button.pf-m-control {
+  align-self: stretch;
+  height: auto;
+  border: 0;
+  border-left: 1px solid var(--hairline);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--navy-800);
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 12px;
+}
+
+.pf-v5-c-input-group__item:last-child .pf-v5-c-button.pf-m-control:hover {
+  background: var(--canvas-2);
+}
+
+/* One border per field, drawn on PatternFly's wrapper (the span that holds the input), never on
+ * the input itself: with both, every field showed an inner rectangle 1px inside the outer one. A
+ * field inside a group loses its own border, because the group draws that one. */
+.pf-v5-c-form-control {
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  padding: 0;
+}
+
+.pf-v5-c-form-control:focus-within {
+  border-color: var(--sky-600);
+}
+
+.pf-v5-c-form-control > input,
+.pf-v5-c-form-control > select,
+.pf-v5-c-form-control > textarea {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  outline: none;
+  padding: 8px 12px;
+}
+
+/* PatternFly draws the control's outline a second time in positioned pseudo-elements: ::before
+ * carries the top, left and right lines and ::after the bottom underline. Both are turned off, so
+ * the only line left is the border above (or the group's, inside a group). */
+.pf-v5-c-form-control::before,
+.pf-v5-c-form-control::after,
+.pf-v5-c-form-control:focus-within::before,
+.pf-v5-c-form-control:focus-within::after {
+  border-width: 0;
+}
+
+.pf-v5-c-input-group .pf-v5-c-form-control {
+  border: 0;
+  border-radius: 0;
+}
+
+/* The button keeps its own divider (drawn above); only its focus ring and PatternFly's border
+ * are removed, so focus reads once, on the group's border. */
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control:focus {
+  outline: none;
+}
+
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control::after {
+  border-width: 0;
+}

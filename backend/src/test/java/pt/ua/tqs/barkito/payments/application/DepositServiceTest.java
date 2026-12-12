@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
@@ -16,7 +17,9 @@ import static pt.ua.tqs.barkito.payments.models.PaymentKind.CHARGE;
 import static pt.ua.tqs.barkito.payments.models.PaymentKind.DEPOSIT;
 import static pt.ua.tqs.barkito.payments.models.PaymentKind.RELEASE;
 import static pt.ua.tqs.barkito.payments.models.PaymentStatus.AUTHORISED;
+import static pt.ua.tqs.barkito.payments.models.PaymentStatus.CAPTURED;
 import static pt.ua.tqs.barkito.payments.models.PaymentStatus.FAILED;
+import static pt.ua.tqs.barkito.payments.models.PaymentStatus.PENDING;
 
 import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Clock;
@@ -188,6 +191,127 @@ class DepositServiceTest {
         .isInstanceOf(PaymentGatewayException.class);
     verify(customers, never()).addDebt(any(), anyInt());
     assertThat(rowOf(CHARGE)).isEmpty();
+  }
+
+  @Test
+  void aCaptureThatFailsAfterTheCommitKeepsAPendingCapture() {
+    depositOf(STANDARD_DEPOSIT);
+    doThrow(new PaymentGatewayException("gateway down", new RuntimeException()))
+        .when(gateway)
+        .capture("pi_dep", 750, "capture-" + TRIP);
+
+    assertThat(service.settleAfterCommit(TRIP, 750)).isFalse();
+
+    assertThat(rowOf(CAPTURE))
+        .hasValueSatisfying(
+            payment -> {
+              assertThat(payment.status()).isEqualTo(PENDING);
+              assertThat(payment.amountCents()).isEqualTo(750);
+              assertThat(payment.gatewayReference()).isEqualTo("pi_dep");
+            });
+  }
+
+  @Test
+  void aTripThatWasAlreadySettledIsNotRecordedAgain() {
+    depositOf(STANDARD_DEPOSIT);
+    when(payments.existsByTripIdAndKindIn(eq(TRIP), any())).thenReturn(true);
+
+    assertThatThrownBy(() -> service.settleAfterCommit(TRIP, 750))
+        .isInstanceOf(IllegalStateException.class);
+
+    assertThat(saved).noneMatch(payment -> payment.status() == PENDING);
+  }
+
+  @Test
+  void aChargeThatFailsAfterTheCaptureKeepsTheExcessPending() {
+    depositOf(500);
+    // The guard finds no settlement; the capture is recorded before the charge fails, so the next
+    // look sees it, and the excess over the deposit has no charge yet.
+    when(payments.existsByTripIdAndKindIn(eq(TRIP), any())).thenReturn(false, true, false);
+    doThrow(new PaymentGatewayException("gateway down", new RuntimeException()))
+        .when(gateway)
+        .charge(anyString(), anyString(), anyInt(), anyString());
+
+    assertThat(service.settleAfterCommit(TRIP, 900)).isFalse();
+
+    assertThat(rowOf(CHARGE))
+        .hasValueSatisfying(
+            payment -> {
+              assertThat(payment.status()).isEqualTo(PENDING);
+              assertThat(payment.amountCents()).isEqualTo(400);
+            });
+    // The capture went through; only the excess over the deposit is left to charge.
+    assertThat(saved).anyMatch(payment -> payment.kind() == CAPTURE);
+  }
+
+  @Test
+  void nothingIsRecordedWhenNothingIsDue() {
+    depositOf(STANDARD_DEPOSIT);
+    doThrow(new PaymentGatewayException("gateway down", new RuntimeException()))
+        .when(gateway)
+        .cancelAuthorisation("pi_dep", "cancel-" + TRIP);
+
+    assertThat(service.settleAfterCommit(TRIP, 0)).isFalse();
+
+    assertThat(saved).noneMatch(payment -> payment.status() == PENDING);
+  }
+
+  @Test
+  void aPendingCaptureIsSettledInPlaceWhenTheSettlementIsRetried() {
+    depositOf(STANDARD_DEPOSIT);
+    Payment pending = Payment.record(CUSTOMER_ID, TRIP, CAPTURE, PENDING, 750, "pi_dep", NOW);
+    when(payments.findLockedByTripIdAndKindAndStatus(TRIP, CAPTURE, PENDING))
+        .thenReturn(Optional.of(pending));
+
+    service.settle(TRIP, 750);
+
+    assertThat(pending.status()).isEqualTo(CAPTURED);
+    assertThat(pending.gatewayReference()).isEqualTo("pi_dep");
+    verify(payments).save(pending);
+    assertThat(saved)
+        .filteredOn(payment -> payment != pending)
+        .extracting(Payment::kind)
+        .doesNotContain(CAPTURE);
+  }
+
+  @Test
+  void aPendingChargeIsTakenWhenTheSettlementIsRetried() {
+    depositOf(500);
+    Payment pending = Payment.record(CUSTOMER_ID, TRIP, CHARGE, PENDING, 400, null, NOW);
+    when(payments.findLockedByTripIdAndKindAndStatus(TRIP, CHARGE, PENDING))
+        .thenReturn(Optional.of(pending));
+    when(gateway.charge("cus_1", "pm_1", 400, "charge-" + TRIP)).thenReturn("ch_1");
+
+    service.settle(TRIP, 900);
+
+    assertThat(pending.status()).isEqualTo(CAPTURED);
+    assertThat(pending.gatewayReference()).isEqualTo("ch_1");
+    verify(payments).save(pending);
+    assertThat(saved).noneMatch(payment -> payment.kind() == CAPTURE);
+  }
+
+  @Test
+  void aPendingChargeThatTheCardDeclinesBecomesDebt() {
+    depositOf(500);
+    Payment pending = Payment.record(CUSTOMER_ID, TRIP, CHARGE, PENDING, 400, null, NOW);
+    when(payments.findLockedByTripIdAndKindAndStatus(TRIP, CHARGE, PENDING))
+        .thenReturn(Optional.of(pending));
+    when(gateway.charge("cus_1", "pm_1", 400, "charge-" + TRIP))
+        .thenThrow(new ChargeDeclinedException("declined"));
+
+    service.settle(TRIP, 900);
+
+    assertThat(pending.status()).isEqualTo(FAILED);
+    verify(customers).addDebt(CUSTOMER_ID, 400);
+  }
+
+  @Test
+  void aSettlementAfterTheCommitThatWorksRecordsTheCapture() {
+    depositOf(STANDARD_DEPOSIT);
+
+    assertThat(service.settleAfterCommit(TRIP, 750)).isTrue();
+
+    assertThat(statusOf(CAPTURE)).isEqualTo(CAPTURED);
   }
 
   @Test

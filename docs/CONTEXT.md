@@ -127,6 +127,10 @@ The number of people on board for a trip, limited by the boat type.
 **Abandoned boat**:
 A boat left stationary during a trip, which ends the trip.
 
+**Immobilised boat**:
+A boat whose battery reaches 0 % or that reports a fault outside a dock during a trip; the trip ends at that moment and the boat waits for a tow.
+_Avoid_: Stranded boat, broken-down boat
+
 **Overtime**:
 The minutes of a trip beyond the maximum trip duration.
 

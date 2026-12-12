@@ -2,8 +2,12 @@ package pt.ua.tqs.barkito.payments.application;
 
 import java.time.Clock;
 import java.util.EnumSet;
+import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.accounts.models.Customer;
@@ -42,6 +46,8 @@ import pt.ua.tqs.barkito.payments.repository.PaymentRepository;
 @Service
 @Transactional
 public class DepositService {
+
+  private static final Logger LOG = LoggerFactory.getLogger(DepositService.class);
   private static final String DEPOSIT_KEY = "deposit-";
   private static final String CAPTURE_KEY = "capture-";
   private static final String CANCEL_KEY = "cancel-";
@@ -88,11 +94,13 @@ public class DepositService {
 
   /**
    * Pays for a trip from its deposit: captures up to the deposit, releases the rest, and charges
-   * what exceeds it. An amount the card declines, or an account with no saved card, becomes the
-   * account's debt. The deposit is read locked, so that two settlements of the same trip queue and
-   * the second one is refused. When the capture or the release fails, nothing is recorded and
-   * nothing is charged: a timeout may hide a capture that went through, so the caller retries, and
-   * the idempotency keys keep the retry from moving the money twice.
+   * what exceeds it. A PENDING charge of that excess, left by an earlier settlement after the
+   * commit (BR16), is taken first and this returns once it is closed. An amount the card declines,
+   * or an account with no saved card, becomes the account's debt. The deposit is read locked, so
+   * that two settlements of the same trip queue and the second one is refused. When the capture or
+   * the release fails, nothing is recorded and nothing is charged: a timeout may hide a capture
+   * that went through, so the caller retries, and the idempotency keys keep the retry from moving
+   * the money twice.
    *
    * @throws IllegalStateException when the trip has no deposit or it was already settled
    * @throws IllegalArgumentException when the amount due is negative
@@ -104,8 +112,22 @@ public class DepositService {
         payments
             .findLockedByTripIdAndKind(tripId, PaymentKind.DEPOSIT)
             .orElseThrow(() -> new IllegalStateException("This trip has no deposit"));
-    if (payments.existsByTripIdAndKindIn(
-        tripId, EnumSet.of(PaymentKind.CAPTURE, PaymentKind.RELEASE))) {
+    // BR16: the capture went through but the charge of the excess did not. A later settlement only
+    // has to take that charge.
+    Optional<Payment> pendingCharge =
+        payments.findLockedByTripIdAndKindAndStatus(
+            tripId, PaymentKind.CHARGE, PaymentStatus.PENDING);
+    if (pendingCharge.isPresent()) {
+      chargePending(tripId, deposit.customerId(), pendingCharge.get());
+      return;
+    }
+    // BR16: a capture this service failed to take is PENDING; the retry settles that row in place.
+    Optional<Payment> unsettled =
+        payments.findLockedByTripIdAndKindAndStatus(
+            tripId, PaymentKind.CAPTURE, PaymentStatus.PENDING);
+    if (unsettled.isEmpty()
+        && payments.existsByTripIdAndKindIn(
+            tripId, EnumSet.of(PaymentKind.CAPTURE, PaymentKind.RELEASE))) {
       throw new IllegalStateException("This trip's deposit was already settled");
     }
     if (amountDueCents < 0) {
@@ -117,7 +139,13 @@ public class DepositService {
     int released = deposit.amountCents() - captured;
     if (captured > 0) {
       gateway.capture(reference, captured, CAPTURE_KEY + tripId);
-      record(customerId, tripId, PaymentKind.CAPTURE, PaymentStatus.CAPTURED, captured, reference);
+      if (unsettled.isPresent()) {
+        unsettled.get().settle(PaymentStatus.CAPTURED, reference);
+        payments.save(unsettled.get());
+      } else {
+        record(
+            customerId, tripId, PaymentKind.CAPTURE, PaymentStatus.CAPTURED, captured, reference);
+      }
     } else {
       gateway.cancelAuthorisation(reference, CANCEL_KEY + tripId);
     }
@@ -127,6 +155,94 @@ public class DepositService {
     int toCharge = amountDueCents - captured;
     if (toCharge > 0) {
       chargeOrRecordDebt(customerId, tripId, toCharge);
+    }
+  }
+
+  /**
+   * BR16: the settlement of a trip that ended in a transaction that has already committed (the one
+   * that read the telemetry). Spring still has that transaction's resources bound to the thread in
+   * the after-commit phase, where they are unusable, so this runs in a transaction of its own.
+   *
+   * <p>When the gateway fails, a PENDING capture for the amount is recorded for the trip, so the
+   * debt is visible and can be retried, and this returns false: the caller does not tell the end
+   * user that they paid something that was not charged.
+   *
+   * @return whether the deposit was settled
+   */
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  public boolean settleAfterCommit(UUID tripId, int amountDueCents) {
+    try {
+      settle(tripId, amountDueCents);
+      return true;
+    } catch (PaymentGatewayException failure) {
+      recordUnsettled(tripId, amountDueCents);
+      LOG.error(
+          "Could not settle the price of trip {}; a pending capture is kept", tripId, failure);
+      return false;
+    }
+  }
+
+  /**
+   * What the gateway did not take, kept for the operator and for the retry {@link #settle} makes
+   * (BR16). Two shapes, never both: a PENDING capture when the settlement did not get that far, or
+   * a PENDING charge for what the deposit does not cover when the capture went through and only the
+   * charge failed. Nothing is recorded when there is nothing to settle.
+   */
+  private void recordUnsettled(UUID tripId, int amountDueCents) {
+    Optional<Payment> maybeDeposit =
+        payments.findLockedByTripIdAndKind(tripId, PaymentKind.DEPOSIT);
+    if (maybeDeposit.isEmpty() || amountDueCents <= 0 || maybeDeposit.get().amountCents() <= 0) {
+      return;
+    }
+    Payment deposit = maybeDeposit.get();
+    int captureAmount = Math.min(amountDueCents, deposit.amountCents());
+    if (!payments.existsByTripIdAndKindIn(
+        tripId, EnumSet.of(PaymentKind.CAPTURE, PaymentKind.RELEASE))) {
+      payments.save(
+          Payment.record(
+              deposit.customerId(),
+              tripId,
+              PaymentKind.CAPTURE,
+              PaymentStatus.PENDING,
+              captureAmount,
+              deposit.gatewayReference(),
+              clock.instant()));
+      return;
+    }
+    int excess = amountDueCents - captureAmount;
+    if (excess > 0 && !payments.existsByTripIdAndKindIn(tripId, EnumSet.of(PaymentKind.CHARGE))) {
+      payments.save(
+          Payment.record(
+              deposit.customerId(),
+              tripId,
+              PaymentKind.CHARGE,
+              PaymentStatus.PENDING,
+              excess,
+              null,
+              clock.instant()));
+    }
+  }
+
+  /** Takes a PENDING charge of the excess over the deposit, closing that row (BR16, BR2). */
+  private void chargePending(UUID tripId, UUID customerId, Payment pendingCharge) {
+    Customer customer = customers.find(customerId);
+    int cents = pendingCharge.amountCents();
+    if (customer.paymentMethodId() == null) {
+      pendingCharge.settle(PaymentStatus.FAILED, null);
+      payments.save(pendingCharge);
+      customers.addDebt(customerId, cents);
+      return;
+    }
+    try {
+      String reference =
+          gateway.charge(
+              customer.gatewayCustomerId(), customer.paymentMethodId(), cents, CHARGE_KEY + tripId);
+      pendingCharge.settle(PaymentStatus.CAPTURED, reference);
+      payments.save(pendingCharge);
+    } catch (ChargeDeclinedException e) {
+      pendingCharge.settle(PaymentStatus.FAILED, null);
+      payments.save(pendingCharge);
+      customers.addDebt(customerId, cents);
     }
   }
 

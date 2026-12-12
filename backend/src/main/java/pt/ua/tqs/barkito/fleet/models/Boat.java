@@ -29,6 +29,9 @@ public class Boat {
   /** Business rule BR5: the minimum battery level for a boat to be bookable. */
   public static final int MIN_BOOKABLE_BATTERY_PERCENT = 30;
 
+  /** Business rule BR16: the battery level at which a boat's trip ends outside a dock. */
+  public static final int EMPTY_BATTERY_PERCENT = 0;
+
   private static final SecureRandom RANDOM = new SecureRandom();
 
   /**
@@ -152,8 +155,12 @@ public class Boat {
    * <p>Transition 15: a CHARGING boat whose battery reaches {@link #MIN_BOOKABLE_BATTERY_PERCENT}
    * becomes AVAILABLE. Transitions 16, 17 and 18: a fault on an AVAILABLE, RESERVED or CHARGING
    * boat makes it REPAIR_REQUIRED, and the fault wins when both happen in one reading. A RESERVED
-   * boat's reservation is then cancelled with no fee by the trips module (BR10). Any other state is
-   * kept and only the reading is stored.
+   * boat's reservation is then cancelled with no fee by the trips module (BR10). Transition 21
+   * (BR16): an IN_USE boat whose battery reaches {@link #EMPTY_BATTERY_PERCENT} or that reports a
+   * fault outside a dock becomes TOW_REQUIRED; at a dock it keeps IN_USE, and the user ends the
+   * trip there. Transition 22 (BR16): a RETURN_REQUIRED boat whose battery reaches {@link
+   * #EMPTY_BATTERY_PERCENT} becomes TOW_REQUIRED. A TOW_REQUIRED boat stays TOW_REQUIRED. Any other
+   * state is kept and only the reading is stored.
    */
   public void applyStatus(BoatStatus newStatus) {
     Objects.requireNonNull(newStatus);
@@ -351,6 +358,16 @@ public class Boat {
   }
 
   private BoatState nextState(BoatStatus newStatus) {
+    // Lifecycle transition 21 (BR16): 0 % battery or any fault outside a dock ends the trip.
+    if (state == BoatState.IN_USE
+        && newStatus.dockId() == null
+        && (newStatus.batteryPercent() == EMPTY_BATTERY_PERCENT || newStatus.hasFault())) {
+      return BoatState.TOW_REQUIRED;
+    }
+    // Lifecycle transition 22 (BR16): the battery ran out while the boat waited to return.
+    if (state == BoatState.RETURN_REQUIRED && newStatus.batteryPercent() == EMPTY_BATTERY_PERCENT) {
+      return BoatState.TOW_REQUIRED;
+    }
     boolean canFail =
         state == BoatState.AVAILABLE || state == BoatState.RESERVED || state == BoatState.CHARGING;
     if (canFail && newStatus.hasFault()) {
