@@ -126,7 +126,7 @@ export function TicketDetail() {
       <Link to="/my-tickets" className="btn btn-ghost btn-sm back-link">
         <ArrowLeft aria-hidden="true" /> My Tickets
       </Link>
-      <TicketCard ticket={ticket} now={now} />
+      <TicketCard key={ticket.id} ticket={ticket} now={now} />
     </>
   );
 }
@@ -136,7 +136,11 @@ function TicketCard({ ticket, now }: { ticket: TechnicianTicket; now: number }) 
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [berthId, setBerthId] = useState('');
+  /** The berth chosen at a dock; dropped when the boat reports another dock. */
+  const [choice, setChoice] = useState({ dockId: ticket.boatDockId, berthId: '' });
+  const berthId = choice.dockId === ticket.boatDockId ? choice.berthId : '';
+  /** Bumped when a closing is refused, so the free berths are read again. */
+  const [closingTries, setClosingTries] = useState(0);
   const late = ticket.dueAt < now;
   const moorsTheBoat = ticket.type === 'TOW' || ticket.type === 'RETURN';
   const waitsForArrival = ticket.type === 'TOW' && ticket.arrivedAt === null;
@@ -228,7 +232,12 @@ function TicketCard({ ticket, now }: { ticket: TechnicianTicket; now: number }) 
       )}
 
       {moorsTheBoat && !waitsForArrival && (
-        <BerthPicker dockId={ticket.boatDockId} value={berthId} onChange={setBerthId} />
+        <BerthPicker
+          key={`${ticket.boatDockId}:${closingTries}`}
+          dockId={ticket.boatDockId}
+          value={berthId}
+          onChange={(id) => setChoice({ dockId: ticket.boatDockId, berthId: id })}
+        />
       )}
 
       <button
@@ -237,7 +246,14 @@ function TicketCard({ ticket, now }: { ticket: TechnicianTicket; now: number }) 
         disabled={busy || waitsForArrival || (moorsTheBoat && !berthId)}
         onClick={() =>
           void run(async () => {
-            await closeMyTicket(ticket.id, moorsTheBoat ? berthId : undefined);
+            try {
+              await closeMyTicket(ticket.id, moorsTheBoat ? berthId : undefined);
+            } catch (e) {
+              // the berth may have been taken meanwhile: choose again from a fresh list
+              setChoice({ dockId: ticket.boatDockId, berthId: '' });
+              setClosingTries((n) => n + 1);
+              throw e;
+            }
             navigate('/my-tickets');
           })
         }
@@ -250,7 +266,8 @@ function TicketCard({ ticket, now }: { ticket: TechnicianTicket; now: number }) 
 
 /**
  * US-25: the free berths of the dock the towed or brought back boat reports being at, to moor it
- * in. A boat still on the canal has no dock, so it cannot be moored yet.
+ * in. A boat still on the canal has no dock, so it cannot be moored yet. The caller remounts it to
+ * read the free berths again.
  */
 function BerthPicker({
   dockId,

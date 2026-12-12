@@ -117,12 +117,37 @@ describe('My Tickets (US-22)', () => {
       vi.stubGlobal('fetch', fetchMock);
       open('/my-tickets/t-tow');
 
-      fireEvent.change(await screen.findByLabelText('Berth'), { target: { value: 'berth-4' } });
+      await screen.findByRole('option', { name: 'Berth 4' });
+      fireEvent.change(screen.getByLabelText('Berth'), { target: { value: 'berth-4' } });
       fireEvent.click(screen.getByRole('button', { name: /Close Ticket/ }));
 
       await screen.findByText('1 open');
+      expect(screen.queryByLabelText('Berth')).not.toBeInTheDocument();
       const closure = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/closure'));
       expect(JSON.parse(closure![1].body as string)).toEqual({ berthId: 'berth-4' });
+    });
+
+    it('drops a berth choice that is no longer free', async () => {
+      const arrived = { ...TOW, arrivedAt: '2026-11-26T08:20:00Z' };
+      let free = [{ id: 'berth-4', number: 4 }];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockImplementation((url: string) => {
+          if (url.endsWith('/free-berths')) return Promise.resolve(reply(200, free));
+          if (url.endsWith('/closure')) return Promise.resolve(reply(409, { detail: 'taken' }));
+          return Promise.resolve(reply(200, [arrived]));
+        }),
+      );
+      open('/my-tickets/t-tow');
+      await screen.findByRole('option', { name: 'Berth 4' });
+      fireEvent.change(screen.getByLabelText('Berth'), { target: { value: 'berth-4' } });
+      expect(screen.getByRole('button', { name: /Close Ticket/ })).toBeEnabled();
+
+      free = [];
+      fireEvent.click(screen.getByRole('button', { name: /Close Ticket/ }));
+
+      expect(await screen.findByText('No free berth')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Close Ticket/ })).toBeDisabled();
     });
   });
 
