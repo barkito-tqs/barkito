@@ -476,8 +476,12 @@ public class TicketService {
   }
 
   private TicketDetails details(Ticket ticket, String technicianName) {
-    String boatCode = boats.findById(ticket.boatId()).map(Boat::code).orElse(null);
+    Optional<Boat> boat = boats.findById(ticket.boatId());
     return new TicketDetails(
-        ticket, boatCode, technicianName, notes.findByTicketIdOrderByCreatedAtAsc(ticket.id()));
+        ticket,
+        boat.map(Boat::code).orElse(null),
+        technicianName,
+        notes.findByTicketIdOrderByCreatedAtAsc(ticket.id()),
+        boat.flatMap(Boat::status).map(BoatStatus::dockId).orElse(null));
   }
 }
