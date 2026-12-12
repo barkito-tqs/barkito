@@ -1,9 +1,12 @@
 package pt.ua.tqs.barkito.trips.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -24,6 +27,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -116,7 +120,7 @@ class TripServiceEndOnTheCanalTest {
     assertThat(trip.endBerthId()).isNull();
     assertThat(trip.endedAt()).isEqualTo(ENDED);
     verify(trips).saveAndFlush(trip);
-    verify(deposits).settle(trip.id(), PRICE_OF_12_MIN_20_S);
+    verifyNoInteractions(deposits);
     verifyNoInteractions(boatControl);
     verify(events)
         .publishEvent(
@@ -132,7 +136,7 @@ class TripServiceEndOnTheCanalTest {
     service.onBoatStateChanged(new BoatStateChanged(boat, BoatState.IN_USE));
 
     assertThat(trip.status()).isEqualTo(TripStatus.ENDED);
-    verify(deposits).settle(trip.id(), PRICE_OF_12_MIN_20_S);
+    verifyNoInteractions(deposits);
     verify(events)
         .publishEvent(
             new TripEndedOnTheCanal(
@@ -165,19 +169,59 @@ class TripServiceEndOnTheCanalTest {
 
     service.onBoatStateChanged(new BoatStateChanged(boat, BoatState.IN_USE));
 
-    verify(deposits).settle(fromReservation.id(), PRICE_OF_12_MIN_20_S + HOLD_FEE_OF_4_MIN_20_S);
+    int withHoldFee = PRICE_OF_12_MIN_20_S + HOLD_FEE_OF_4_MIN_20_S;
+    assertThat(fromReservation.priceCents()).isEqualTo(withHoldFee);
+    verify(deposits, never()).settleAfterCommit(any(), anyInt());
+
+    service.onTripEndedOnTheCanal(
+        new TripEndedOnTheCanal(
+            CUSTOMER,
+            new TripEndedNotice(fromReservation.id(), TripEndReason.BATTERY_EMPTY, withHoldFee)));
+
+    verify(deposits).settleAfterCommit(fromReservation.id(), withHoldFee);
   }
 
+  /**
+   * The failure order the review named: the trip ends and one more step of the reading fails, so
+   * the whole transaction rolls back. Nothing may have been charged by then.
+   */
   @Test
-  void aPaymentThatFailsIsThrownSoTheReadingRollsBack() {
-    doThrow(new PaymentGatewayException("gateway down", new RuntimeException()))
-        .when(deposits)
-        .settle(trip.id(), PRICE_OF_12_MIN_20_S);
+  void aFailureAfterTheTripEndsChargesNothing() {
+    doThrow(new IllegalStateException("a later listener failed"))
+        .when(events)
+        .publishEvent(any(TripEndedOnTheCanal.class));
 
     assertThatThrownBy(
             () -> service.onBoatStateChanged(new BoatStateChanged(boat, BoatState.IN_USE)))
-        .isInstanceOf(PaymentGatewayException.class);
-    verify(events, never()).publishEvent(any(TripEndedOnTheCanal.class));
+        .isInstanceOf(IllegalStateException.class);
+    verifyNoInteractions(deposits);
+  }
+
+  @Test
+  void thePriceIsSettledAfterTheCommit() {
+    TripEndedNotice notice =
+        new TripEndedNotice(trip.id(), TripEndReason.BATTERY_EMPTY, PRICE_OF_12_MIN_20_S);
+
+    service.onTripEndedOnTheCanal(new TripEndedOnTheCanal(CUSTOMER, notice));
+
+    InOrder order = inOrder(deposits, notifier);
+    order.verify(deposits).settleAfterCommit(trip.id(), PRICE_OF_12_MIN_20_S);
+    order.verify(notifier).tripEnded(CUSTOMER, notice);
+  }
+
+  @Test
+  void aPaymentThatFailsAfterTheCommitIsLoggedAndTheUserIsNotTold(CapturedOutput output) {
+    TripEndedNotice notice =
+        new TripEndedNotice(trip.id(), TripEndReason.BATTERY_EMPTY, PRICE_OF_12_MIN_20_S);
+    doThrow(new PaymentGatewayException("gateway down", new RuntimeException()))
+        .when(deposits)
+        .settleAfterCommit(trip.id(), PRICE_OF_12_MIN_20_S);
+
+    assertThatCode(() -> service.onTripEndedOnTheCanal(new TripEndedOnTheCanal(CUSTOMER, notice)))
+        .doesNotThrowAnyException();
+
+    assertThat(output).contains("ERROR").contains(trip.id().toString()).doesNotContain(CUSTOMER);
+    verify(notifier, never()).tripEnded(any(), any());
   }
 
   @ParameterizedTest
@@ -219,6 +263,7 @@ class TripServiceEndOnTheCanalTest {
 
     service.onTripEndedOnTheCanal(event);
 
+    verify(deposits).settleAfterCommit(trip.id(), PRICE_OF_12_MIN_20_S);
     verify(notifier).tripEnded(CUSTOMER, notice);
   }
 

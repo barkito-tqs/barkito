@@ -1,12 +1,10 @@
 package pt.ua.tqs.barkito.trips;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -37,14 +35,14 @@ import pt.ua.tqs.barkito.payments.models.PaymentKind;
 import pt.ua.tqs.barkito.payments.port.PaymentGateway;
 import pt.ua.tqs.barkito.payments.repository.PaymentRepository;
 import pt.ua.tqs.barkito.trips.models.Trip;
-import pt.ua.tqs.barkito.trips.models.TripEndReason;
 import pt.ua.tqs.barkito.trips.models.TripStatus;
 import pt.ua.tqs.barkito.trips.port.TripNotifier;
 import pt.ua.tqs.barkito.trips.repository.TripRepository;
 
 /**
- * US-15, BR16: a payment failure when a trip ends on the canal rolls the reading, the boat change,
- * the trip and the ticket back, and the end user is told only after the transaction commits.
+ * US-15, BR16: the trip ends on the canal inside the reading's transaction, and the gateway is only
+ * called after it commits, so a payment that fails can no longer charge for a trip that did not
+ * end. The end user is told only when the settlement went through.
  */
 @Requirement("BRK-64")
 class ImmobilisedBoatReadingIT extends ApiIntegrationTest {
@@ -64,7 +62,7 @@ class ImmobilisedBoatReadingIT extends ApiIntegrationTest {
   @MockitoBean private TripNotifier notifier;
 
   @Test
-  void aPaymentThatFailsLeavesTheTripAndTheBoatAsTheyWereUntilTheNextReading() {
+  void aPaymentThatFailsAfterTheCommitLeavesTheTripEndedAndUnpaid() {
     String user = newEndUser();
     saveCard(user);
     UUID boat = availableBoat();
@@ -82,24 +80,14 @@ class ImmobilisedBoatReadingIT extends ApiIntegrationTest {
         .when(gateway)
         .capture(anyString(), anyInt(), anyString());
 
-    assertThatThrownBy(
+    // The reading commits before the gateway is called: the trip really ended, so nothing rolls it
+    // back and the failure is not thrown at the telemetry source.
+    assertThatCode(
             () ->
                 boats.recordStatus(
                     code,
                     new BoatStatus(0, null, new Position(40.64, -8.65), false, false, List.of())))
-        .isInstanceOf(PaymentGatewayException.class);
-
-    assertThat(boatRepository.findById(boat)).map(Boat::state).contains(BoatState.IN_USE);
-    assertThat(trips.findById(tripId)).map(Trip::status).contains(TripStatus.IN_PROGRESS);
-    // Rolled back as a whole: no ticket of any type or status was left for the boat.
-    assertThat(tickets.findAll()).noneMatch(ticket -> ticket.boatId().equals(boat));
-    assertThat(payments.findByTripIdAndKind(tripId, PaymentKind.CAPTURE)).isEmpty();
-    verify(notifier, never()).tripEnded(any(), any());
-
-    doCallRealMethod().when(gateway).capture(anyString(), anyInt(), anyString());
-    clock.set(clock.instant().plus(Duration.ofMinutes(1)));
-    boats.recordStatus(
-        code, new BoatStatus(0, null, new Position(40.64, -8.65), false, false, List.of()));
+        .doesNotThrowAnyException();
 
     Trip ended = trips.findById(tripId).orElseThrow();
     assertThat(ended.status()).isEqualTo(TripStatus.ENDED);
@@ -107,8 +95,18 @@ class ImmobilisedBoatReadingIT extends ApiIntegrationTest {
     assertThat(boatRepository.findById(boat)).map(Boat::state).contains(BoatState.TOW_REQUIRED);
     assertThat(tickets.findByBoatIdAndTypeAndStatus(boat, TicketType.TOW, TicketStatus.OPEN))
         .isPresent();
-    assertThat(payments.findByTripIdAndKind(tripId, PaymentKind.CAPTURE)).isPresent();
-    verify(notifier)
-        .tripEnded(eq(user), argThat(notice -> notice.reason() == TripEndReason.BATTERY_EMPTY));
+    assertThat(payments.findByTripIdAndKind(tripId, PaymentKind.CAPTURE)).isEmpty();
+    // Nothing was charged, so the end user is not told they paid anything.
+    verify(notifier, never()).tripEnded(any(), any());
+
+    // Another reading of the same boat changes no state, so it neither charges nor notifies again.
+    doCallRealMethod().when(gateway).capture(anyString(), anyInt(), anyString());
+    clock.set(clock.instant().plus(Duration.ofMinutes(1)));
+    boats.recordStatus(
+        code, new BoatStatus(0, null, new Position(40.64, -8.65), false, false, List.of()));
+
+    assertThat(trips.findById(tripId)).map(Trip::status).contains(TripStatus.ENDED);
+    assertThat(payments.findByTripIdAndKind(tripId, PaymentKind.CAPTURE)).isEmpty();
+    verify(notifier, never()).tripEnded(any(), any());
   }
 }

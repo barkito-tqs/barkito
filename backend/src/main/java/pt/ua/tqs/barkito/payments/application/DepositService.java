@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.util.EnumSet;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.accounts.models.Customer;
@@ -99,6 +100,16 @@ public class DepositService {
    * @throws PaymentGatewayException when the capture, the release or the charge fails without a
    *     decline
    */
+  /**
+   * The same settlement, for a caller whose own transaction has already committed (BR16: a trip
+   * that ended on the canal). Spring still has that transaction's resources bound to the thread in
+   * the after-commit phase, where they are unusable, so this one starts a transaction of its own.
+   */
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  public void settleAfterCommit(UUID tripId, int amountDueCents) {
+    settle(tripId, amountDueCents);
+  }
+
   public void settle(UUID tripId, int amountDueCents) {
     Payment deposit =
         payments

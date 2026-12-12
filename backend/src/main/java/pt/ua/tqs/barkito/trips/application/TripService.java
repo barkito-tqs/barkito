@@ -239,7 +239,8 @@ public class TripService {
    * 21), so its trip ends now on the canal, with no berth and no towing fee. It runs inside the
    * reading's transaction, like BR10, so a failure rolls the reading, the boat change and the
    * ticket back and the next reading tries again. No lock command is sent: the boat waits for a
-   * tow. The end user is told after the transaction commits.
+   * tow. The deposit is settled and the end user told only after the commit, so a rollback can no
+   * longer leave a payment made for a trip that did not end.
    */
   @EventListener
   public void onBoatStateChanged(BoatStateChanged event) {
@@ -256,7 +257,6 @@ public class TripService {
     Trip trip = inProgress.get();
     trip.endOnTheCanal(clock.instant(), holdFeeOf(trip));
     Trip ended = trips.saveAndFlush(trip);
-    deposits.settle(ended.id(), ended.priceCents());
     events.publishEvent(
         new TripEndedOnTheCanal(
             ended.customerId(),
@@ -265,16 +265,27 @@ public class TripService {
   }
 
   /**
-   * BR16: the end user is told their trip ended on the canal, after the reading's transaction
-   * committed. A failed push is logged and never thrown.
+   * BR16, after the commit: the trip's price is settled from the deposit, then the end user is
+   * told. The gateway is never called inside the reading's transaction, so a rollback after it
+   * cannot charge for a trip that did not end. Neither failure is thrown: the trip has already
+   * ended, and a settlement that fails here leaves it ended and unpaid, which the operator sees in
+   * the log, instead of charging a customer whose trip ended in the database's eyes only. The end
+   * user is not told "you paid" when nothing was charged; My Trip and History still show the end.
    */
   @TransactionalEventListener(fallbackExecution = true)
   public void onTripEndedOnTheCanal(TripEndedOnTheCanal event) {
+    // The trip identifies the end user without writing personal data to the log.
+    UUID tripId = event.notice().tripId();
+    try {
+      deposits.settleAfterCommit(tripId, event.notice().priceCents());
+    } catch (RuntimeException e) {
+      LOG.error("Could not settle the price of trip {} that ended on the canal", tripId, e);
+      return;
+    }
     try {
       notifier.tripEnded(event.customerId(), event.notice());
     } catch (RuntimeException e) {
-      // The trip identifies the end user without writing personal data to the log.
-      LOG.error("Could not tell the end user of trip {} that it ended", event.notice().tripId(), e);
+      LOG.error("Could not tell the end user of trip {} that it ended", tripId, e);
     }
   }
 
