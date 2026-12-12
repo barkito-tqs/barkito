@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
@@ -208,6 +209,44 @@ class DepositServiceTest {
               assertThat(payment.amountCents()).isEqualTo(750);
               assertThat(payment.gatewayReference()).isEqualTo("pi_dep");
             });
+  }
+
+  @Test
+  void aTripThatWasAlreadySettledIsNotRecordedAgain() {
+    depositOf(STANDARD_DEPOSIT);
+    when(payments.existsByTripIdAndKindIn(eq(TRIP), any())).thenReturn(true);
+
+    assertThatThrownBy(() -> service.settleAfterCommit(TRIP, 750))
+        .isInstanceOf(IllegalStateException.class);
+
+    assertThat(saved).noneMatch(payment -> payment.status() == PENDING);
+  }
+
+  @Test
+  void aChargeThatFailsAfterTheCaptureLeavesNoSecondPendingCapture() {
+    depositOf(500);
+    // The guard finds no settlement first; the capture is recorded before the charge fails, so the
+    // second look sees one and no PENDING capture is added.
+    when(payments.existsByTripIdAndKindIn(eq(TRIP), any())).thenReturn(false, true);
+    doThrow(new PaymentGatewayException("gateway down", new RuntimeException()))
+        .when(gateway)
+        .charge(anyString(), anyString(), anyInt(), anyString());
+
+    assertThat(service.settleAfterCommit(TRIP, 900)).isFalse();
+
+    assertThat(saved).noneMatch(payment -> payment.status() == PENDING);
+  }
+
+  @Test
+  void nothingIsRecordedWhenNothingIsDue() {
+    depositOf(STANDARD_DEPOSIT);
+    doThrow(new PaymentGatewayException("gateway down", new RuntimeException()))
+        .when(gateway)
+        .cancelAuthorisation("pi_dep", "cancel-" + TRIP);
+
+    assertThat(service.settleAfterCommit(TRIP, 0)).isFalse();
+
+    assertThat(saved).noneMatch(payment -> payment.status() == PENDING);
   }
 
   @Test

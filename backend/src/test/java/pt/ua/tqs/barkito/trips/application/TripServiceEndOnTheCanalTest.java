@@ -264,6 +264,19 @@ class TripServiceEndOnTheCanalTest {
   }
 
   @Test
+  void aSettlementThatFailsUnexpectedlyIsLoggedAndTheUserIsNotTold(CapturedOutput output) {
+    TripEndedNotice notice =
+        new TripEndedNotice(trip.id(), TripEndReason.BATTERY_EMPTY, PRICE_OF_12_MIN_20_S);
+    when(deposits.settleAfterCommit(trip.id(), PRICE_OF_12_MIN_20_S))
+        .thenThrow(new IllegalStateException("the database is down"));
+
+    service.onTripEndedOnTheCanal(new TripEndedOnTheCanal(CUSTOMER, notice));
+
+    assertThat(output).contains("ERROR").contains(trip.id().toString()).doesNotContain(CUSTOMER);
+    verify(notifier, never()).tripEnded(any(), any());
+  }
+
+  @Test
   void aNoticeThatFailsIsLoggedNotThrown(CapturedOutput output) {
     TripEndedNotice notice =
         new TripEndedNotice(trip.id(), TripEndReason.BATTERY_EMPTY, PRICE_OF_12_MIN_20_S);

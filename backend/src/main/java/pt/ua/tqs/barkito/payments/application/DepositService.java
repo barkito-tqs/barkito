@@ -183,6 +183,7 @@ public class DepositService {
     }
     payments
         .findLockedByTripIdAndKind(tripId, PaymentKind.DEPOSIT)
+        .filter(deposit -> amountDueCents > 0 && deposit.amountCents() > 0)
         .ifPresent(
             deposit ->
                 payments.save(
