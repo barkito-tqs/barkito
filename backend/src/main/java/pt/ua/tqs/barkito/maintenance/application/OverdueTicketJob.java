@@ -35,6 +35,12 @@ public class OverdueTicketJob {
 
   @Scheduled(fixedDelay = CHECK_EVERY_SECONDS, timeUnit = TimeUnit.SECONDS)
   public void markOverdueTickets() {
+    markBreachedTickets();
+    markMissedOnSiteTargets();
+  }
+
+  /** US-24: the open tickets past their SLA deadline (BR18). */
+  private void markBreachedTickets() {
     List<UUID> breached;
     try {
       breached = tickets.breachedTickets();
@@ -50,7 +56,6 @@ public class OverdueTicketJob {
             "Could not mark ticket {} overdue; trying again in {} s", id, CHECK_EVERY_SECONDS, e);
       }
     }
-    markMissedOnSiteTargets();
   }
 
   /** US-25: the TOW tickets nobody arrived at by their on-site deadline (BR18). */

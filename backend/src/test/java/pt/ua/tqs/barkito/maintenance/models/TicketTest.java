@@ -301,4 +301,22 @@ class TicketTest {
     assertThatThrownBy(() -> closed.recordArrival(TEN_AM))
         .isInstanceOf(TicketActionRefusedException.class);
   }
+
+  @Test
+  @Requirement("BRK-67")
+  void onlyATowTicketMissesAnOnSiteTarget() {
+    Ticket repair =
+        new Ticket(
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            TicketType.REPAIR,
+            TicketStatus.OPEN,
+            UUID.randomUUID(),
+            TEN_AM,
+            TEN_AM.plusSeconds(86_400),
+            TEN_AM.plusSeconds(1800),
+            null);
+
+    assertThat(repair.markOnSiteOverdueAt(TEN_AM.plusSeconds(3600))).isFalse();
+  }
 }

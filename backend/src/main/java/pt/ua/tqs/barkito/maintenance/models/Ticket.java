@@ -218,6 +218,7 @@ public class Ticket {
    */
   public boolean markOnSiteOverdueAt(Instant at) {
     if (!isOpen()
+        || type != TicketType.TOW
         || onSiteDueAt == null
         || hasArrived()
         || onSiteOverdueAt != null
