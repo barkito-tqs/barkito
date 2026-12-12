@@ -288,6 +288,39 @@ public class Boat {
   }
 
   /**
+   * Lifecycle transitions 23 and 24 (US-25): the Field Technician brought a RETURN_REQUIRED boat
+   * back, or towed a TOW_REQUIRED boat, to a dock and moored it in a berth of that dock, in service
+   * (whether another boat is in it is checked by the caller, which can see the other boats). BR20:
+   * a fault makes it REPAIR_REQUIRED; otherwise the charger and the battery decide, as after a
+   * repair.
+   */
+  public void moored(Berth berth) {
+    if (state != BoatState.TOW_REQUIRED && state != BoatState.RETURN_REQUIRED) {
+      throw new BoatTransitionRefusedException(
+          "%s is %s; only a TOW_REQUIRED or RETURN_REQUIRED boat is moored by a technician."
+              .formatted(code, state));
+    }
+    if (status == null || status.dockId() == null) {
+      throw new BoatTransitionRefusedException(
+          "%s does not report being at a dock yet.".formatted(code));
+    }
+    if (!berth.dockId().equals(status.dockId())) {
+      throw new BoatTransitionRefusedException(
+          "Berth %d is at another dock than %s.".formatted(berth.number(), code));
+    }
+    if (!berth.inService()) {
+      throw new BoatTransitionRefusedException(
+          "Berth %d is out of service.".formatted(berth.number()));
+    }
+    this.berthId = berth.id();
+    if (status.hasFault()) {
+      this.state = BoatState.REPAIR_REQUIRED;
+      return;
+    }
+    followChargerAndBattery();
+  }
+
+  /**
    * Lifecycle transitions 25 to 28 (US-06): the operator retires the boat for good, for a reason
    * that fits its state ({@link #RETIREMENT_REASONS}). A retired boat leaves its berth, and RETIRED
    * is final (transition 29): no action and no reading moves it again.

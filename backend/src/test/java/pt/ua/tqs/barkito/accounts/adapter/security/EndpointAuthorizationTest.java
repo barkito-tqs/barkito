@@ -14,6 +14,7 @@ import jakarta.servlet.RequestDispatcher;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -108,7 +109,10 @@ class EndpointAuthorizationTest {
     new Endpoint(HttpMethod.GET, "/api/v1/docks", Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/docks", Role.OPERATOR),
     new Endpoint(HttpMethod.GET, "/api/v1/docks/" + ID, Role.OPERATOR),
-    new Endpoint(HttpMethod.GET, "/api/v1/docks/" + ID + "/free-berths", Role.OPERATOR),
+    new Endpoint(
+        HttpMethod.GET,
+        "/api/v1/docks/" + ID + "/free-berths",
+        Set.of(Role.OPERATOR, Role.TECHNICIAN)),
     new Endpoint(HttpMethod.POST, "/api/v1/docks/" + ID + "/berths", Role.OPERATOR),
     new Endpoint(HttpMethod.GET, "/api/v1/tickets", Role.OPERATOR),
     new Endpoint(HttpMethod.PUT, "/api/v1/tickets/" + ID + "/technician", Role.OPERATOR),
@@ -129,6 +133,7 @@ class EndpointAuthorizationTest {
     new Endpoint(HttpMethod.GET, "/api/v1/technician/tickets", Role.TECHNICIAN),
     new Endpoint(HttpMethod.POST, "/api/v1/technician/tickets/" + ID + "/notes", Role.TECHNICIAN),
     new Endpoint(HttpMethod.POST, "/api/v1/technician/tickets/" + ID + "/closure", Role.TECHNICIAN),
+    new Endpoint(HttpMethod.POST, "/api/v1/technician/tickets/" + ID + "/arrival", Role.TECHNICIAN),
     new Endpoint(HttpMethod.GET, "/api/v1/rules-of-use", Role.CLIENT_MANAGER),
     new Endpoint(HttpMethod.PUT, "/api/v1/rules-of-use", Role.CLIENT_MANAGER),
     new Endpoint(HttpMethod.GET, "/api/v1/sla-deadlines", Role.CLIENT_MANAGER),
@@ -162,7 +167,11 @@ class EndpointAuthorizationTest {
 
   @MockitoBean private GbfsFeedService gbfsFeedService;
 
-  private record Endpoint(HttpMethod method, String path, Role allowed) {
+  private record Endpoint(HttpMethod method, String path, Set<Role> allowed) {
+
+    Endpoint(HttpMethod method, String path, Role allowed) {
+      this(method, path, Set.of(allowed));
+    }
 
     MockHttpServletRequestBuilder toRequest() {
       MockHttpServletRequestBuilder builder = request(method, path);
@@ -202,8 +211,9 @@ class EndpointAuthorizationTest {
             Instant.EPOCH,
             null,
             Instant.EPOCH);
-    when(ticketService.close(any(), any()))
-        .thenReturn(new TicketDetails(ticket, "B-16", "Tiago Ferreira", List.of()));
+    TicketDetails details = new TicketDetails(ticket, "B-16", "Tiago Ferreira", List.of());
+    when(ticketService.close(any(), any(), any())).thenReturn(details);
+    when(ticketService.recordArrival(any(), any())).thenReturn(details);
     Reservation cancelled = Reservation.start("user", ID, BoatType.XL, Instant.EPOCH);
     cancelled.cancel(Instant.EPOCH);
     when(reservationService.cancel(any(), any())).thenReturn(cancelled);
@@ -222,7 +232,7 @@ class EndpointAuthorizationTest {
     int status =
         mockMvc.perform(endpoint.toRequest().with(as(role))).andReturn().getResponse().getStatus();
 
-    if (role == endpoint.allowed()) {
+    if (endpoint.allowed().contains(role)) {
       assertThat(status)
           .isNotIn(HttpStatus.UNAUTHORIZED.value(), HttpStatus.FORBIDDEN.value())
           .isLessThan(HttpStatus.INTERNAL_SERVER_ERROR.value());
