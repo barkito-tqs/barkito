@@ -1,7 +1,6 @@
 package pt.ua.tqs.barkito.trips.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -42,7 +41,6 @@ import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.models.Position;
 import pt.ua.tqs.barkito.payments.application.DepositService;
-import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
 import pt.ua.tqs.barkito.rules.models.RulesOfUse;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.Trip;
@@ -201,6 +199,7 @@ class TripServiceEndOnTheCanalTest {
   void thePriceIsSettledAfterTheCommit() {
     TripEndedNotice notice =
         new TripEndedNotice(trip.id(), TripEndReason.BATTERY_EMPTY, PRICE_OF_12_MIN_20_S);
+    when(deposits.settleAfterCommit(trip.id(), PRICE_OF_12_MIN_20_S)).thenReturn(true);
 
     service.onTripEndedOnTheCanal(new TripEndedOnTheCanal(CUSTOMER, notice));
 
@@ -210,17 +209,13 @@ class TripServiceEndOnTheCanalTest {
   }
 
   @Test
-  void aPaymentThatFailsAfterTheCommitIsLoggedAndTheUserIsNotTold(CapturedOutput output) {
+  void aSettlementThatFailsAfterTheCommitDoesNotTellTheUserTheyPaid() {
     TripEndedNotice notice =
         new TripEndedNotice(trip.id(), TripEndReason.BATTERY_EMPTY, PRICE_OF_12_MIN_20_S);
-    doThrow(new PaymentGatewayException("gateway down", new RuntimeException()))
-        .when(deposits)
-        .settleAfterCommit(trip.id(), PRICE_OF_12_MIN_20_S);
+    when(deposits.settleAfterCommit(trip.id(), PRICE_OF_12_MIN_20_S)).thenReturn(false);
 
-    assertThatCode(() -> service.onTripEndedOnTheCanal(new TripEndedOnTheCanal(CUSTOMER, notice)))
-        .doesNotThrowAnyException();
+    service.onTripEndedOnTheCanal(new TripEndedOnTheCanal(CUSTOMER, notice));
 
-    assertThat(output).contains("ERROR").contains(trip.id().toString()).doesNotContain(CUSTOMER);
     verify(notifier, never()).tripEnded(any(), any());
   }
 
@@ -260,6 +255,7 @@ class TripServiceEndOnTheCanalTest {
     TripEndedNotice notice =
         new TripEndedNotice(trip.id(), TripEndReason.BATTERY_EMPTY, PRICE_OF_12_MIN_20_S);
     TripEndedOnTheCanal event = new TripEndedOnTheCanal(CUSTOMER, notice);
+    when(deposits.settleAfterCommit(trip.id(), PRICE_OF_12_MIN_20_S)).thenReturn(true);
 
     service.onTripEndedOnTheCanal(event);
 
@@ -272,6 +268,7 @@ class TripServiceEndOnTheCanalTest {
     TripEndedNotice notice =
         new TripEndedNotice(trip.id(), TripEndReason.BATTERY_EMPTY, PRICE_OF_12_MIN_20_S);
     TripEndedOnTheCanal event = new TripEndedOnTheCanal(CUSTOMER, notice);
+    when(deposits.settleAfterCommit(trip.id(), PRICE_OF_12_MIN_20_S)).thenReturn(true);
     doThrow(new RuntimeException("broker down")).when(notifier).tripEnded(CUSTOMER, notice);
 
     service.onTripEndedOnTheCanal(event);

@@ -3,6 +3,8 @@ package pt.ua.tqs.barkito.payments.application;
 import java.time.Clock;
 import java.util.EnumSet;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,6 +45,8 @@ import pt.ua.tqs.barkito.payments.repository.PaymentRepository;
 @Service
 @Transactional
 public class DepositService {
+
+  private static final Logger LOG = LoggerFactory.getLogger(DepositService.class);
   private static final String DEPOSIT_KEY = "deposit-";
   private static final String CAPTURE_KEY = "capture-";
   private static final String CANCEL_KEY = "cancel-";
@@ -100,16 +104,6 @@ public class DepositService {
    * @throws PaymentGatewayException when the capture, the release or the charge fails without a
    *     decline
    */
-  /**
-   * The same settlement, for a caller whose own transaction has already committed (BR16: a trip
-   * that ended on the canal). Spring still has that transaction's resources bound to the thread in
-   * the after-commit phase, where they are unusable, so this one starts a transaction of its own.
-   */
-  @Transactional(propagation = Propagation.REQUIRES_NEW)
-  public void settleAfterCommit(UUID tripId, int amountDueCents) {
-    settle(tripId, amountDueCents);
-  }
-
   public void settle(UUID tripId, int amountDueCents) {
     Payment deposit =
         payments
@@ -139,6 +133,47 @@ public class DepositService {
     if (toCharge > 0) {
       chargeOrRecordDebt(customerId, tripId, toCharge);
     }
+  }
+
+  /**
+   * BR16: the settlement of a trip that ended in a transaction that has already committed (the one
+   * that read the telemetry). Spring still has that transaction's resources bound to the thread in
+   * the after-commit phase, where they are unusable, so this runs in a transaction of its own.
+   *
+   * <p>When the gateway fails, a PENDING capture for the amount is recorded for the trip, so the
+   * debt is visible and can be retried, and this returns false: the caller does not tell the end
+   * user that they paid something that was not charged.
+   *
+   * @return whether the deposit was settled
+   */
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  public boolean settleAfterCommit(UUID tripId, int amountDueCents) {
+    try {
+      settle(tripId, amountDueCents);
+      return true;
+    } catch (RuntimeException failure) {
+      recordUnsettled(tripId, amountDueCents);
+      LOG.error(
+          "Could not settle the price of trip {}; a pending capture is kept", tripId, failure);
+      return false;
+    }
+  }
+
+  /** The capture that the gateway did not take, for the operator and for a later retry (BR16). */
+  private void recordUnsettled(UUID tripId, int amountDueCents) {
+    payments
+        .findLockedByTripIdAndKind(tripId, PaymentKind.DEPOSIT)
+        .ifPresent(
+            deposit ->
+                payments.save(
+                    Payment.record(
+                        deposit.customerId(),
+                        tripId,
+                        PaymentKind.CAPTURE,
+                        PaymentStatus.PENDING,
+                        amountDueCents,
+                        deposit.gatewayReference(),
+                        clock.instant())));
   }
 
   private void chargeOrRecordDebt(UUID customerId, UUID tripId, int cents) {

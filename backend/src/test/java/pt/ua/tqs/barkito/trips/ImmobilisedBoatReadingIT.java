@@ -32,6 +32,7 @@ import pt.ua.tqs.barkito.maintenance.models.TicketType;
 import pt.ua.tqs.barkito.maintenance.repository.TicketRepository;
 import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
 import pt.ua.tqs.barkito.payments.models.PaymentKind;
+import pt.ua.tqs.barkito.payments.models.PaymentStatus;
 import pt.ua.tqs.barkito.payments.port.PaymentGateway;
 import pt.ua.tqs.barkito.payments.repository.PaymentRepository;
 import pt.ua.tqs.barkito.trips.models.Trip;
@@ -95,8 +96,14 @@ class ImmobilisedBoatReadingIT extends ApiIntegrationTest {
     assertThat(boatRepository.findById(boat)).map(Boat::state).contains(BoatState.TOW_REQUIRED);
     assertThat(tickets.findByBoatIdAndTypeAndStatus(boat, TicketType.TOW, TicketStatus.OPEN))
         .isPresent();
-    assertThat(payments.findByTripIdAndKind(tripId, PaymentKind.CAPTURE)).isEmpty();
-    // Nothing was charged, so the end user is not told they paid anything.
+    // Nothing was charged: the debt is a PENDING capture for the operator, and the end user is not
+    // told they paid anything.
+    assertThat(payments.findByTripIdAndKind(tripId, PaymentKind.CAPTURE))
+        .hasValueSatisfying(
+            capture -> {
+              assertThat(capture.status()).isEqualTo(PaymentStatus.PENDING);
+              assertThat(capture.amountCents()).isEqualTo(ended.priceCents());
+            });
     verify(notifier, never()).tripEnded(any(), any());
 
     // Another reading of the same boat changes no state, so it neither charges nor notifies again.
@@ -106,7 +113,9 @@ class ImmobilisedBoatReadingIT extends ApiIntegrationTest {
         code, new BoatStatus(0, null, new Position(40.64, -8.65), false, false, List.of()));
 
     assertThat(trips.findById(tripId)).map(Trip::status).contains(TripStatus.ENDED);
-    assertThat(payments.findByTripIdAndKind(tripId, PaymentKind.CAPTURE)).isEmpty();
+    assertThat(payments.findByTripIdAndKind(tripId, PaymentKind.CAPTURE))
+        .hasValueSatisfying(
+            capture -> assertThat(capture.status()).isEqualTo(PaymentStatus.PENDING));
     verify(notifier, never()).tripEnded(any(), any());
   }
 }

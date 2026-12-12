@@ -276,10 +276,7 @@ public class TripService {
   public void onTripEndedOnTheCanal(TripEndedOnTheCanal event) {
     // The trip identifies the end user without writing personal data to the log.
     UUID tripId = event.notice().tripId();
-    try {
-      deposits.settleAfterCommit(tripId, event.notice().priceCents());
-    } catch (RuntimeException e) {
-      LOG.error("Could not settle the price of trip {} that ended on the canal", tripId, e);
+    if (!deposits.settleAfterCommit(tripId, event.notice().priceCents())) {
       return;
     }
     try {

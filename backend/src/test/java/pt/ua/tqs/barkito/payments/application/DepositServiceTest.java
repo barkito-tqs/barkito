@@ -16,7 +16,9 @@ import static pt.ua.tqs.barkito.payments.models.PaymentKind.CHARGE;
 import static pt.ua.tqs.barkito.payments.models.PaymentKind.DEPOSIT;
 import static pt.ua.tqs.barkito.payments.models.PaymentKind.RELEASE;
 import static pt.ua.tqs.barkito.payments.models.PaymentStatus.AUTHORISED;
+import static pt.ua.tqs.barkito.payments.models.PaymentStatus.CAPTURED;
 import static pt.ua.tqs.barkito.payments.models.PaymentStatus.FAILED;
+import static pt.ua.tqs.barkito.payments.models.PaymentStatus.PENDING;
 
 import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Clock;
@@ -188,6 +190,33 @@ class DepositServiceTest {
         .isInstanceOf(PaymentGatewayException.class);
     verify(customers, never()).addDebt(any(), anyInt());
     assertThat(rowOf(CHARGE)).isEmpty();
+  }
+
+  @Test
+  void aCaptureThatFailsAfterTheCommitKeepsAPendingCapture() {
+    depositOf(STANDARD_DEPOSIT);
+    doThrow(new PaymentGatewayException("gateway down", new RuntimeException()))
+        .when(gateway)
+        .capture("pi_dep", 750, "capture-" + TRIP);
+
+    assertThat(service.settleAfterCommit(TRIP, 750)).isFalse();
+
+    assertThat(rowOf(CAPTURE))
+        .hasValueSatisfying(
+            payment -> {
+              assertThat(payment.status()).isEqualTo(PENDING);
+              assertThat(payment.amountCents()).isEqualTo(750);
+              assertThat(payment.gatewayReference()).isEqualTo("pi_dep");
+            });
+  }
+
+  @Test
+  void aSettlementAfterTheCommitThatWorksRecordsTheCapture() {
+    depositOf(STANDARD_DEPOSIT);
+
+    assertThat(service.settleAfterCommit(TRIP, 750)).isTrue();
+
+    assertThat(statusOf(CAPTURE)).isEqualTo(CAPTURED);
   }
 
   @Test
