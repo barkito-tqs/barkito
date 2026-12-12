@@ -213,6 +213,22 @@ public class BoatService {
     return change(find(id), Boat::repaired);
   }
 
+  /**
+   * US-25: the Field Technician moored a towed or brought back boat in the berth they chose
+   * (transitions 23 and 24, BR20). The berth is locked until the transaction ends, so that two
+   * boats cannot be put in it at once (BR14).
+   */
+  public Boat moored(UUID id, UUID berthId) {
+    Boat boat = find(id);
+    Berth berth =
+        berths.findLockedById(berthId).orElseThrow(() -> new BerthNotFoundException(berthId));
+    if (boats.existsByBerthIdAndIdNot(berthId, id)) {
+      throw new BoatTransitionRefusedException(
+          "Berth %d already has another boat moored in it.".formatted(berth.number()));
+    }
+    return change(boat, b -> b.moored(berth));
+  }
+
   /** US-13: the trip of an IN_USE boat ended at a dock (lifecycle transitions 9 to 13, BR20). */
   public Boat endTrip(UUID id, UUID berthId, boolean problemReported) {
     return change(find(id), boat -> boat.endTrip(berthId, problemReported));

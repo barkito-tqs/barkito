@@ -27,6 +27,9 @@ public record TicketResponse(
     Instant onSiteDueAt,
     Instant closedAt,
     boolean overdue,
+    Instant arrivedAt,
+    boolean onSiteOverdue,
+    UUID boatDockId,
     List<TicketNoteResponse> notes,
     ReportedProblem reportedProblem) {
 
@@ -45,6 +48,9 @@ public record TicketResponse(
         ticket.onSiteDueAt(),
         ticket.closedAt(),
         ticket.isOverdue(),
+        ticket.arrivedAt(),
+        ticket.onSiteOverdueAt() != null,
+        details.boatDockId(),
         details.notes().stream().map(TicketNoteResponse::from).toList(),
         ticket.reportedProblem().orElse(null));
   }

@@ -500,6 +500,11 @@ export interface TicketResponse {
   onSiteDueAt: string | null;
   closedAt: string | null;
   overdue: boolean;
+  /** US-25: TOW only; when the technician arrived on site. */
+  arrivedAt: string | null;
+  onSiteOverdue: boolean;
+  /** US-25: the dock the boat reports being at; null on the canal. */
+  boatDockId: string | null;
   notes: { technicianId: string; text: string; createdAt: string }[];
   reportedProblem: ReportedProblem | null;
 }
@@ -515,6 +520,8 @@ export function toTechnicianTicket(response: TicketResponse): TechnicianTicket {
     openedAt: Date.parse(response.openedAt),
     dueAt: Date.parse(response.dueAt),
     onSiteDueAt: toTime(response.onSiteDueAt),
+    arrivedAt: toTime(response.arrivedAt),
+    boatDockId: response.boatDockId,
     closedAt: toTime(response.closedAt),
     notes: response.notes.map((n) => ({ text: n.text, createdAt: Date.parse(n.createdAt) })),
     reportedProblem: response.reportedProblem ?? null,
@@ -582,11 +589,25 @@ export async function addMyTicketNote(ticketId: string, text: string): Promise<v
 }
 
 /**
- * US-22: closes one of the technician's tickets; the backend moves the boat (BR20). A refusal (for
- * example a boat that still reports a fault, 409) comes back as ApiError and leaves it open.
+ * US-25: records that the technician arrived on site for a TOW ticket. Arriving past the on-site
+ * deadline alerts the operator (BR18).
  */
-export async function closeMyTicket(ticketId: string): Promise<TechnicianTicket> {
-  const response = await http.post<TicketResponse>(`/technician/tickets/${ticketId}/closure`, {});
+export async function recordMyTicketArrival(ticketId: string): Promise<void> {
+  const response = await http.post<TicketResponse>(`/technician/tickets/${ticketId}/arrival`, {});
+  const ticket = toTechnicianTicket(response);
+  set({ myTickets: state.myTickets.map((t) => (t.id === ticket.id ? ticket : t)) });
+}
+
+/**
+ * US-22: closes one of the technician's tickets; the backend moves the boat (BR20). US-25: a TOW or
+ * RETURN ticket takes the berth the boat was moored in. A refusal (for example a boat that still
+ * reports a fault, 409) comes back as ApiError and leaves it open.
+ */
+export async function closeMyTicket(ticketId: string, berthId?: string): Promise<TechnicianTicket> {
+  const response = await http.post<TicketResponse>(
+    `/technician/tickets/${ticketId}/closure`,
+    berthId ? { berthId } : {},
+  );
   set({ myTickets: state.myTickets.filter((t) => t.id !== ticketId) });
   return toTechnicianTicket(response);
 }

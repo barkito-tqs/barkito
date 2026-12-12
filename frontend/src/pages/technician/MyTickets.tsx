@@ -1,7 +1,16 @@
-import { ArrowLeft, CheckCircle2, ChevronRight, Wrench } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ChevronRight, MapPin, Wrench } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ApiError, addMyTicketNote, closeMyTicket, loadMyTickets, useStore } from '../../api/store';
+import {
+  ApiError,
+  addMyTicketNote,
+  closeMyTicket,
+  freeBerthsOf,
+  loadMyTickets,
+  recordMyTicketArrival,
+  useStore,
+  type FreeBerth,
+} from '../../api/store';
 import { Alert, Badge, Empty, PageHead } from '../../components/ui';
 import type { ProblemCategory, ReportedProblem, TechnicianTicket } from '../../domain/types';
 import { TICKET_LABEL, formatDuration, formatTime } from '../../lib/format';
@@ -117,7 +126,7 @@ export function TicketDetail() {
       <Link to="/my-tickets" className="btn btn-ghost btn-sm back-link">
         <ArrowLeft aria-hidden="true" /> My Tickets
       </Link>
-      <TicketCard ticket={ticket} now={now} />
+      <TicketCard key={ticket.id} ticket={ticket} now={now} />
     </>
   );
 }
@@ -127,7 +136,14 @@ function TicketCard({ ticket, now }: { ticket: TechnicianTicket; now: number }) 
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The berth chosen at a dock; dropped when the boat reports another dock. */
+  const [choice, setChoice] = useState({ dockId: ticket.boatDockId, berthId: '' });
+  const berthId = choice.dockId === ticket.boatDockId ? choice.berthId : '';
+  /** Bumped when a closing is refused, so the free berths are read again. */
+  const [closingTries, setClosingTries] = useState(0);
   const late = ticket.dueAt < now;
+  const moorsTheBoat = ticket.type === 'TOW' || ticket.type === 'RETURN';
+  const waitsForArrival = ticket.type === 'TOW' && ticket.arrivedAt === null;
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -161,11 +177,16 @@ function TicketCard({ ticket, now }: { ticket: TechnicianTicket; now: number }) 
         <DueBadge ticket={ticket} now={now} />
       </div>
 
-      {ticket.onSiteDueAt !== null && (
-        <Badge tone={now > ticket.onSiteDueAt ? 'danger' : 'warn'}>
-          Be on site by {formatTime(ticket.onSiteDueAt)}
-        </Badge>
-      )}
+      {ticket.onSiteDueAt !== null &&
+        (ticket.arrivedAt === null ? (
+          <Badge tone={now > ticket.onSiteDueAt ? 'danger' : 'warn'}>
+            Be on site by {formatTime(ticket.onSiteDueAt)}
+          </Badge>
+        ) : (
+          <Badge tone={ticket.arrivedAt > ticket.onSiteDueAt ? 'danger' : 'info'}>
+            Arrived at {formatTime(ticket.arrivedAt)}
+          </Badge>
+        ))}
 
       {ticket.reportedProblem && <ReportedByTheUser problem={ticket.reportedProblem} />}
 
@@ -199,13 +220,40 @@ function TicketCard({ ticket, now }: { ticket: TechnicianTicket; now: number }) 
 
       {error && <Alert tone="danger">{error}</Alert>}
 
+      {waitsForArrival && (
+        <button
+          type="button"
+          className="btn btn-secondary btn-block"
+          disabled={busy}
+          onClick={() => void run(() => recordMyTicketArrival(ticket.id))}
+        >
+          <MapPin aria-hidden="true" /> Arrived on Site
+        </button>
+      )}
+
+      {moorsTheBoat && !waitsForArrival && (
+        <BerthPicker
+          key={`${ticket.boatDockId}:${closingTries}`}
+          dockId={ticket.boatDockId}
+          value={berthId}
+          onChange={(id) => setChoice({ dockId: ticket.boatDockId, berthId: id })}
+        />
+      )}
+
       <button
         type="button"
         className="btn btn-primary btn-block"
-        disabled={busy}
+        disabled={busy || waitsForArrival || (moorsTheBoat && !berthId)}
         onClick={() =>
           void run(async () => {
-            await closeMyTicket(ticket.id);
+            try {
+              await closeMyTicket(ticket.id, moorsTheBoat ? berthId : undefined);
+            } catch (e) {
+              // the berth may have been taken meanwhile: choose again from a fresh list
+              setChoice({ dockId: ticket.boatDockId, berthId: '' });
+              setClosingTries((n) => n + 1);
+              throw e;
+            }
             navigate('/my-tickets');
           })
         }
@@ -213,6 +261,57 @@ function TicketCard({ ticket, now }: { ticket: TechnicianTicket; now: number }) 
         <CheckCircle2 aria-hidden="true" /> Close Ticket
       </button>
     </article>
+  );
+}
+
+/**
+ * US-25: the free berths of the dock the towed or brought back boat reports being at, to moor it
+ * in. A boat still on the canal has no dock, so it cannot be moored yet. The caller remounts it to
+ * read the free berths again.
+ */
+function BerthPicker({
+  dockId,
+  value,
+  onChange,
+}: {
+  dockId: string | null;
+  value: string;
+  onChange: (berthId: string) => void;
+}) {
+  const [berths, setBerths] = useState<FreeBerth[] | null>(null);
+
+  useEffect(() => {
+    if (dockId === null) return;
+    let current = true;
+    freeBerthsOf(dockId)
+      .then((free) => current && setBerths(free))
+      .catch(() => current && setBerths([]));
+    return () => {
+      current = false;
+    };
+  }, [dockId]);
+
+  if (dockId === null) {
+    return <Alert tone="warn">The boat does not report being at a dock yet.</Alert>;
+  }
+  return (
+    <div className="stack-sm">
+      <label htmlFor="berth">Berth</label>
+      <select
+        id="berth"
+        className="input"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={berths === null || berths.length === 0}
+      >
+        <option value="">{berths?.length === 0 ? 'No free berth' : 'Choose a berth'}</option>
+        {berths?.map((b) => (
+          <option key={b.id} value={b.id}>
+            Berth {b.number}
+          </option>
+        ))}
+      </select>
+    </div>
   );
 }
 

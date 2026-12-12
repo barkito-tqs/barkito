@@ -44,8 +44,9 @@ import pt.ua.tqs.barkito.rules.application.RulesService;
  * US-21: opens a ticket whenever a boat enters a state that waits for a Field Technician, assigns
  * it (BR17) and gives it an SLA deadline (BR18). US-22: each technician works on their own tickets:
  * lists them, adds notes and closes them. US-24: a ticket past its SLA deadline is marked overdue
- * and the operator is alerted. US-23: the operator reassigns an open ticket. US-06: the open
- * tickets of a retired boat are closed. Each use case is one transaction.
+ * and the operator is alerted. US-25: towing and recovery, with the arrival on site. US-23: the
+ * operator reassigns an open ticket. US-06: the open tickets of a retired boat are closed. Each use
+ * case is one transaction.
  */
 @Service
 @Transactional
@@ -282,27 +283,36 @@ public class TicketService {
   /**
    * US-22: closes one of the technician's open tickets and records the closing time. Closing a
    * CHARGE ticket moves the boat to CHARGING (transition 14); closing a REPAIR ticket returns it to
-   * service following BR20 (transition 19). A boat that has already left the state the ticket
-   * waited for (for example, retired meanwhile) is not moved again, so the ticket still closes. TOW
-   * and RETURN tickets close with US-25.
+   * service following BR20 (transition 19). TOW and RETURN tickets need the berth the boat was
+   * moored in; see {@link #close(String, UUID, UUID)}.
+   */
+  public TicketDetails close(String idpSubject, UUID ticketId) {
+    return close(idpSubject, ticketId, null);
+  }
+
+  /**
+   * US-22 and US-25: closes one of the technician's open tickets and records the closing time, as
+   * {@link #close(String, UUID)}. A TOW or RETURN ticket moors its boat in the berth the technician
+   * chose, and the boat then follows BR20 (transitions 23 and 24); a TOW ticket closes only once
+   * the arrival on site is recorded. A boat that has already left the state the ticket waited for
+   * (for example, retired meanwhile) is not moved again and needs no berth, so the ticket still
+   * closes.
    *
    * <p>The ticket is read with a row lock, which a concurrent note or closing waits for. The boat
    * changes first, then the ticket, and both commit together: if the fleet refuses the change, the
    * ticket stays open, and if storing the closed ticket fails, the boat does not move.
+   *
+   * @param berthId the berth a towed or brought back boat was moored in, null for other tickets
    */
-  public TicketDetails close(String idpSubject, UUID ticketId) {
+  public TicketDetails close(String idpSubject, UUID ticketId, UUID berthId) {
     FieldTechnician technician = signedIn(idpSubject);
     Ticket ticket = openTicketOf(technician, ticketId);
-    if (ticket.type() == TicketType.TOW || ticket.type() == TicketType.RETURN) {
+    if (ticket.type() == TicketType.TOW && !ticket.hasArrived()) {
       throw new TicketActionRefusedException(
-          ticket.type() + " tickets are closed with towing and recovery (US-25).");
+          "Record the arrival on site before closing a TOW ticket.");
     }
     if (boatStillWaitsFor(ticket)) {
-      if (ticket.type() == TicketType.CHARGE) {
-        boats.pluggedInByTechnician(ticket.boatId());
-      } else {
-        boats.repaired(ticket.boatId());
-      }
+      moveBoatOnClosing(ticket, berthId);
     }
     boolean wasOverdue = ticket.isOverdue();
     ticket.close(clock.instant());
@@ -312,6 +322,36 @@ public class TicketService {
     Ticket closed = tickets.save(ticket);
     ticketsChanged(closed);
     return details(closed, technician.name());
+  }
+
+  private void moveBoatOnClosing(Ticket ticket, UUID berthId) {
+    switch (ticket.type()) {
+      case CHARGE -> boats.pluggedInByTechnician(ticket.boatId());
+      case REPAIR -> boats.repaired(ticket.boatId());
+      case TOW, RETURN -> {
+        if (berthId == null) {
+          throw new TicketActionRefusedException("Choose the berth the boat is moored in.");
+        }
+        boats.moored(ticket.boatId(), berthId);
+      }
+    }
+  }
+
+  /**
+   * US-25: the technician arrived on site for one of their open TOW tickets. Arriving past the
+   * on-site deadline (BR18) alerts the operator, unless the missed target was already found. The
+   * ticket is read with a row lock, as in {@link #close}.
+   */
+  public TicketDetails recordArrival(String idpSubject, UUID ticketId) {
+    FieldTechnician technician = signedIn(idpSubject);
+    Ticket ticket = openTicketOf(technician, ticketId);
+    boolean missedNow = ticket.recordArrival(clock.instant());
+    Ticket arrived = tickets.save(ticket);
+    if (missedNow) {
+      alertMissedOnSiteTarget(arrived);
+    }
+    ticketsChanged(arrived);
+    return details(arrived, technician.name());
   }
 
   /**
@@ -356,6 +396,29 @@ public class TicketService {
     }
   }
 
+  /** US-25: the open TOW tickets past their on-site deadline that nobody arrived at yet. */
+  @Transactional(readOnly = true)
+  public List<UUID> missedOnSiteTargets() {
+    return tickets
+        .findByStatusAndArrivedAtIsNullAndOnSiteOverdueAtIsNullAndOnSiteDueAtBefore(
+            TicketStatus.OPEN, clock.instant())
+        .stream()
+        .map(Ticket::id)
+        .toList();
+  }
+
+  /**
+   * US-25: marks the TOW ticket as having missed its on-site target if it is still open, nobody
+   * arrived and it is past its on-site deadline (BR18), and alerts the operator once. The ticket is
+   * read with a row lock, so an arrival at the same time either comes first or waits for the mark.
+   */
+  public void markOnSiteOverdue(UUID ticketId) {
+    Optional<Ticket> ticket = tickets.findLockedById(ticketId);
+    if (ticket.isPresent() && ticket.get().markOnSiteOverdueAt(clock.instant())) {
+      alertMissedOnSiteTarget(tickets.save(ticket.get()));
+    }
+  }
+
   /** US-30: the operator dashboard reloads the tickets once this transaction commits. */
   private void ticketsChanged(Ticket ticket) {
     events.publishEvent(new DashboardChanged(DashboardChange.TICKETS, ticket.id()));
@@ -369,6 +432,17 @@ public class TicketService {
             ticket.id(),
             "The %s ticket of boat %s missed its SLA deadline.".formatted(ticket.type(), boatCode),
             ticket.overdueAt()));
+  }
+
+  private void alertMissedOnSiteTarget(Ticket ticket) {
+    String boatCode = boats.findById(ticket.boatId()).map(Boat::code).orElse("unknown");
+    events.publishEvent(
+        new OperatorAlert(
+            AlertType.TICKET_OVERDUE,
+            ticket.id(),
+            "The %s ticket of boat %s missed its on-site target."
+                .formatted(ticket.type(), boatCode),
+            ticket.onSiteOverdueAt()));
   }
 
   private boolean boatStillWaitsFor(Ticket ticket) {
@@ -402,8 +476,12 @@ public class TicketService {
   }
 
   private TicketDetails details(Ticket ticket, String technicianName) {
-    String boatCode = boats.findById(ticket.boatId()).map(Boat::code).orElse(null);
+    Optional<Boat> boat = boats.findById(ticket.boatId());
     return new TicketDetails(
-        ticket, boatCode, technicianName, notes.findByTicketIdOrderByCreatedAtAsc(ticket.id()));
+        ticket,
+        boat.map(Boat::code).orElse(null),
+        technicianName,
+        notes.findByTicketIdOrderByCreatedAtAsc(ticket.id()),
+        boat.flatMap(Boat::status).map(BoatStatus::dockId).orElse(null));
   }
 }

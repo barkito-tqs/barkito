@@ -559,4 +559,54 @@ class BoatTest {
     assertThatThrownBy(() -> boat.activate(BERTH_IN_SERVICE))
         .isInstanceOf(BoatTransitionRefusedException.class);
   }
+
+  /** Transitions 23 and 24 (US-25): a boat towed or brought back to a dock follows BR20. */
+  @ParameterizedTest
+  @CsvSource({
+    "TOW_REQUIRED, true, 50, MOTOR_OVERHEAT, REPAIR_REQUIRED",
+    "TOW_REQUIRED, true, 10, , CHARGING",
+    "RETURN_REQUIRED, true, 50, , AVAILABLE",
+    "RETURN_REQUIRED, false, 29, , CHARGE_REQUIRED",
+    "RETURN_REQUIRED, false, 30, , AVAILABLE"
+  })
+  @Requirement("BRK-67")
+  void aBoatTowedOrBroughtBackIsMooredFollowingTheFaultsTheChargerAndTheBattery(
+      BoatState state, boolean pluggedIn, int batteryPercent, String fault, BoatState expected) {
+    Boat boat =
+        boatReporting(state, pluggedIn, batteryPercent, fault == null ? List.of() : List.of(fault));
+
+    boat.moored(BERTH_IN_SERVICE);
+
+    assertThat(boat.state()).isEqualTo(expected);
+    assertThat(boat.berthId()).contains(BERTH_IN_SERVICE.id());
+  }
+
+  @Test
+  @Requirement("BRK-67")
+  void aBoatIsNotMooredInABerthOfAnotherDockOrOutOfService() {
+    Boat boat = boatReporting(BoatState.TOW_REQUIRED, true, 50, List.of());
+    Berth elsewhere = new Berth(UUID.randomUUID(), UUID.randomUUID(), 1, true);
+    Berth outOfService = new Berth(UUID.randomUUID(), DOCK, 2, false);
+
+    assertThatThrownBy(() -> boat.moored(elsewhere))
+        .isInstanceOf(BoatTransitionRefusedException.class);
+    assertThatThrownBy(() -> boat.moored(outOfService))
+        .isInstanceOf(BoatTransitionRefusedException.class);
+    assertThat(boat.state()).isEqualTo(BoatState.TOW_REQUIRED);
+    assertThat(boat.berthId()).isEmpty();
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = BoatState.class,
+      names = {"TOW_REQUIRED", "RETURN_REQUIRED"},
+      mode = EnumSource.Mode.EXCLUDE)
+  @Requirement("BRK-67")
+  void onlyABoatWaitingForATowOrARecoveryIsMooredByATechnician(BoatState state) {
+    Boat boat = boatReporting(state, true, 50, List.of());
+
+    assertThatThrownBy(() -> boat.moored(BERTH_IN_SERVICE))
+        .isInstanceOf(BoatTransitionRefusedException.class)
+        .hasMessageContaining(state.name());
+  }
 }

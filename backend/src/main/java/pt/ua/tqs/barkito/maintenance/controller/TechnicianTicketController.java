@@ -19,8 +19,8 @@ import org.springframework.web.bind.annotation.RestController;
 import pt.ua.tqs.barkito.maintenance.application.TicketService;
 
 /**
- * Endpoints of the signed-in Field Technician (US-22): their own tickets only. The technician is
- * identified by the subject of their token.
+ * Endpoints of the signed-in Field Technician (US-22, US-25): their own tickets only. The
+ * technician is identified by the subject of their token.
  */
 @RestController
 @RequestMapping("/api/v1/technician/tickets")
@@ -62,19 +62,40 @@ public class TechnicianTicketController {
   }
 
   @Operation(
-      summary = "Close one of my tickets",
+      summary = "Record my arrival on site",
       description =
-          "US-22: CHARGE moves the plugged-in boat to CHARGING; REPAIR returns the boat to service"
-              + " following BR20. The closing time is recorded.")
-  @ApiResponse(responseCode = "200", description = "The closed ticket")
+          "US-25: for a TOW ticket. Arriving past the on-site deadline (30 min, BR18) alerts the"
+              + " operator.")
+  @ApiResponse(responseCode = "200", description = "The ticket with the arrival time")
   @ApiResponse(responseCode = "404", description = "Not one of my tickets")
   @ApiResponse(
       responseCode = "409",
+      description = "Not a TOW ticket, already closed or the arrival is already recorded")
+  @PostMapping("/{id}/arrival")
+  public TicketResponse recordArrival(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+    return TicketResponse.from(ticketService.recordArrival(jwt.getSubject(), id));
+  }
+
+  @Operation(
+      summary = "Close one of my tickets",
       description =
-          "Already closed, a TOW or RETURN ticket, a boat not plugged in or still reporting a"
-              + " fault")
+          "US-22: CHARGE moves the plugged-in boat to CHARGING; REPAIR returns the boat to service"
+              + " following BR20. US-25: TOW and RETURN moor the boat in the chosen berth, after"
+              + " which it follows BR20; a TOW ticket closes once the arrival on site is recorded."
+              + " The closing time is recorded.")
+  @ApiResponse(responseCode = "200", description = "The closed ticket")
+  @ApiResponse(responseCode = "404", description = "Not one of my tickets, or no such berth")
+  @ApiResponse(
+      responseCode = "409",
+      description =
+          "Already closed, a TOW ticket without the arrival, a TOW or RETURN ticket without a free"
+              + " berth at the boat's dock, a boat not plugged in or still reporting a fault")
   @PostMapping("/{id}/closure")
-  public TicketResponse close(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-    return TicketResponse.from(ticketService.close(jwt.getSubject(), id));
+  public TicketResponse close(
+      @AuthenticationPrincipal Jwt jwt,
+      @PathVariable UUID id,
+      @RequestBody(required = false) CloseTicketRequest request) {
+    UUID berthId = request == null ? null : request.berthId();
+    return TicketResponse.from(ticketService.close(jwt.getSubject(), id, berthId));
   }
 }

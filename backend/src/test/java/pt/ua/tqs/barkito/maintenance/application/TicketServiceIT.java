@@ -7,6 +7,7 @@ import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -27,22 +28,26 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import pt.ua.tqs.barkito.PostgresTestcontainer;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
+import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.models.Dock;
 import pt.ua.tqs.barkito.fleet.models.TestDocks;
+import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
 import pt.ua.tqs.barkito.maintenance.models.MaintenanceRules;
+import pt.ua.tqs.barkito.maintenance.models.SlaPolicy;
 import pt.ua.tqs.barkito.maintenance.models.Ticket;
 import pt.ua.tqs.barkito.maintenance.models.TicketActionRefusedException;
 import pt.ua.tqs.barkito.maintenance.models.TicketStatus;
 import pt.ua.tqs.barkito.maintenance.models.TicketType;
 import pt.ua.tqs.barkito.maintenance.repository.FieldTechnicianRepository;
 import pt.ua.tqs.barkito.maintenance.repository.TicketRepository;
+import pt.ua.tqs.barkito.rules.models.OperatingHours;
 
 /**
  * Tickets and the boat changes that open and close them, against PostgreSQL. The tests store their
@@ -54,6 +59,8 @@ import pt.ua.tqs.barkito.maintenance.repository.TicketRepository;
 @Requirement("BRK-59")
 class TicketServiceIT {
 
+  private static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");
+
   private static final int ROUNDS = 20;
 
   private static final long BLOCKED_FOR_MILLIS = 300;
@@ -63,6 +70,8 @@ class TicketServiceIT {
   @Autowired private BoatService boatService;
 
   @Autowired private DockRepository docks;
+
+  @Autowired private BerthRepository berths;
 
   @Autowired private BoatRepository boats;
 
@@ -354,5 +363,37 @@ class TicketServiceIT {
     } catch (TicketActionRefusedException e) {
       // the other thread closed the ticket first: its note is refused, which is the point
     }
+  }
+
+  /**
+   * US-25: the arrival on site is stored, and the towed boat is moored in its berth and returns to
+   * service together with the closing of its ticket.
+   */
+  @Test
+  @Requirement("BRK-67")
+  void aTowedBoatIsMooredAndItsTicketClosedTogether() {
+    Berth berth = berths.saveAndFlush(Berth.create(dock.id(), 1));
+    BoatStatus towedIn = new BoatStatus(10, dock.id(), null, true, true, List.of());
+    Boat boat = aBoat(BoatState.TOW_REQUIRED, towedIn);
+    Ticket tow =
+        tickets.saveAndFlush(
+            Ticket.open(
+                boat.id(),
+                TicketType.TOW,
+                technician.id(),
+                Instant.now(),
+                SlaPolicy.DEFAULTS.get(TicketType.TOW),
+                OperatingHours.DEFAULT,
+                LISBON));
+
+    service.recordArrival(technician.idpSubject(), tow.id());
+    service.close(technician.idpSubject(), tow.id(), berth.id());
+
+    Boat moored = boats.findById(boat.id()).orElseThrow();
+    assertThat(moored.state()).isEqualTo(BoatState.CHARGING);
+    assertThat(moored.berthId()).contains(berth.id());
+    Ticket closed = tickets.findById(tow.id()).orElseThrow();
+    assertThat(closed.status()).isEqualTo(TicketStatus.CLOSED);
+    assertThat(closed.arrivedAt()).isNotNull();
   }
 }

@@ -1,5 +1,6 @@
 package pt.ua.tqs.barkito.maintenance.controller;
 
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -21,6 +22,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import pt.ua.tqs.barkito.accounts.adapter.security.SecuredWebMvcTestConfig;
 import pt.ua.tqs.barkito.accounts.models.Role;
+import pt.ua.tqs.barkito.fleet.application.BerthNotFoundException;
 import pt.ua.tqs.barkito.maintenance.application.FieldTechnicianNotFoundException;
 import pt.ua.tqs.barkito.maintenance.application.TicketDetails;
 import pt.ua.tqs.barkito.maintenance.application.TicketService;
@@ -111,7 +113,7 @@ class TechnicianTicketControllerTest {
   @Test
   void closingAnAlreadyClosedTicketIs409() throws Exception {
     UUID id = UUID.randomUUID();
-    when(ticketService.close(TIAGO, id))
+    when(ticketService.close(TIAGO, id, null))
         .thenThrow(new TicketActionRefusedException("This ticket is already closed."));
 
     mockMvc
@@ -119,5 +121,79 @@ class TechnicianTicketControllerTest {
             post("/api/v1/technician/tickets/{id}/closure", id).with(as(Role.TECHNICIAN, TIAGO)))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.detail").value("This ticket is already closed."));
+  }
+
+  private static Ticket openTow() {
+    return new Ticket(
+        UUID.randomUUID(),
+        UUID.randomUUID(),
+        TicketType.TOW,
+        TicketStatus.OPEN,
+        UUID.randomUUID(),
+        OPENED,
+        OPENED.plusSeconds(7200),
+        OPENED.plusSeconds(1800),
+        null);
+  }
+
+  @Test
+  @Requirement("BRK-67")
+  void theArrivalOnSiteIsRecorded() throws Exception {
+    Ticket tow = openTow();
+    tow.recordArrival(OPENED.plusSeconds(600));
+    UUID dock = UUID.randomUUID();
+    when(ticketService.recordArrival(TIAGO, tow.id()))
+        .thenReturn(new TicketDetails(tow, "B-21", "Tiago Ferreira", List.of(), dock));
+
+    mockMvc
+        .perform(
+            post("/api/v1/technician/tickets/{id}/arrival", tow.id())
+                .with(as(Role.TECHNICIAN, TIAGO)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.arrivedAt").value("2026-11-26T08:10:00Z"))
+        .andExpect(jsonPath("$.onSiteOverdue").value(false))
+        .andExpect(jsonPath("$.boatDockId").value(dock.toString()));
+  }
+
+  @Test
+  @Requirement("BRK-67")
+  void aTowTicketIsClosedWithTheBerthTheBoatIsMooredIn() throws Exception {
+    Ticket tow = openTow();
+    UUID berth = UUID.randomUUID();
+    when(ticketService.close(TIAGO, tow.id(), berth))
+        .thenReturn(new TicketDetails(tow, "B-21", "Tiago Ferreira", List.of()));
+
+    mockMvc
+        .perform(
+            post("/api/v1/technician/tickets/{id}/closure", tow.id())
+                .with(as(Role.TECHNICIAN, TIAGO))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"berthId": "%s"}
+                    """
+                        .formatted(berth)))
+        .andExpect(status().isOk());
+    verify(ticketService).close(TIAGO, tow.id(), berth);
+  }
+
+  @Test
+  @Requirement("BRK-67")
+  void closingWithABerthThatDoesNotExistIs404() throws Exception {
+    UUID id = UUID.randomUUID();
+    UUID berth = UUID.randomUUID();
+    when(ticketService.close(TIAGO, id, berth)).thenThrow(new BerthNotFoundException(berth));
+
+    mockMvc
+        .perform(
+            post("/api/v1/technician/tickets/{id}/closure", id)
+                .with(as(Role.TECHNICIAN, TIAGO))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"berthId": "%s"}
+                    """
+                        .formatted(berth)))
+        .andExpect(status().isNotFound());
   }
 }

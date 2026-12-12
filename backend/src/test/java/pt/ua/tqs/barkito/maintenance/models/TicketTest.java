@@ -232,4 +232,91 @@ class TicketTest {
     assertThat(ticket.reportedProblem())
         .contains(new ReportedProblem(ProblemCategory.BATTERY, "Drains fast"));
   }
+
+  private static Ticket towOpenedAtTenAm() {
+    return Ticket.open(
+        UUID.randomUUID(),
+        TicketType.TOW,
+        UUID.randomUUID(),
+        TEN_AM,
+        SlaPolicy.DEFAULTS.get(TicketType.TOW),
+        OperatingHours.DEFAULT,
+        ZONE);
+  }
+
+  /** BR18: on site at 30:00 meets the target; at 30:01 it is breached. */
+  @Test
+  @Requirement("BRK-67")
+  void arrivingAtThirtyMinutesMeetsTheOnSiteTargetAndOneSecondLaterBreachesIt() {
+    Ticket onTime = towOpenedAtTenAm();
+    Ticket late = towOpenedAtTenAm();
+    Instant thirtyMinutes = Instant.parse("2026-11-26T10:30:00Z");
+    Instant oneSecondLater = Instant.parse("2026-11-26T10:30:01Z");
+
+    assertThat(onTime.recordArrival(thirtyMinutes)).isFalse();
+    assertThat(late.recordArrival(oneSecondLater)).isTrue();
+
+    assertThat(onTime.arrivedAt()).isEqualTo(thirtyMinutes);
+    assertThat(onTime.onSiteOverdueAt()).isNull();
+    assertThat(late.onSiteOverdueAt()).isEqualTo(oneSecondLater);
+  }
+
+  /** A missed on-site target is marked once, so the operator is alerted once. */
+  @Test
+  @Requirement("BRK-67")
+  void aMissedOnSiteTargetIsMarkedOnce() {
+    Ticket ticket = towOpenedAtTenAm();
+    Instant missed = Instant.parse("2026-11-26T10:31:00Z");
+
+    assertThat(ticket.markOnSiteOverdueAt(Instant.parse("2026-11-26T10:30:00Z"))).isFalse();
+    assertThat(ticket.markOnSiteOverdueAt(missed)).isTrue();
+    assertThat(ticket.markOnSiteOverdueAt(Instant.parse("2026-11-26T10:35:00Z"))).isFalse();
+    assertThat(ticket.recordArrival(Instant.parse("2026-11-26T10:40:00Z"))).isFalse();
+
+    assertThat(ticket.onSiteOverdueAt()).isEqualTo(missed);
+    assertThat(ticket.hasArrived()).isTrue();
+  }
+
+  @Test
+  @Requirement("BRK-67")
+  void onlyAnOpenTowTicketRecordsTheArrivalOnSiteOnce() {
+    Ticket repair =
+        Ticket.open(
+            UUID.randomUUID(),
+            TicketType.REPAIR,
+            UUID.randomUUID(),
+            TEN_AM,
+            SlaPolicy.DEFAULTS.get(TicketType.REPAIR),
+            OperatingHours.DEFAULT,
+            ZONE);
+    Ticket arrived = towOpenedAtTenAm();
+    arrived.recordArrival(TEN_AM);
+    Ticket closed = towOpenedAtTenAm();
+    closed.close(TEN_AM);
+
+    assertThatThrownBy(() -> repair.recordArrival(TEN_AM))
+        .isInstanceOf(TicketActionRefusedException.class);
+    assertThatThrownBy(() -> arrived.recordArrival(TEN_AM))
+        .isInstanceOf(TicketActionRefusedException.class);
+    assertThatThrownBy(() -> closed.recordArrival(TEN_AM))
+        .isInstanceOf(TicketActionRefusedException.class);
+  }
+
+  @Test
+  @Requirement("BRK-67")
+  void onlyATowTicketMissesAnOnSiteTarget() {
+    Ticket repair =
+        new Ticket(
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            TicketType.REPAIR,
+            TicketStatus.OPEN,
+            UUID.randomUUID(),
+            TEN_AM,
+            TEN_AM.plusSeconds(86_400),
+            TEN_AM.plusSeconds(1800),
+            null);
+
+    assertThat(repair.markOnSiteOverdueAt(TEN_AM.plusSeconds(3600))).isFalse();
+  }
 }
