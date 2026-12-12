@@ -41,6 +41,8 @@ import pt.ua.tqs.barkito.fleet.controller.BoatController;
 import pt.ua.tqs.barkito.fleet.controller.DockController;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.gbfs.application.GbfsFeedService;
+import pt.ua.tqs.barkito.gbfs.controller.GbfsController;
 import pt.ua.tqs.barkito.maintenance.application.FieldTechnicianService;
 import pt.ua.tqs.barkito.maintenance.application.SlaService;
 import pt.ua.tqs.barkito.maintenance.application.TicketDetails;
@@ -76,6 +78,7 @@ import pt.ua.tqs.barkito.trips.models.Trip;
  */
 @WebMvcTest({
   BoatController.class,
+  GbfsController.class,
   AvailableBoatController.class,
   DockController.class,
   TicketController.class,
@@ -157,6 +160,8 @@ class EndpointAuthorizationTest {
 
   @MockitoBean private SlaService slaService;
 
+  @MockitoBean private GbfsFeedService gbfsFeedService;
+
   private record Endpoint(HttpMethod method, String path, Role allowed) {
 
     MockHttpServletRequestBuilder toRequest() {
@@ -208,6 +213,7 @@ class EndpointAuthorizationTest {
         .thenReturn(new TripDetails(trip, boat));
     when(rulesService.current()).thenReturn(RulesOfUse.DEFAULT);
     when(slaService.current()).thenReturn(SlaDeadlines.DEFAULT);
+    when(gbfsFeedService.now()).thenReturn(Instant.EPOCH);
   }
 
   @ParameterizedTest
@@ -249,6 +255,15 @@ class EndpointAuthorizationTest {
     int status = mockMvc.perform(get("/api/v1/ws")).andReturn().getResponse().getStatus();
 
     assertThat(status).isNotIn(HttpStatus.UNAUTHORIZED.value(), HttpStatus.FORBIDDEN.value());
+  }
+
+  /** US-37: the GBFS feed is open data, so it is the one part of the API that needs no token. */
+  @Test
+  void theGbfsFeedNeedsNoToken() throws Exception {
+    int status =
+        mockMvc.perform(get("/api/v1/gbfs/gbfs.json")).andReturn().getResponse().getStatus();
+
+    assertThat(status).isEqualTo(HttpStatus.OK.value());
   }
 
   @Test

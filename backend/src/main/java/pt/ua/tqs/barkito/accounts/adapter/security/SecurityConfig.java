@@ -55,6 +55,9 @@ class SecurityConfig {
                     // and StompSecurityConfig checks it and each subscription
                     .requestMatchers(HttpMethod.GET, "/api/v1/ws")
                     .permitAll()
+                    // US-37: the GBFS feed is open data, read by other apps without an account
+                    .requestMatchers(HttpMethod.GET, "/api/v1/gbfs/*.json")
+                    .permitAll()
                     .requestMatchers("/api/v1/boats/**")
                     .hasRole(Role.OPERATOR.name())
                     .requestMatchers(HttpMethod.GET, "/api/v1/docks/*/boats")
