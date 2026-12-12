@@ -172,29 +172,44 @@ public class DepositService {
   }
 
   /**
-   * The capture that the gateway did not take, for the operator and for the retry that {@link
-   * #settle} makes (BR16). Nothing is recorded when the deposit was settled meanwhile, or when one
-   * PENDING capture already waits.
+   * What the gateway did not take, kept for the operator and for the retry {@link #settle} makes
+   * (BR16). Two shapes, never both: a PENDING capture when the settlement did not get that far, or
+   * a PENDING charge for what the deposit does not cover when the capture went through and only the
+   * charge failed. Nothing is recorded when there is nothing to settle.
    */
   private void recordUnsettled(UUID tripId, int amountDueCents) {
-    if (payments.existsByTripIdAndKindIn(
-        tripId, EnumSet.of(PaymentKind.CAPTURE, PaymentKind.RELEASE))) {
+    Optional<Payment> maybeDeposit =
+        payments.findLockedByTripIdAndKind(tripId, PaymentKind.DEPOSIT);
+    if (maybeDeposit.isEmpty() || amountDueCents <= 0 || maybeDeposit.get().amountCents() <= 0) {
       return;
     }
-    payments
-        .findLockedByTripIdAndKind(tripId, PaymentKind.DEPOSIT)
-        .filter(deposit -> amountDueCents > 0 && deposit.amountCents() > 0)
-        .ifPresent(
-            deposit ->
-                payments.save(
-                    Payment.record(
-                        deposit.customerId(),
-                        tripId,
-                        PaymentKind.CAPTURE,
-                        PaymentStatus.PENDING,
-                        Math.min(amountDueCents, deposit.amountCents()),
-                        deposit.gatewayReference(),
-                        clock.instant())));
+    Payment deposit = maybeDeposit.get();
+    int captureAmount = Math.min(amountDueCents, deposit.amountCents());
+    if (!payments.existsByTripIdAndKindIn(
+        tripId, EnumSet.of(PaymentKind.CAPTURE, PaymentKind.RELEASE))) {
+      payments.save(
+          Payment.record(
+              deposit.customerId(),
+              tripId,
+              PaymentKind.CAPTURE,
+              PaymentStatus.PENDING,
+              captureAmount,
+              deposit.gatewayReference(),
+              clock.instant()));
+      return;
+    }
+    int excess = amountDueCents - captureAmount;
+    if (excess > 0 && !payments.existsByTripIdAndKindIn(tripId, EnumSet.of(PaymentKind.CHARGE))) {
+      payments.save(
+          Payment.record(
+              deposit.customerId(),
+              tripId,
+              PaymentKind.CHARGE,
+              PaymentStatus.PENDING,
+              excess,
+              null,
+              clock.instant()));
+    }
   }
 
   private void chargeOrRecordDebt(UUID customerId, UUID tripId, int cents) {

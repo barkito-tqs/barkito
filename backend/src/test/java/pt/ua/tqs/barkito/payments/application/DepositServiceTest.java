@@ -223,18 +223,25 @@ class DepositServiceTest {
   }
 
   @Test
-  void aChargeThatFailsAfterTheCaptureLeavesNoSecondPendingCapture() {
+  void aChargeThatFailsAfterTheCaptureKeepsTheExcessPending() {
     depositOf(500);
-    // The guard finds no settlement first; the capture is recorded before the charge fails, so the
-    // second look sees one and no PENDING capture is added.
-    when(payments.existsByTripIdAndKindIn(eq(TRIP), any())).thenReturn(false, true);
+    // The guard finds no settlement; the capture is recorded before the charge fails, so the next
+    // look sees it, and the excess over the deposit has no charge yet.
+    when(payments.existsByTripIdAndKindIn(eq(TRIP), any())).thenReturn(false, true, false);
     doThrow(new PaymentGatewayException("gateway down", new RuntimeException()))
         .when(gateway)
         .charge(anyString(), anyString(), anyInt(), anyString());
 
     assertThat(service.settleAfterCommit(TRIP, 900)).isFalse();
 
-    assertThat(saved).noneMatch(payment -> payment.status() == PENDING);
+    assertThat(rowOf(CHARGE))
+        .hasValueSatisfying(
+            payment -> {
+              assertThat(payment.status()).isEqualTo(PENDING);
+              assertThat(payment.amountCents()).isEqualTo(400);
+            });
+    // The capture went through; only the excess over the deposit is left to charge.
+    assertThat(saved).anyMatch(payment -> payment.kind() == CAPTURE);
   }
 
   @Test
