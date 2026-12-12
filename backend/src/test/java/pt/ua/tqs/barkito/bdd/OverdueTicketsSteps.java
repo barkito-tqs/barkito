@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.cucumber.java.After;
+import io.cucumber.java.ParameterType;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
@@ -72,17 +73,24 @@ public class OverdueTicketsSteps {
                 .value("yes".equals(overdue)));
   }
 
-  @Then("the operator is alerted that the ticket of {string} missed its SLA deadline")
-  public void theOperatorIsAlerted(String code) {
+  @Then("the operator is alerted that the ticket of {string} missed its {alertedTarget}")
+  public void theOperatorIsAlerted(String code, String target) {
     UUID ticket = technician.ticketOf(code).id();
     Assertions.assertThat(alerts.sent())
         .filteredOn(alert -> alert.subjectId().equals(ticket))
+        .filteredOn(alert -> alert.message().contains(target))
         .singleElement()
         .satisfies(
             alert -> {
               Assertions.assertThat(alert.type()).isEqualTo(AlertType.TICKET_OVERDUE);
               Assertions.assertThat(alert.message()).contains(code);
             });
+  }
+
+  /** US-25: a TOW ticket has the on-site target besides the SLA deadline of every ticket (BR18). */
+  @ParameterType("SLA deadline|on-site target")
+  public String alertedTarget(String target) {
+    return target;
   }
 
   @Then("the operator is not alerted about the ticket of {string}")
