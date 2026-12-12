@@ -18,7 +18,8 @@ import pt.ua.tqs.barkito.rules.models.OperatingHours;
  * Work for a Field Technician on one boat (US-21). The technician is null only when no Field
  * Technician exists to take it; the on-site deadline exists only for towing (BR18); the closing
  * time exists once the ticket is closed, for the time-to-repair KPI (US-22); the overdue time once
- * the ticket has missed its SLA deadline (US-24).
+ * the ticket has missed its SLA deadline (US-24); the arrival on site and its missed target only
+ * for towing (US-25).
  */
 @Entity
 @Table(name = "ticket")
@@ -54,6 +55,14 @@ public class Ticket {
 
   @Column(name = "overdue_at")
   private Instant overdueAt;
+
+  /** US-25: when the technician arrived on site for a TOW ticket, null until they did. */
+  @Column(name = "arrived_at")
+  private Instant arrivedAt;
+
+  /** US-25: when the TOW ticket was found past its on-site deadline, null while within it. */
+  @Column(name = "on_site_overdue_at")
+  private Instant onSiteOverdueAt;
 
   /** US-38: what the end user reported when ending a trip, null when nobody did. */
   @Enumerated(EnumType.STRING)
@@ -165,6 +174,58 @@ public class Ticket {
 
   public boolean isOverdue() {
     return overdueAt != null;
+  }
+
+  public Instant arrivedAt() {
+    return arrivedAt;
+  }
+
+  public boolean hasArrived() {
+    return arrivedAt != null;
+  }
+
+  /** When the TOW ticket was found past its on-site deadline, or null while within it (BR18). */
+  public Instant onSiteOverdueAt() {
+    return onSiteOverdueAt;
+  }
+
+  /**
+   * US-25: the technician arrived on site for the open TOW ticket at {@code at}. BR18: on site at
+   * 30:00 the target is met, at 30:01 it is breached. The arrival is recorded once.
+   *
+   * @return whether the on-site target was breached now, so the operator is alerted once
+   */
+  public boolean recordArrival(Instant at) {
+    if (type != TicketType.TOW) {
+      throw new TicketActionRefusedException("Only a TOW ticket records an arrival on site.");
+    }
+    if (!isOpen()) {
+      throw new TicketActionRefusedException("This ticket is already closed.");
+    }
+    if (hasArrived()) {
+      throw new TicketActionRefusedException("The arrival on site is already recorded.");
+    }
+    boolean breachedNow = markOnSiteOverdueAt(at);
+    this.arrivedAt = Objects.requireNonNull(at);
+    return breachedNow;
+  }
+
+  /**
+   * BR18: marks the open TOW ticket as having missed its on-site target when {@code at} is past its
+   * on-site deadline and nobody arrived yet. A ticket is marked once.
+   *
+   * @return whether the ticket missed its on-site target now, so the operator is alerted once
+   */
+  public boolean markOnSiteOverdueAt(Instant at) {
+    if (!isOpen()
+        || onSiteDueAt == null
+        || hasArrived()
+        || onSiteOverdueAt != null
+        || !at.isAfter(onSiteDueAt)) {
+      return false;
+    }
+    this.onSiteOverdueAt = at;
+    return true;
   }
 
   /** Assigns the ticket to a technician (BR17); its deadlines do not change. */
