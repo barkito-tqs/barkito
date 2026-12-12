@@ -64,7 +64,7 @@ Always:
 Depending on the story:
 
 - Touches API or persistence → integration tests (Testcontainers), run separately from unit tests (T3).
-- Core story → acceptance criteria as Gherkin scenarios automated with Cucumber (T1); end-to-end UI tests only for the main use cases (T4).
+- Core story → acceptance criteria as Gherkin scenarios automated with Cucumber (T1); end-to-end UI tests only for the main use cases (T4, [E2E tests](e2e-tests.md)).
 - Load tests (k6, T5) run in the pipeline on critical flows and are **not** part of the per-story DoD.
 
 ### Review process

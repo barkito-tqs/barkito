@@ -1,0 +1,69 @@
+# E2E mode (BRK-1440): the scenario.yml fleet for the Playwright tests. A boat reports every second
+# and sails between two docks in 13-36 s, so a test can end a trip without waiting 10-20
+# minutes; no faults, so every boat can be unlocked. E2eScenarioTest keeps it the same fleet.
+# Turn it on:   SIMULATOR_SCENARIO_FILE=file:/config/e2e.yml docker compose up -d simulator
+# Turn it off:  docker compose up -d simulator
+#
+# Scenario of the fleet telemetry simulator (o-reis/tqs-telemetry-simulator) for Barkito.
+# The fleet is the one the dev profile seeds: each hub is a seeded dock (DevDockSeeder), by its id,
+# and each vehicle a seeded boat (DevBoatSeeder), by its code. Every field is described in the
+# simulator's README.
+
+# Part of every topic: fleet/barkito/vehicles/{boat code}/... (barkito.mqtt.fleet-id).
+fleetId: barkito
+
+simulation:
+  emissionIntervalSeconds: 1    # one reading per boat every second
+  seed: 1263                    # the same seed gives the same run
+  faultProbability: 0           # no faults: every boat can be unlocked
+  tripProbability: 0            # boats move only when Barkito unlocks them
+  chargePercentPerMinute: 2     # as in scenario.yml
+  drainPercentPerMinute: 1      # as in scenario.yml
+  rideSpeedKmh: 200             # not a canal speed: a hop of 0.7-2 km takes 13-36 s, long enough
+                                # for the trip page (read every 5 s) to see the boat sail
+
+hubs:
+  - id: d0c0a000-0000-4000-8000-000000000001
+    name: Old Market
+    position: { lat: 40.641817, lon: -8.66465 }
+  - id: d0c0a000-0000-4000-8000-000000000002
+    name: Waterfront
+    position: { lat: 40.636023, lon: -8.6426 }
+  - id: d0c0a000-0000-4000-8000-000000000003
+    name: Salt Quay
+    position: { lat: 40.64524, lon: -8.65485 }
+  - id: d0c0a000-0000-4000-8000-000000000004
+    name: Station
+    position: { lat: 40.63892, lon: -8.6531 }
+  - id: d0c0a000-0000-4000-8000-000000000005
+    name: University
+    position: { lat: 40.643923, lon: -8.6412 }
+  - id: d0c0a000-0000-4000-8000-000000000006
+    name: Arts District
+    position: { lat: 40.635233, lon: -8.6608 }
+
+vehicles:
+  # Old Market
+  - { id: BK-001, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000001, battery: 80 }
+  - { id: BK-002, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000001, battery: 80 }
+  - { id: BK-003, type: E_SCOOTER, hub: d0c0a000-0000-4000-8000-000000000001, battery: 80 }
+  # Waterfront
+  - { id: BK-004, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000002, battery: 80 }
+  - { id: BK-005, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000002, battery: 80 }
+  - { id: BK-006, type: E_SCOOTER, hub: d0c0a000-0000-4000-8000-000000000002, battery: 80 }
+  # Salt Quay
+  - { id: BK-007, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000003, battery: 80 }
+  - { id: BK-008, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000003, battery: 80 }
+  - { id: BK-009, type: E_SCOOTER, hub: d0c0a000-0000-4000-8000-000000000003, battery: 80 }
+  # Station
+  - { id: BK-010, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000004, battery: 80 }
+  - { id: BK-011, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000004, battery: 80 }
+  - { id: BK-012, type: E_SCOOTER, hub: d0c0a000-0000-4000-8000-000000000004, battery: 80 }
+  # University
+  - { id: BK-013, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000005, battery: 80 }
+  - { id: BK-014, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000005, battery: 80 }
+  - { id: BK-015, type: E_SCOOTER, hub: d0c0a000-0000-4000-8000-000000000005, battery: 80 }
+  # Arts District
+  - { id: BK-016, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000006, battery: 80 }
+  - { id: BK-017, type: E_BIKE, hub: d0c0a000-0000-4000-8000-000000000006, battery: 80 }
+  - { id: BK-018, type: E_SCOOTER, hub: d0c0a000-0000-4000-8000-000000000006, battery: 80 }

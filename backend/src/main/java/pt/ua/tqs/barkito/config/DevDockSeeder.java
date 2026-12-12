@@ -86,7 +86,7 @@ public class DevDockSeeder implements ApplicationRunner {
               40.635233,
               -8.6608,
               4,
-              3));
+              4));
 
   private final DockRepository docks;
   private final BerthRepository berths;

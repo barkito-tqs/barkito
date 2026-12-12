@@ -112,7 +112,7 @@ export const DOCKS: Dock[] = [
     district: 'Ribeira',
     ...onMap(40.635233, -8.6608),
     berths: 4,
-    berthsInService: 3,
+    berthsInService: 4,
   },
 ];
 
