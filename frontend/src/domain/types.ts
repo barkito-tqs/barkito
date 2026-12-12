@@ -121,6 +121,10 @@ export interface TechnicianTicket {
   dueAt: number;
   /** TOW only (BR18). */
   onSiteDueAt: number | null;
+  /** US-25: TOW only; when the technician arrived on site. */
+  arrivedAt: number | null;
+  /** US-25: the dock the boat reports being at, where a towed or brought back boat is moored. */
+  boatDockId: string | null;
   closedAt: number | null;
   notes: TicketNote[];
   /** US-38: what the end user reported when ending a trip; null when nobody did. */

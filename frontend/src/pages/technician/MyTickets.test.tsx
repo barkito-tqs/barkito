@@ -16,6 +16,9 @@ const REPAIR: TicketResponse = {
   onSiteDueAt: null,
   closedAt: null,
   overdue: false,
+  arrivedAt: null,
+  onSiteOverdue: false,
+  boatDockId: null,
   notes: [],
   reportedProblem: null,
 };
@@ -69,6 +72,58 @@ describe('My Tickets (US-22)', () => {
 
     expect(await screen.findByText(detail)).toBeInTheDocument();
     expect(screen.getByText('B-03')).toBeInTheDocument();
+  });
+
+  describe('towing and recovery (US-25)', () => {
+    const TOW: TicketResponse = {
+      ...REPAIR,
+      id: 't-tow',
+      boatId: 'b-21',
+      boatCode: 'B-21',
+      type: 'TOW',
+      onSiteDueAt: '2099-11-26T08:30:00Z',
+      boatDockId: 'dock-1',
+    };
+
+    it('records the arrival on site before the ticket can be closed', async () => {
+      const fetchMock = vi.fn().mockImplementation((url: string) => {
+        if (url.endsWith('/arrival'))
+          return Promise.resolve(reply(200, { ...TOW, arrivedAt: '2026-11-26T08:20:00Z' }));
+        if (url.endsWith('/free-berths')) return Promise.resolve(reply(200, []));
+        return Promise.resolve(reply(200, [TOW]));
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      open('/my-tickets/t-tow');
+
+      expect(await screen.findByRole('button', { name: /Close Ticket/ })).toBeDisabled();
+      fireEvent.click(screen.getByRole('button', { name: /Arrived on Site/ }));
+
+      expect(await screen.findByText(/Arrived at/)).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/v1/technician/tickets/t-tow/arrival',
+        expect.objectContaining({ method: 'POST' }),
+      );
+    });
+
+    it('closes with the berth the boat is moored in', async () => {
+      const arrived = { ...TOW, arrivedAt: '2026-11-26T08:20:00Z' };
+      const fetchMock = vi.fn().mockImplementation((url: string) => {
+        if (url === '/api/v1/docks/dock-1/free-berths')
+          return Promise.resolve(reply(200, [{ id: 'berth-4', number: 4 }]));
+        if (url.endsWith('/closure'))
+          return Promise.resolve(reply(200, { ...arrived, status: 'CLOSED' }));
+        return Promise.resolve(reply(200, [arrived]));
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      open('/my-tickets/t-tow');
+
+      fireEvent.change(await screen.findByLabelText('Berth'), { target: { value: 'berth-4' } });
+      fireEvent.click(screen.getByRole('button', { name: /Close Ticket/ }));
+
+      await screen.findByText('1 open');
+      const closure = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/closure'));
+      expect(JSON.parse(closure![1].body as string)).toEqual({ berthId: 'berth-4' });
+    });
   });
 
   describe('what the end user reported (US-38)', () => {
