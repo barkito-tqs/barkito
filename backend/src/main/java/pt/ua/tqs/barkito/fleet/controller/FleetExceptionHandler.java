@@ -9,8 +9,8 @@ import pt.ua.tqs.barkito.fleet.application.BoatNotFoundException;
 import pt.ua.tqs.barkito.fleet.application.DockNotFoundException;
 import pt.ua.tqs.barkito.fleet.application.DuplicateBoatCodeException;
 import pt.ua.tqs.barkito.fleet.application.DuplicateDockNameException;
-import pt.ua.tqs.barkito.fleet.application.InvalidBerthCountException;
 import pt.ua.tqs.barkito.fleet.models.BoatTransitionRefusedException;
+import pt.ua.tqs.barkito.fleet.models.InvalidBerthCountException;
 
 /** Maps fleet errors to RFC 9457 problem details. */
 @RestControllerAdvice(

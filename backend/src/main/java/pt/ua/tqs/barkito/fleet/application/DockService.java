@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Dock;
+import pt.ua.tqs.barkito.fleet.models.InvalidBerthCountException;
 import pt.ua.tqs.barkito.fleet.models.Position;
 import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
@@ -44,7 +45,7 @@ public class DockService {
     if (!Dock.allowsBerthCount(berthCount)) {
       throw InvalidBerthCountException.outOfRange(berthCount);
     }
-    Dock dock = Dock.register(name, district, position);
+    Dock dock = Dock.register(name, district, position, berthCount);
     if (docks.existsByNameIgnoreCase(dock.name())) {
       throw new DuplicateDockNameException(dock.name());
     }
@@ -59,6 +60,7 @@ public class DockService {
 
   /**
    * BRK-321: adds berths to a dock, numbered after its last one and in service, up to 10 in total.
+   * The berth limit (US-27) rises by as many.
    */
   public DockDetails addBerths(UUID dockId, int count) {
     Dock dock = docks.findLockedById(dockId).orElseThrow(() -> new DockNotFoundException(dockId));
@@ -72,6 +74,7 @@ public class DockService {
     int next = existing.stream().mapToInt(Berth::number).max().orElse(0) + 1;
     List<Berth> all = new ArrayList<>(existing);
     all.addAll(createBerths(dock, next, count));
+    dock.setBerthLimit(dock.berthLimit() + count, all.size());
     return new DockDetails(dock, all);
   }
 
@@ -94,7 +97,7 @@ public class DockService {
     return docks.findAllByOrderByNameAsc().stream().map(this::withBerths).toList();
   }
 
-  /** BR14: every dock, ordered by name, with how many of its berths in service are free. */
+  /** BR14: every dock, ordered by name, with how many boats it can still take. */
   @Transactional(readOnly = true)
   public List<DockFreeBerths> freeBerthsPerDock() {
     Map<UUID, Long> free =
@@ -137,11 +140,12 @@ public class DockService {
   }
 
   /**
-   * BR14: the berth the end user chose, locked until the caller's transaction ends, so that of two
-   * trips ending in it at once the second sees the first one's boat there.
+   * BR14: the dock a trip is ending at, with its berths, locked until the caller's transaction
+   * ends, so that of two boats taking its last place the second sees the first one there. Call it
+   * before anything else reads the dock in that transaction.
    */
-  public Optional<Berth> lockBerth(UUID berthId) {
-    return berths.findLockedById(berthId);
+  public Optional<DockDetails> lockDock(UUID dockId) {
+    return docks.findLockedById(dockId).map(this::withBerths);
   }
 
   /** US-29: the dock a berth belongs to, empty for an unknown berth. */

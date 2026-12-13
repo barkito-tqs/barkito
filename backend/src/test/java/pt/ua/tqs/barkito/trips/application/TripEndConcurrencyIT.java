@@ -122,13 +122,14 @@ class TripEndConcurrencyIT {
     }
   }
 
-  private DockDetails aDockWithOneBerth() {
-    return docks.register("Concurrency " + UUID.randomUUID(), null, TestDocks.CANAL, 1);
+  private DockDetails aDockWith(int berths) {
+    return docks.register("Concurrency " + UUID.randomUUID(), null, TestDocks.CANAL, berths);
   }
 
+  /** The dock has a place for every boat, so only the berth they all chose stops them. */
   @Test
   void ofFiveBoatsEndingTheirTripsInOneBerthExactlyOneEndsThere() throws Exception {
-    DockDetails dock = aDockWithOneBerth();
+    DockDetails dock = aDockWith(USERS);
     UUID berth = dock.berths().get(0).id();
     List<String> users = new ArrayList<>();
     for (int i = 0; i < USERS; i++) {
@@ -151,7 +152,7 @@ class TripEndConcurrencyIT {
   /** A double click or a retry: the trip ends once, and the other request finds no trip. */
   @Test
   void aTripEndedTwiceAtOnceEndsOnceAndIsSettledOnce() throws Exception {
-    DockDetails dock = aDockWithOneBerth();
+    DockDetails dock = aDockWith(1);
     String user = aUserOnATripAt(dock.dock().id());
     UUID trip = trips.findByCustomerIdAndStatus(user, TripStatus.IN_PROGRESS).orElseThrow().id();
 

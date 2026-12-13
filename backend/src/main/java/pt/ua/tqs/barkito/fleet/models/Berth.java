@@ -9,7 +9,8 @@ import java.util.UUID;
 
 /**
  * A numbered berth of a dock, where one boat moors and charges. Every berth has a charger. Berths
- * are in service by default (US-04); the municipality takes them in and out of service (US-27).
+ * are in service by default (US-04); one out of service has failed and takes no boat, whatever the
+ * dock's berth limit (US-27).
  */
 @Entity
 @Table(name = "berth")

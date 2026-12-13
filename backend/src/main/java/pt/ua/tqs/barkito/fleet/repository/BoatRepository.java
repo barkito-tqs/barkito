@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 
 public interface BoatRepository extends JpaRepository<Boat, UUID> {
@@ -20,4 +22,12 @@ public interface BoatRepository extends JpaRepository<Boat, UUID> {
 
   /** BR14, BR19: whether a boat other than {@code boatId} is moored in the berth. */
   boolean existsByBerthIdAndIdNot(UUID berthId, UUID boatId);
+
+  /** BR14: how many boats other than {@code boatId} are moored at the dock, in any state. */
+  @Query(
+      """
+      select count(boat) from Boat boat join Berth berth on berth.id = boat.berthId
+      where berth.dockId = :dockId and boat.id <> :boatId
+      """)
+  long countOthersMooredAtDock(@Param("dockId") UUID dockId, @Param("boatId") UUID boatId);
 }

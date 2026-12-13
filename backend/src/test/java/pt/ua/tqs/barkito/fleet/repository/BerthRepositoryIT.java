@@ -7,6 +7,8 @@ import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.testcontainers.context.ImportTestcontainers;
@@ -86,6 +88,55 @@ class BerthRepositoryIT {
 
     assertThat(berths.countFreeBerthsPerDock())
         .noneMatch(count -> count.dockId().equals(dock.id()));
+  }
+
+  private Dock aDockThatTakes(int berthLimit) {
+    return docks.saveAndFlush(TestDocks.dock("Dock " + UUID.randomUUID(), berthLimit));
+  }
+
+  private List<Long> freeBerthsOf(Dock dock) {
+    return berths.countFreeBerthsPerDock().stream()
+        .filter(count -> count.dockId().equals(dock.id()))
+        .map(FreeBerthCount::freeBerths)
+        .toList();
+  }
+
+  @Test
+  @Requirement("BRK-69")
+  void theBerthLimitCapsTheFreeBerths() {
+    Dock dock = aDockThatTakes(2);
+    mooredIn(dock, berths.saveAndFlush(Berth.create(dock.id(), 1)));
+    Berth second = berths.saveAndFlush(Berth.create(dock.id(), 2));
+    Berth third = berths.saveAndFlush(Berth.create(dock.id(), 3));
+
+    assertThat(freeBerthsOf(dock)).containsExactly(1L);
+    assertThat(berths.findFreeByDockId(dock.id())).containsExactly(second, third);
+  }
+
+  /** A limit of 1 is below the 2 boats already moored: the dock is full, never below zero. */
+  @ParameterizedTest
+  @ValueSource(ints = {2, 1})
+  @Requirement("BRK-69")
+  void aDockAtOrAboveItsBerthLimitHasNoFreeBerth(int berthLimit) {
+    Dock dock = aDockThatTakes(berthLimit);
+    mooredIn(dock, berths.saveAndFlush(Berth.create(dock.id(), 1)));
+    mooredIn(dock, berths.saveAndFlush(Berth.create(dock.id(), 2)));
+    berths.saveAndFlush(Berth.create(dock.id(), 3));
+
+    assertThat(freeBerthsOf(dock)).isEmpty();
+    assertThat(berths.findFreeByDockId(dock.id())).isEmpty();
+  }
+
+  @Test
+  @Requirement("BRK-69")
+  void aBerthOutOfServiceIsNeverFreeBelowTheBerthLimit() {
+    Dock dock = aDockThatTakes(3);
+    Berth first = berths.saveAndFlush(Berth.create(dock.id(), 1));
+    Berth second = berths.saveAndFlush(Berth.create(dock.id(), 2));
+    berths.saveAndFlush(new Berth(UUID.randomUUID(), dock.id(), 3, false));
+
+    assertThat(freeBerthsOf(dock)).containsExactly(2L);
+    assertThat(berths.findFreeByDockId(dock.id())).containsExactly(first, second);
   }
 
   private void mooredIn(Dock dock, Berth berth) {
