@@ -38,6 +38,7 @@ function dock(overrides: Partial<Dock> = {}): Dock {
     x: 0,
     y: 0,
     berths: 4,
+    berthLimit: 4,
     berthsInService: 4,
     ...overrides,
   };
@@ -112,6 +113,11 @@ describe('berths (BR14)', () => {
   it('counts free berths in service', () => {
     expect(freeBerths(dock({ berthsInService: 2 }), [boat(), boat({ id: 'b2' })])).toBe(0);
     expect(freeBerths(dock({ berthsInService: 3 }), [boat()])).toBe(2);
+  });
+
+  it('counts no more than the berth limit leaves, and never below zero (US-27)', () => {
+    expect(freeBerths(dock({ berthLimit: 2 }), [boat()])).toBe(1);
+    expect(freeBerths(dock({ berthLimit: 1 }), [boat(), boat({ id: 'b2' })])).toBe(0);
   });
 });
 
