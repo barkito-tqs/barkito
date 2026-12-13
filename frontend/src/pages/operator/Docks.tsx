@@ -67,7 +67,8 @@ export function Docks() {
                     <span className="small muted">
                       {d.district} · <span className="num">{moored}</span>{' '}
                       {moored === 1 ? 'boat' : 'boats'} · <span className="num">{free}</span> of{' '}
-                      <span className="num">{d.berthsInService}</span> berths free
+                      <span className="num">{Math.min(d.berthLimit, d.berthsInService)}</span>{' '}
+                      berths free
                     </span>
                   </span>
                   {attention > 0 ? (

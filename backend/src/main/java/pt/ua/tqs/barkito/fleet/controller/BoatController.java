@@ -66,7 +66,7 @@ public class BoatController {
       responseCode = "409",
       description =
           "The boat is not INACTIVE or not at a dock and plugged in, or the berth is of another"
-              + " dock, out of service or taken")
+              + " dock, out of service or taken, or the dock is at its berth limit (BR14)")
   @PostMapping("/{id}/activation")
   public BoatResponse activate(
       @PathVariable UUID id, @Valid @RequestBody ActivateBoatRequest request) {

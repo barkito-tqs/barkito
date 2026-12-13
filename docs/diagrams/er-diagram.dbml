@@ -37,7 +37,7 @@ Table berth {
   id uuid [pk]
   dock_id uuid [not null, ref: > dock.id]
   number int [not null, note: 'from 1']
-  in_service boolean [not null, default: true, note: 'BR14; US-04 default true, the municipality changes it (US-27)']
+  in_service boolean [not null, default: true, note: 'BR14; US-04 default true. False: this berth has failed and takes no boat, whatever the berth_limit of the dock']
 
   indexes {
     (dock_id, number) [unique]

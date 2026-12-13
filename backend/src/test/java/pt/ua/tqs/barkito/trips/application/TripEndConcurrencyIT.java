@@ -6,6 +6,7 @@ import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -22,8 +23,10 @@ import org.springframework.boot.testcontainers.context.ImportTestcontainers;
 import pt.ua.tqs.barkito.PostgresTestcontainer;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.bdd.DevTokens;
+import pt.ua.tqs.barkito.fleet.application.BerthLimitService;
 import pt.ua.tqs.barkito.fleet.application.DockDetails;
 import pt.ua.tqs.barkito.fleet.application.DockService;
+import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
@@ -54,6 +57,8 @@ class TripEndConcurrencyIT {
   @Autowired private TripService service;
 
   @Autowired private DockService docks;
+
+  @Autowired private BerthLimitService berthLimits;
 
   @Autowired private BoatRepository boats;
 
@@ -90,15 +95,23 @@ class TripEndConcurrencyIT {
     return subject;
   }
 
-  /**
-   * Ends the trips of the users in the berth at the same moment; null for each end that succeeded.
-   */
+  /** Ends the trips of the users in one berth at the same moment. */
   private List<Throwable> endAtOnce(List<String> users, UUID berth) throws Exception {
+    return endAtOnce(users, Collections.nCopies(users.size(), berth));
+  }
+
+  /**
+   * Ends the trip of each user in the berth at the same place of the list, all at the same moment;
+   * null for each end that succeeded.
+   */
+  private List<Throwable> endAtOnce(List<String> users, List<UUID> berths) throws Exception {
     ExecutorService pool = Executors.newFixedThreadPool(users.size());
     CountDownLatch start = new CountDownLatch(1);
     try {
       List<Future<TripDetails>> results = new ArrayList<>();
-      for (String user : users) {
+      for (int i = 0; i < users.size(); i++) {
+        String user = users.get(i);
+        UUID berth = berths.get(i);
         Callable<TripDetails> end =
             () -> {
               start.await();
@@ -147,6 +160,30 @@ class TripEndConcurrencyIT {
                     .isInstanceOfSatisfying(
                         TripEndRefusedException.class,
                         e -> assertThat(e.reason()).isEqualTo(TripEndRefusal.BERTH_TAKEN)));
+  }
+
+  /** Each chose a free berth of their own, but the berth limit leaves one place for all of them. */
+  @Test
+  @Requirement("BRK-69")
+  void ofFiveBoatsEndingInTheirOwnBerthsOnlyOneTakesTheLastPlaceOfTheDock() throws Exception {
+    DockDetails dock = aDockWith(USERS);
+    berthLimits.change(dock.dock().id(), 1);
+    List<String> users = new ArrayList<>();
+    for (int i = 0; i < USERS; i++) {
+      users.add(aUserOnATripAt(dock.dock().id()));
+    }
+
+    List<Throwable> outcomes = endAtOnce(users, dock.berths().stream().map(Berth::id).toList());
+
+    assertThat(outcomes).filteredOn(Objects::isNull).hasSize(1);
+    assertThat(outcomes)
+        .filteredOn(Objects::nonNull)
+        .allSatisfy(
+            refused ->
+                assertThat(refused)
+                    .isInstanceOfSatisfying(
+                        TripEndRefusedException.class,
+                        e -> assertThat(e.reason()).isEqualTo(TripEndRefusal.DOCK_FULL)));
   }
 
   /** A double click or a retry: the trip ends once, and the other request finds no trip. */

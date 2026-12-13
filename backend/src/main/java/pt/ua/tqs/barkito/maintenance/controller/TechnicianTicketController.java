@@ -89,7 +89,7 @@ public class TechnicianTicketController {
       responseCode = "409",
       description =
           "Already closed, a TOW ticket without the arrival, a TOW or RETURN ticket without a free"
-              + " berth at the boat's dock, a boat not plugged in or still reporting a fault")
+              + " berth at the boat's dock or with that dock at its berth limit (BR14), a boat not plugged in or still reporting a fault")
   @PostMapping("/{id}/closure")
   public TicketResponse close(
       @AuthenticationPrincipal Jwt jwt,
