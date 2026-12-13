@@ -29,6 +29,7 @@ Table dock {
   district varchar(64)
   latitude double precision [not null, note: 'DEVIATION: double precision, as the code reads it (not decimal(9,6))']
   longitude double precision [not null, note: 'DEVIATION: double precision']
+  berth_limit int [not null, note: 'V23 (US-27): the most boats the client lets moor here (BR14), from 0 to the physical berths']
   Note: 'US-04: 1 to 10 berths per dock'
 }
 
