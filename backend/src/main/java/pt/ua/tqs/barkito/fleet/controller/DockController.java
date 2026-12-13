@@ -63,7 +63,7 @@ public class DockController {
 
   @Operation(
       summary = "List the free berths of each dock",
-      description = "US-13, BR14: every dock, by name, with how many berths in service are free.")
+      description = "US-13, BR14: every dock, by name, with how many boats it can still take.")
   @GetMapping("/free-berths")
   public List<FreeBerthsResponse> freeBerths() {
     return dockService.freeBerthsPerDock().stream().map(FreeBerthsResponse::from).toList();

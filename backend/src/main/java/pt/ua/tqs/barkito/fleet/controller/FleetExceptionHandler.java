@@ -14,7 +14,12 @@ import pt.ua.tqs.barkito.fleet.models.InvalidBerthCountException;
 
 /** Maps fleet errors to RFC 9457 problem details. */
 @RestControllerAdvice(
-    assignableTypes = {BoatController.class, AvailableBoatController.class, DockController.class})
+    assignableTypes = {
+      BoatController.class,
+      AvailableBoatController.class,
+      DockController.class,
+      BerthLimitController.class
+    })
 public class FleetExceptionHandler {
 
   @ExceptionHandler(DuplicateBoatCodeException.class)

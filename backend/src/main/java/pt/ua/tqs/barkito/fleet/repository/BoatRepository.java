@@ -23,6 +23,14 @@ public interface BoatRepository extends JpaRepository<Boat, UUID> {
   /** BR14, BR19: whether a boat other than {@code boatId} is moored in the berth. */
   boolean existsByBerthIdAndIdNot(UUID berthId, UUID boatId);
 
+  /** BR14: how many boats are moored at the dock, in any state. */
+  @Query(
+      """
+      select count(boat) from Boat boat join Berth berth on berth.id = boat.berthId
+      where berth.dockId = :dockId
+      """)
+  long countMooredAtDock(@Param("dockId") UUID dockId);
+
   /** BR14: how many boats other than {@code boatId} are moored at the dock, in any state. */
   @Query(
       """
