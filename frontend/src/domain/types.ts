@@ -42,6 +42,15 @@ export interface Dock {
   y: number;
   berths: number;
   berthsInService: number;
+  /** US-41: each berth, by number; only when the dock comes from the REST API. */
+  berthList?: DockBerth[];
+}
+
+/** US-41: one berth of a dock; one out of service has failed and takes no boat. */
+export interface DockBerth {
+  id: string;
+  number: number;
+  inService: boolean;
 }
 
 /** US-06: why the operator retired a boat. */

@@ -323,6 +323,11 @@ export function toDock(response: DockResponse): Dock {
     ...toMapPoint(response.latitude, response.longitude),
     berths: response.berthCount,
     berthsInService: response.berthsInService,
+    berthList: response.berths?.map((b) => ({
+      id: b.id,
+      number: b.number,
+      inService: b.inService,
+    })),
   };
 }
 
@@ -372,6 +377,23 @@ export async function registerDock(input: NewDock): Promise<Dock> {
  */
 export async function addBerths(dockId: string, count: number): Promise<Dock> {
   const response = await http.post<DockResponse>(`/docks/${dockId}/berths`, { count });
+  const dock = toDock(response);
+  set({ docks: state.docks.map((d) => (d.id === dock.id ? dock : d)) });
+  return dock;
+}
+
+/**
+ * US-41: puts a berth of the dock out of service (a broken charger, say) or back in service. A
+ * refusal (404 for an unknown berth) comes back as ApiError and leaves the dock as it was.
+ */
+export async function setBerthInService(
+  dockId: string,
+  berthId: string,
+  inService: boolean,
+): Promise<Dock> {
+  const response = await http.put<DockResponse>(`/docks/${dockId}/berths/${berthId}/service`, {
+    inService,
+  });
   const dock = toDock(response);
   set({ docks: state.docks.map((d) => (d.id === dock.id ? dock : d)) });
   return dock;
