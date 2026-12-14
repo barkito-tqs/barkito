@@ -100,6 +100,9 @@ class SecurityConfig {
                     // US-28: the client manager sets the SLA deadlines
                     .requestMatchers("/api/v1/sla-deadlines")
                     .hasRole(Role.CLIENT_MANAGER.name())
+                    // US-31: the client manager reads the business KPIs
+                    .requestMatchers(HttpMethod.GET, "/api/v1/kpis")
+                    .hasRole(Role.CLIENT_MANAGER.name())
                     .anyRequest()
                     .denyAll())
         .oauth2ResourceServer(

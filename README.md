@@ -76,13 +76,13 @@ docker compose up --build -d
 
 In the wallet, use the test card `4242 4242 4242 4242` with any future expiry date and any CVC. For `npm run dev`, put `VITE_STRIPE_PUBLISHABLE_KEY` in `frontend/.env.local`.
 
-The backend runs the `dev` profile by default, which also seeds the six docks the web UI uses, their boats and two Field Technicians (once: running it again adds nothing). To run the backend from the IDE or the terminal, start the database first: `docker compose up -d db`, then `cd backend && ./mvnw spring-boot:run` (it connects to `localhost:5432` with the user, password and database `barkito`), and `cd frontend && npm run dev` (Vite proxies `/api` to port 8080). The backend tests need Docker too: they start PostgreSQL with Testcontainers.
+The backend runs the `dev` profile by default, which also seeds the six docks the web UI uses, their boats, two Field Technicians and 5 weeks of past trips and closed tickets for the KPIs (once: running it again adds nothing). To run the backend from the IDE or the terminal, start the database first: `docker compose up -d db`, then `cd backend && ./mvnw spring-boot:run` (it connects to `localhost:5432` with the user, password and database `barkito`), and `cd frontend && npm run dev` (Vite proxies `/api` to port 8080). The backend tests need Docker too: they start PostgreSQL with Testcontainers.
 
 ## Deployment environment (D4)
 
 Every merge into `main` that passes CI is deployed to the university VM (`deti-tqs-03.ua.pt`): the last job of [CI](.github/workflows/ci.yml) on a push to `main` runs the [Deploy workflow](.github/workflows/deploy.yml). The VM is reachable only from the university network (on campus or through the UA VPN, `go.ua.pt`), so the workflow runs on a self-hosted GitHub Actions runner installed on the VM.
 
-- The backend runs the `demo` profile. It seeds the same docks, boats and Field Technicians as `dev`, uses Stripe test mode, and trusts the tokens of Keycloak alone. Tokens of the `barkito-dev` issuer are refused.
+- The backend runs the `demo` profile. It seeds the same docks, boats, Field Technicians and history as `dev`, uses Stripe test mode, and trusts the tokens of Keycloak alone. Tokens of the `barkito-dev` issuer are refused.
 - Users register and sign in through Keycloak, which the web reaches at `/auth` on its own address. The deploy starts Keycloak with the `barkito` realm of [`keycloak/barkito-realm.json`](keycloak/barkito-realm.json) and the admin password from the secret `KEYCLOAK_ADMIN_PASSWORD`.
 - A failed deploy (build, health checks or smoke test) rolls back to the images that were running before, so the VM keeps serving the last good version.
 - Only the web UI is published: HTTPS on port 443, and HTTP on port 80 redirecting to it. The API is reached through it at `/api`, and only the `barkito` realm of Keycloak at `/auth`.

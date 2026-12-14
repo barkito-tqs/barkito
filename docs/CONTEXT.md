@@ -209,6 +209,25 @@ The daily period in which boats can be reserved and unlocked.
 **KPI**:
 A business or technical indicator the client manager follows.
 
+**Boat in service**:
+A boat the operator has not taken out of service: in any state but `INACTIVE` and `RETIRED`.
+_Avoid_: Active boat, working boat
+
+**Utilisation**:
+The KPI of how much the fleet is used: the time the boats in service spent on trips within the operating hours, over all the operating hours of those boats. The fleet is the current one: the past trips of a boat no longer in service do not count.
+_Avoid_: Occupancy, usage rate
+
+**Availability**:
+The KPI of the service against the SLA: the share of the tickets whose SLA deadline fell in the period that were closed by it. An overdue ticket still open counts as missed.
+_Avoid_: Uptime (and it is not the number of bookable boats)
+
+**Trips per day**:
+The KPI of demand. A trip counts on the day it starts.
+
+**Time to repair**:
+The KPI of how long repairs take: the average time from opening to closing the `REPAIR` tickets closed in the period, in operating hours. A ticket closed because its boat was retired counts.
+_Avoid_: MTTR, downtime
+
 ## Extensions (after the MVP)
 
 **Points**:

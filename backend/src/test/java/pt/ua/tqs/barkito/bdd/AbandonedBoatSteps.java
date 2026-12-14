@@ -202,7 +202,11 @@ public class AbandonedBoatSteps {
 
   /** The scenario's one trip, for the steps that carry no boat code. */
   private UUID tripOfTheScenario() {
-    return trips.findAll().stream().findFirst().orElseThrow().id();
+    return trips.findAll().stream()
+        .filter(trip -> fleet.hasBoat(trip.boatId()))
+        .findFirst()
+        .orElseThrow()
+        .id();
   }
 
   private static String message(String boat, String data) {
