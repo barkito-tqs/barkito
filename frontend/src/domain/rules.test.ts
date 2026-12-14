@@ -115,6 +115,21 @@ describe('berths (BR14)', () => {
     expect(freeBerths(dock({ berthsInService: 3 }), [boat()])).toBe(2);
   });
 
+  /** US-41: a boat left in a berth put out of service does not take one of the others. */
+  it('does not count a boat moored in a berth out of service against the berths in service', () => {
+    const twoBerths = dock({
+      berths: 2,
+      berthsInService: 1,
+      berthList: [
+        { id: 'berth-1', number: 1, inService: true },
+        { id: 'berth-2', number: 2, inService: false },
+      ],
+    });
+
+    expect(freeBerths(twoBerths, [boat({ berth: 2 })])).toBe(1);
+    expect(freeBerths(twoBerths, [boat({ berth: 1 })])).toBe(0);
+  });
+
   it('counts no more than the berth limit leaves, and never below zero (US-27)', () => {
     expect(freeBerths(dock({ berthLimit: 2 }), [boat()])).toBe(1);
     expect(freeBerths(dock({ berthLimit: 1 }), [boat(), boat({ id: 'b2' })])).toBe(0);

@@ -51,4 +51,9 @@ public class ScenarioFleet {
   public UUID boat(String code) {
     return boats.get(code);
   }
+
+  /** Whether the boat is one of this scenario's, and not one the dev profile seeds. */
+  public boolean hasBoat(UUID id) {
+    return boats.containsValue(id);
+  }
 }

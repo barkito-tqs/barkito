@@ -125,6 +125,8 @@ class EndpointAuthorizationTest {
         Set.of(Role.OPERATOR, Role.TECHNICIAN)),
     new Endpoint(HttpMethod.POST, "/api/v1/docks/" + ID + "/berths", Role.OPERATOR),
     new Endpoint(HttpMethod.GET, "/api/v1/tickets", Role.OPERATOR),
+    new Endpoint(
+        HttpMethod.PUT, "/api/v1/docks/" + ID + "/berths/" + ID + "/service", Role.OPERATOR),
     new Endpoint(HttpMethod.PUT, "/api/v1/tickets/" + ID + "/technician", Role.OPERATOR),
     new Endpoint(HttpMethod.POST, "/api/v1/payment-method/setup-intent", Role.END_USER),
     new Endpoint(HttpMethod.PUT, "/api/v1/payment-method", Role.END_USER),

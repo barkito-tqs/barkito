@@ -12,7 +12,11 @@ const SALT_QUAY: DockResponse = {
   berthCount: 6,
   berthLimit: 6,
   berthsInService: 5,
-  berths: [],
+  berths: [1, 2, 3, 4, 5, 6].map((number) => ({
+    id: `berth-${number}`,
+    number,
+    inService: number !== 6,
+  })),
 };
 
 function reply(body: unknown) {

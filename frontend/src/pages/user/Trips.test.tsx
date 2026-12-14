@@ -31,6 +31,7 @@ function aPastTrip(changes: Partial<ApiPastTrip> = {}): ApiPastTrip {
       overtimeMinutes: 0,
       overtimeCents: 0,
       holdFeeCents: 0,
+      recoveryFeeCents: 0,
       totalCents: 700,
     },
     ...changes,
@@ -90,6 +91,7 @@ describe('the user dashboard (US-29)', () => {
     expect(receipt.getByText('Total').nextSibling).toHaveTextContent(formatCents(700));
     expect(receipt.queryByText(/overtime/)).not.toBeInTheDocument();
     expect(receipt.queryByText('Hold fee')).not.toBeInTheDocument();
+    expect(receipt.queryByText('Recovery fee')).not.toBeInTheDocument();
   });
 
   it('shows the overtime and the hold fee only when there are some (BR8, BR12)', async () => {
@@ -103,6 +105,7 @@ describe('the user dashboard (US-29)', () => {
             overtimeMinutes: 10,
             overtimeCents: 750,
             holdFeeCents: 125,
+            recoveryFeeCents: 0,
             totalCents: 5475,
           },
         }),
@@ -115,6 +118,32 @@ describe('the user dashboard (US-29)', () => {
     expect(receipt.getByText('10 min overtime').nextSibling).toHaveTextContent(formatCents(750));
     expect(receipt.getByText('Hold fee').nextSibling).toHaveTextContent(formatCents(125));
     expect(receipt.getByText('Total').nextSibling).toHaveTextContent(formatCents(5475));
+  });
+
+  it('shows the recovery fee of an abandoned trip (BR15)', async () => {
+    theApi({
+      past: [
+        aPastTrip({
+          endDock: null,
+          price: {
+            unlockCents: 100,
+            normalMinutes: 10,
+            minutesCents: 500,
+            overtimeMinutes: 0,
+            overtimeCents: 0,
+            holdFeeCents: 0,
+            recoveryFeeCents: 2000,
+            totalCents: 2600,
+          },
+        }),
+      ],
+    });
+
+    openTrips();
+
+    const receipt = await theReceipt('Old Market → Ended on the canal');
+    expect(receipt.getByText('Recovery fee').nextSibling).toHaveTextContent(formatCents(2000));
+    expect(receipt.getByText('Total').nextSibling).toHaveTextContent(formatCents(2600));
   });
 
   it('explains a start dock that was not recorded', async () => {
@@ -152,6 +181,7 @@ describe('the user dashboard (US-29)', () => {
             overtimeMinutes: 0,
             overtimeCents: 0,
             holdFeeCents: 0,
+            recoveryFeeCents: 0,
             totalCents: 2200,
           },
         }),

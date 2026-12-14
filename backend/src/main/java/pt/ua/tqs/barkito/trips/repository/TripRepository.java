@@ -70,4 +70,14 @@ public interface TripRepository extends JpaRepository<Trip, UUID> {
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select trip from Trip trip where trip.id = :id")
   Optional<Trip> findLockedById(@Param("id") UUID id);
+
+  /**
+   * BR15: the ids of the trips in progress whose boat has been stationary since {@code cutoff} at
+   * the latest. The trips with no stop time or a later one are left out, so they are not locked to
+   * be checked.
+   */
+  @Query(
+      value = "select id from trip where status = 'IN_PROGRESS' and stationary_since <= :cutoff",
+      nativeQuery = true)
+  List<UUID> findIdsStationarySince(@Param("cutoff") Instant cutoff);
 }

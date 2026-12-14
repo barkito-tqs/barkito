@@ -3,6 +3,7 @@ package pt.ua.tqs.barkito.bdd;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -96,6 +97,26 @@ public class RegisterDockSteps {
   @When("the operator adds {int} berth(s) to the dock {string}")
   public void theOperatorAddsBerths(int count, String name) throws Exception {
     response = addBerths(dockIds.get(name), count);
+  }
+
+  /** US-41: the operator puts one berth of the dock out of service or back in service. */
+  @When("^the operator puts berth (\\d+) of the dock \"([^\"]*)\" (out of|back in) service$")
+  public void theOperatorPutsTheBerth(int number, String name, String change) throws Exception {
+    List<String> ids =
+        JsonPath.read(dock(name), "$.berths[?(@.number == %d)].id".formatted(number));
+    response =
+        mockMvc.perform(
+            put("/api/v1/docks/%s/berths/%s/service".formatted(dockIds.get(name), ids.get(0)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"inService\": %b}".formatted("back in".equals(change)))
+                .header(HttpHeaders.AUTHORIZATION, devTokens.bearer(Role.OPERATOR)));
+  }
+
+  @Then("^berth (\\d+) of the dock \"([^\"]*)\" is out of service$")
+  public void theBerthIsOutOfService(int number, String name) throws Exception {
+    List<Boolean> inService =
+        JsonPath.read(dock(name), "$.berths[?(@.number == %d)].inService".formatted(number));
+    assertThat(inService).containsExactly(false);
   }
 
   @When("the operator adds {int} berth(s) to a dock that does not exist")
