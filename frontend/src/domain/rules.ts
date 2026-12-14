@@ -131,9 +131,17 @@ export function berthsLeftToAdd(dock: Dock): number {
   return Math.max(0, RULES.maxBerthsPerDock - dock.berths);
 }
 
+/**
+ * BR14: the berths in service with no boat moored in them. With the dock's berths known (US-41), a
+ * boat left in a berth put out of service does not take one of the berths in service.
+ */
 export function freeBerths(dock: Dock, boats: Boat[]): number {
-  const moored = boats.filter((b) => b.dockId === dock.id && b.state !== 'RETIRED').length;
-  return Math.max(0, dock.berthsInService - moored);
+  const moored = boats.filter((b) => b.dockId === dock.id && b.state !== 'RETIRED');
+  if (dock.berthList) {
+    const taken = new Set(moored.map((b) => b.berth));
+    return dock.berthList.filter((b) => b.inService && !taken.has(b.number)).length;
+  }
+  return Math.max(0, dock.berthsInService - moored.length);
 }
 
 function minutesOfDay(date: Date): number {
