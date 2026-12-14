@@ -33,6 +33,14 @@ public interface TripRepository extends JpaRepository<Trip, UUID> {
   Optional<Trip> findLockedByCustomerIdAndStatus(
       @Param("customerId") String customerId, @Param("status") TripStatus status);
 
+  /** US-31: the trips under way at some moment from {@code start} until before {@code end}. */
+  @Query(
+      """
+      select trip from Trip trip
+      where trip.startedAt < :end and (trip.endedAt is null or trip.endedAt >= :start)
+      """)
+  List<Trip> findUnderWayBetween(@Param("start") Instant start, @Param("end") Instant end);
+
   /**
    * The ids of the trips in progress whose end user is owed a warning at {@code now}: the trip is
    * {@code minutesBeforeMax} or less from its maximum and the limit warning has not been sent yet.

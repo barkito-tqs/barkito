@@ -7,6 +7,7 @@ import static pt.ua.tqs.barkito.trips.application.TripEndRefusal.NOT_MOORED;
 import static pt.ua.tqs.barkito.trips.application.TripEndRefusal.WRONG_DOCK;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -131,6 +132,12 @@ public class TripService {
                         .map(dockNames::get)
                         .orElse(null)))
         .toList();
+  }
+
+  /** US-31: the trips under way at some moment from {@code start} until before {@code end}. */
+  @Transactional(readOnly = true)
+  public List<Trip> tripsBetween(Instant start, Instant end) {
+    return trips.findUnderWayBetween(start, end);
   }
 
   /** The customer's trip in progress, with its boat. */
