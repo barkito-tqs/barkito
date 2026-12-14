@@ -80,6 +80,7 @@ class DockServiceTest {
         .thenAnswer(
             call -> {
               Berth berth = call.getArgument(0);
+              storedBerths.removeIf(stored -> stored.id().equals(berth.id()));
               storedBerths.add(berth);
               return berth;
             });
@@ -98,6 +99,13 @@ class DockServiceTest {
                     .filter(berth -> berth.dockId().equals(call.<UUID>getArgument(0)))
                     .sorted(Comparator.comparingInt(Berth::number))
                     .toList());
+    lenient()
+        .when(berths.findLockedById(any()))
+        .thenAnswer(
+            call ->
+                storedBerths.stream()
+                    .filter(berth -> berth.id().equals(call.<UUID>getArgument(0)))
+                    .findFirst());
     service = new DockService(docks, berths);
   }
 
@@ -317,5 +325,36 @@ class DockServiceTest {
 
     assertThat(service.dockNames(List.of(oldMarket.id())))
         .containsOnly(Map.entry(oldMarket.id(), "Old Market"));
+  }
+
+  /** US-41: a failed berth, for example with a broken charger, is out of service until fixed. */
+  @Test
+  @Requirement("BRK-3003")
+  void anOperatorPutsABerthOutOfServiceAndBack() {
+    DockDetails dock = register("Old Market", 2);
+    UUID second = dock.berths().get(1).id();
+
+    DockDetails out = service.setBerthInService(dock.dock().id(), second, false);
+    DockDetails unchanged = service.setBerthInService(dock.dock().id(), second, false);
+
+    assertThat(out.berths()).extracting(Berth::inService).containsExactly(true, false);
+    assertThat(out.berthsInService()).isEqualTo(1);
+    assertThat(unchanged.berthsInService()).isEqualTo(1);
+    assertThat(service.setBerthInService(dock.dock().id(), second, true).berthsInService())
+        .isEqualTo(2);
+  }
+
+  @Test
+  @Requirement("BRK-3003")
+  void aBerthOfAnotherDockIsNotFound() {
+    DockDetails oldMarket = register("Old Market", 1);
+    DockDetails fishQuay = register("Fish Quay", 1);
+    UUID fishQuayBerth = fishQuay.berths().get(0).id();
+
+    assertThatThrownBy(() -> service.setBerthInService(oldMarket.dock().id(), fishQuayBerth, false))
+        .isInstanceOf(BerthNotFoundException.class);
+    assertThatThrownBy(() -> service.setBerthInService(UUID.randomUUID(), fishQuayBerth, false))
+        .isInstanceOf(DockNotFoundException.class);
+    assertThat(fishQuay.berths().get(0).inService()).isTrue();
   }
 }
