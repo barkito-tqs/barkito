@@ -206,7 +206,7 @@ A boat the operator has not taken out of service: in any state but `INACTIVE` an
 _Avoid_: Active boat, working boat
 
 **Utilisation**:
-The KPI of how much the fleet is used: the time boats spent on trips within the operating hours, over the operating hours of every boat in service.
+The KPI of how much the fleet is used: the time the boats in service spent on trips within the operating hours, over all the operating hours of those boats. The fleet is the current one: the past trips of a boat no longer in service do not count.
 _Avoid_: Occupancy, usage rate
 
 **Availability**:

@@ -146,7 +146,7 @@ describe('the client manager follows the business KPIs (US-31)', () => {
     expect(await stat('Availability')).toHaveTextContent('No data');
   });
 
-  it('exports the figures as CSV', async () => {
+  it('exports the figures as a CSV that a Portuguese Excel opens', async () => {
     theApi();
     const files: Blob[] = [];
     vi.stubGlobal(
@@ -173,11 +173,11 @@ describe('the client manager follows the business KPIs (US-31)', () => {
     expect(fileName).toBe('barkito-kpis-2026-12-08-to-2026-12-14.csv');
     const lines = (await textOf(files[0])).split('\n');
     expect(lines.slice(0, 5)).toEqual([
-      'scope,from,to,trips,trips_per_day,utilisation_percent,tickets_due,tickets_closed_in_time,availability_percent,repairs_closed,average_repair_hours',
-      'period,2026-12-08,2026-12-14,4,0.57,12.5,4,3,75,2,9.5',
-      'week,2026-12-08,2026-12-13,4,0.67,15,4,3,75,2,9.5',
-      'week,2026-12-14,2026-12-14,0,0,,0,0,,0,',
-      'day,2026-12-08,2026-12-08,3,,,,,,,',
+      'scope;from;to;trips;trips_per_day;utilisation_percent;tickets_due;tickets_closed_in_time;availability_percent;repairs_closed;average_repair_hours',
+      'period;2026-12-08;2026-12-14;4;0,57;12,5;4;3;75;2;9,5',
+      'week;2026-12-08;2026-12-13;4;0,67;15;4;3;75;2;9,5',
+      'week;2026-12-14;2026-12-14;0;0;;0;0;;0;',
+      'day;2026-12-08;2026-12-08;3;;;;;;;',
     ]);
     expect(lines).toHaveLength(11);
   });

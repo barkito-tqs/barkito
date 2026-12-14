@@ -42,6 +42,10 @@ class KpiServiceTest {
 
   private static final ZoneId ZONE = ZoneId.of("Europe/Lisbon");
   private static final double PRECISION = 1e-9;
+
+  /** The boat of the trips, in service unless a test says otherwise. */
+  private static final UUID BOAT = UUID.randomUUID();
+
   private static final LocalDate MONDAY = LocalDate.of(2026, 11, 23);
 
   private final TripService trips = mock(TripService.class);
@@ -68,6 +72,17 @@ class KpiServiceTest {
     // 2 h 48 min of the 2 x 14 h of the two boats in service
     assertThat(kpis.boatsInService()).isEqualTo(2);
     assertThat(kpis.total().utilisation()).isCloseTo(0.1, within(PRECISION));
+  }
+
+  @Test
+  void theTripsOfABoatNoLongerInServiceDoNotCountInTheUtilisation() {
+    fleetOf(BoatState.RETIRED, BoatState.AVAILABLE);
+    tripsAre(trip("2026-11-23T10:00", "2026-11-23T11:24"));
+
+    KpiSummary total = kpis(MONDAY, MONDAY).total();
+
+    assertThat(total.utilisation()).isCloseTo(0, within(PRECISION));
+    assertThat(total.trips()).as("it is still a trip of that day").isEqualTo(1);
   }
 
   @Test
@@ -207,6 +222,7 @@ class KpiServiceTest {
                 state -> {
                   Boat boat = mock(Boat.class);
                   when(boat.state()).thenReturn(state);
+                  when(boat.id()).thenReturn(state == states[0] ? BOAT : UUID.randomUUID());
                   return boat;
                 })
             .toList();
@@ -229,7 +245,7 @@ class KpiServiceTest {
     Trip trip =
         Trip.start(
             "user",
-            UUID.randomUUID(),
+            BOAT,
             BoatType.STANDARD,
             at(startedAt),
             RulesOfUse.DEFAULT_MAX_TRIP_MINUTES,

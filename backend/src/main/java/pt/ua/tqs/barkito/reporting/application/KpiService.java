@@ -9,10 +9,12 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
+import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.maintenance.application.SlaService;
 import pt.ua.tqs.barkito.maintenance.application.TicketService;
@@ -75,11 +77,11 @@ public class KpiService {
     KpiPeriod period = KpiPeriod.of(from, to, LocalDate.ofInstant(now, clock.getZone()));
     Instant start = startOf(period);
     Instant end = endOf(period, now);
-    int boatsInService =
-        Math.toIntExact(
-            boats.findAll().stream()
-                .filter(boat -> !OUT_OF_SERVICE.contains(boat.state()))
-                .count());
+    Set<UUID> boatsInService =
+        boats.findAll().stream()
+            .filter(boat -> !OUT_OF_SERVICE.contains(boat.state()))
+            .map(Boat::id)
+            .collect(Collectors.toSet());
     Data data =
         new Data(
             trips.tripsBetween(start, end),
@@ -92,7 +94,7 @@ public class KpiService {
         summary(period, data),
         period.weeks().stream().map(week -> summary(week, data)).toList(),
         tripsPerDay(period, data),
-        boatsInService,
+        boatsInService.size(),
         hours(slaDeadlines.current().deadline(TicketType.REPAIR)));
   }
 
@@ -101,7 +103,7 @@ public class KpiService {
       List<Trip> trips,
       List<Ticket> ticketsDue,
       List<Ticket> repairsClosed,
-      int boatsInService,
+      Set<UUID> boatsInService,
       OperatingHours operatingHours,
       Instant now) {}
 
@@ -130,17 +132,21 @@ public class KpiService {
         averageRepairHours(repairs, data.operatingHours()));
   }
 
-  /** The trip time within the operating hours, over that of every boat in service. */
+  /**
+   * The trip time of the boats in service within the operating hours, over all their operating
+   * time. The trips of a boat that has since left service count on neither side.
+   */
   private Double utilisation(Instant start, Instant end, Data data) {
     ZoneId zone = clock.getZone();
     OperatingHours hours = data.operatingHours();
     Duration offered =
-        hours.operatingTimeBetween(start, end, zone).multipliedBy(data.boatsInService());
+        hours.operatingTimeBetween(start, end, zone).multipliedBy(data.boatsInService().size());
     if (offered.isZero()) {
       return null;
     }
     Duration used =
         data.trips().stream()
+            .filter(trip -> data.boatsInService().contains(trip.boatId()))
             .map(
                 trip ->
                     hours.operatingTimeBetween(

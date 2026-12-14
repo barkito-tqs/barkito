@@ -199,7 +199,7 @@ function Figures({ kpis }: { kpis: KpisOfPeriod }) {
       <TripsPerDay kpis={kpis} />
       <Weeks weeks={kpis.weeks} />
       <p className="small muted">
-        Utilisation is the time on trips over the operating hours of the boats now in service.
+        Utilisation is the time on trips of the boats now in service over their operating hours.
         Availability is the share of tickets closed by their SLA deadline. Time to repair counts
         operating hours only.
       </p>
@@ -317,7 +317,7 @@ const CSV_HEADER = [
 
 type Cell = string | number | null;
 
-/** At most 2 decimals, with a point whatever the language of the browser; no data is empty. */
+/** At most 2 decimals; no data is empty. */
 const decimal = (value: number | null) => (value === null ? null : Number(value.toFixed(2)));
 const percent = (ratio: number | null) => decimal(ratio === null ? null : ratio * 100);
 
@@ -335,6 +335,11 @@ const summaryRow = (scope: 'period' | 'week', s: KpiSummary): Cell[] => [
   decimal(s.averageRepairHours),
 ];
 
+/** A Portuguese Excel splits the columns at semicolons and reads decimals with a comma. */
+const CSV_SEPARATOR = ';';
+const csvCell = (cell: Cell) =>
+  typeof cell === 'number' ? String(cell).replace('.', ',') : (cell ?? '');
+
 /** One table: the whole period, then each week, then each day, which has only its trips. */
 function toCsv(kpis: KpisOfPeriod): string {
   const rows: Cell[][] = [
@@ -345,7 +350,7 @@ function toCsv(kpis: KpisOfPeriod): string {
       CSV_HEADER.map((_, i) => ['day', day, day, trips][i] ?? null),
     ),
   ];
-  return rows.map((row) => row.map((cell) => cell ?? '').join(',')).join('\n');
+  return rows.map((row) => row.map(csvCell).join(CSV_SEPARATOR)).join('\n');
 }
 
 function exportCsv(kpis: KpisOfPeriod) {
