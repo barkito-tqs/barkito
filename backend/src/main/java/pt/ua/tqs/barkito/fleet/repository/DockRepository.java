@@ -18,7 +18,11 @@ public interface DockRepository extends JpaRepository<Dock, UUID> {
   /** Whether a dock already has this name, ignoring case. */
   boolean existsByNameIgnoreCase(String name);
 
-  /** The dock, locked until the transaction ends, so that concurrent additions of berths queue. */
+  /**
+   * The dock, locked until the transaction ends, so that additions of berths, changes of the berth
+   * limit and boats being moored at it queue. Read the dock first through this method: one already
+   * read in the transaction keeps its old berth limit.
+   */
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select d from Dock d where d.id = :id")
   Optional<Dock> findLockedById(@Param("id") UUID id);

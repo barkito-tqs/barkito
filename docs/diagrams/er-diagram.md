@@ -39,6 +39,7 @@ The Flyway migrations in `backend/src/main/resources/db/migration` create 14 of 
 | `V19__reported_problem.sql` | `ticket.reported_category` and `reported_note`: the problem an end user reported when ending a trip, kept on the boat's REPAIR ticket (US-38) |
 | `V20__trip_start_dock.sql` | `trip.start_dock_id`: the dock of the berth the boat left when it was unlocked, shown on the user dashboard (US-29) |
 | `V21__trip_battery_alerts.sql` | `trip.low_battery_warned_at` and `operator_alerted_at`: when the end user was warned of a low battery and the operators alerted, so each is sent once per trip (US-08, BR7) |
+| `V23__dock_berth_limit.sql` | `dock.berth_limit`: how many boats the client lets moor at the dock, filled with its physical berths (US-27, BR14) |
 
 The other tables in the DBML (`telemetry_reading`, `problem_report`, `promotion`, `trip_discount`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which. `points_entry` was removed: points are out of scope (US-33 and US-34, team decision of 10 Dec 2026), because charging does not depend on the end user.
 
@@ -60,10 +61,10 @@ The "Tables" column is the target; the ones marked (planned) do not exist yet.
 ## Constraints the database must guard
 
 - `boat.code` is unique (US-03); `boat.unlock_code` is unique too and is exactly six digits (US-12, V17).
-- One boat per berth (BR14, BR19): a unique index on `boat.berth_id` where it is set (V13); ending a trip (US-13) and activating a boat (US-05) also check it with the berth row locked.
+- One boat per berth (BR14, BR19): a unique index on `boat.berth_id` where it is set (V13); ending a trip (US-13) and activating a boat (US-05) also check it with the dock row locked.
 - `berth (dock_id, number)` is unique.
 - `dock.name` is unique ignoring case (a unique index on `lower(name)`), and a dock has from 1 to 10 berths (US-04).
-- A trip ends only in a free berth with `in_service = true` (BR14); the berths in service of a dock are counted, not stored.
+- A trip ends only in a free berth with `in_service = true`, at a dock with fewer boats moored than `dock.berth_limit` (BR14). The limit is checked with the dock row locked; the database only checks that it is not negative, and `Dock.setBerthLimit` that it is at most the physical berths.
 - `trip.reservation_id` is unique: a reservation becomes at most one trip.
 - `field_technician.dock_id` is required and unique: each technician is in charge of one dock, and a dock has at most one technician (BR17).
 - `trip_discount.trip_id` is the primary key: at most one discount per trip (BR24).
@@ -104,7 +105,7 @@ The class diagram and the code use these names, so entities, DTOs and columns ma
 
 | Topic | Decision | Why |
 |---|---|---|
-| Berths in service | `Berth.inService` (boolean on each berth); no counter on the dock | US-04: berths are in service by default; BR14 needs to know whether the berth the boat moored in is in service. US-27 sets how many are in service by switching berths. |
+| Berths in service and berth limit | `Berth.inService` (boolean on each berth) and `Dock.berthLimit` (a number on the dock) | Two separate facts. US-04: berths are in service by default, and one that failed takes no boat. US-27: the client sets how many boats the dock takes, not which berths, so raising the limit never reopens a failed berth. |
 | Charger | `Boat.pluggedIn` | BR19 and BR20 say "plugged in"; `CHARGING` is already a boat state. Every berth has a charger, so the berth has no charger flag. |
 | Current dock | No `currentDockId`: the dock comes from `berthId` | One source of truth; a boat on the canal has no berth. |
 | Battery | `Boat.batteryLevel` | Same name as the telemetry reading. |

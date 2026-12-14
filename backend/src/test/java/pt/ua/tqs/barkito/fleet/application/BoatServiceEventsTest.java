@@ -26,6 +26,8 @@ import pt.ua.tqs.barkito.fleet.models.BoatStateChanged;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatStatusRecorded;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.fleet.models.Dock;
+import pt.ua.tqs.barkito.fleet.models.TestDocks;
 import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
 import pt.ua.tqs.barkito.fleet.repository.DockRepository;
@@ -125,7 +127,9 @@ class BoatServiceEventsTest {
   void activatingAndDeactivatingPublishTheirChanges() {
     Boat inactive = boatIn(BoatState.INACTIVE);
     when(boats.findById(inactive.id())).thenReturn(Optional.of(inactive));
-    when(berths.findLockedById(BERTH.id())).thenReturn(Optional.of(BERTH));
+    when(berths.findById(BERTH.id())).thenReturn(Optional.of(BERTH));
+    Dock dock = new Dock(BERTH.dockId(), "Old Market", null, TestDocks.CANAL, 1);
+    when(docks.findLockedById(dock.id())).thenReturn(Optional.of(dock));
     Boat available = service.activate(inactive.id(), BERTH.id());
     when(boats.findById(inactive.id())).thenReturn(Optional.of(available));
 

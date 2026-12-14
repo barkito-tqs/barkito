@@ -22,6 +22,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -65,6 +67,7 @@ class TripServiceTest {
   private static final UUID DOCK = UUID.randomUUID();
   private static final Position ON_THE_CANAL = new Position(40.6365, -8.6430);
   private static final Position DOCK_POSITION = new Position(40.6418, -8.6646);
+  private static final Dock OLD_MARKET = new Dock(DOCK, "Old Market", null, DOCK_POSITION, 1);
 
   @Mock private TripRepository trips;
 
@@ -117,9 +120,7 @@ class TripServiceTest {
         .thenReturn(Optional.of(trip));
     lenient().when(trips.saveAndFlush(any(Trip.class))).thenAnswer(call -> call.getArgument(0));
     lenient().when(boats.findById(boat.id())).thenReturn(Optional.of(boat));
-    lenient().when(docks.lockBerth(BERTH)).thenReturn(Optional.of(new Berth(BERTH, DOCK, 1, true)));
-    Dock dock = new Dock(DOCK, "Old Market", null, DOCK_POSITION);
-    lenient().when(docks.findById(DOCK)).thenReturn(Optional.of(new DockDetails(dock, List.of())));
+    theDockHas(new Berth(BERTH, DOCK, 1, true));
     lenient()
         .when(boats.endTrip(boat.id(), BERTH, false))
         .thenAnswer(
@@ -127,6 +128,12 @@ class TripServiceTest {
               boat.endTrip(BERTH, false);
               return boat;
             });
+  }
+
+  private void theDockHas(Berth berth) {
+    lenient()
+        .when(docks.lockDock(DOCK))
+        .thenReturn(Optional.of(new DockDetails(OLD_MARKET, List.of(berth))));
   }
 
   @Test
@@ -240,8 +247,7 @@ class TripServiceTest {
   @Test
   void aBoatNotAtADockIsShownTheNearestDockWithAFreeBerth() {
     theBoatReports(null, ON_THE_CANAL);
-    NearestDock nearest =
-        new NearestDock(new Dock(DOCK, "Old Market", null, DOCK_POSITION), 2, 1900);
+    NearestDock nearest = new NearestDock(OLD_MARKET, 2, 1900);
     when(docks.nearestDockWithFreeBerth(ON_THE_CANAL)).thenReturn(Optional.of(nearest));
 
     TripEndRefusedException refused = refusal();
@@ -265,9 +271,16 @@ class TripServiceTest {
     nothingWasEndedLockedOrCharged();
   }
 
-  @Test
-  void aBerthOutOfServiceIsRefusedMeasuringFromItsDock() {
-    when(docks.lockBerth(BERTH)).thenReturn(Optional.of(new Berth(BERTH, DOCK, 2, false)));
+  private void theDockIsFull(boolean full) {
+    lenient().when(boats.isDockFullForBoat(OLD_MARKET, boat.id())).thenReturn(full);
+  }
+
+  /** The berth's own failure comes first, whether or not the dock is full. */
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void aBerthOutOfServiceIsRefusedMeasuringFromItsDock(boolean dockFull) {
+    theDockHas(new Berth(BERTH, DOCK, 2, false));
+    theDockIsFull(dockFull);
 
     TripEndRefusedException refused = refusal();
 
@@ -279,8 +292,6 @@ class TripServiceTest {
   @Test
   void aBerthOfAnotherDockIsRefusedMeasuringFromTheBoatsDock() {
     UUID elsewhere = UUID.randomUUID();
-    when(docks.lockBerth(elsewhere))
-        .thenReturn(Optional.of(new Berth(elsewhere, UUID.randomUUID(), 1, true)));
     TripEndRefusedException refused;
     try {
       service.endCurrentTrip(CUSTOMER, elsewhere, null, null);
@@ -297,12 +308,24 @@ class TripServiceTest {
   @Test
   void aBerthThatDoesNotExistIsOfAnotherDock() {
     UUID unknown = UUID.randomUUID();
-    when(docks.lockBerth(unknown)).thenReturn(Optional.empty());
 
     assertThatThrownBy(() -> service.endCurrentTrip(CUSTOMER, unknown, null, null))
         .isInstanceOf(TripEndRefusedException.class)
         .extracting(e -> ((TripEndRefusedException) e).reason())
         .isEqualTo(TripEndRefusal.WRONG_DOCK);
+    nothingWasEndedLockedOrCharged();
+  }
+
+  @Test
+  @Requirement("BRK-69")
+  void aDockAtItsBerthLimitIsRefusedMeasuringFromTheDock() {
+    theDockIsFull(true);
+
+    TripEndRefusedException refused = refusal();
+
+    assertThat(refused.reason()).isEqualTo(TripEndRefusal.DOCK_FULL);
+    assertThat(refused).hasMessage("This dock is full. End your trip at another dock.");
+    verify(docks).nearestDockWithFreeBerth(DOCK_POSITION);
     nothingWasEndedLockedOrCharged();
   }
 

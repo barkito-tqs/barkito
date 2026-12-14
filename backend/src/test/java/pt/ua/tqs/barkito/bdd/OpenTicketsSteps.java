@@ -97,7 +97,8 @@ public class OpenTicketsSteps {
             Dock.register(
                 name + " #" + UUID.randomUUID().toString().substring(0, 8),
                 null,
-                new Position(latitude, longitude)));
+                new Position(latitude, longitude),
+                Dock.MAX_BERTHS));
     dockIds.put(name, dock.id());
     fleet.dock(name, dock.id());
   }

@@ -34,6 +34,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.PlatformTransactionManager;
 import pt.ua.tqs.barkito.bdd.TestClock;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
+import pt.ua.tqs.barkito.fleet.application.DockDetails;
 import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Boat;
@@ -41,6 +42,7 @@ import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatStatusRecorded;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.fleet.models.Dock;
 import pt.ua.tqs.barkito.fleet.models.Position;
 import pt.ua.tqs.barkito.payments.application.DepositService;
 import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
@@ -132,6 +134,34 @@ class TripServiceAbandonedBoatTest {
             boatId, "BK-001", BoatType.STANDARD, UUID.randomUUID(), BoatState.IN_USE, status);
     lenient().when(boats.findById(boatId)).thenReturn(Optional.of(boat));
     return boat;
+  }
+
+  private void theDockHas(UUID dockId, Berth... berths) {
+    lenient()
+        .when(docks.lockDock(dockId))
+        .thenReturn(
+            Optional.of(
+                new DockDetails(new Dock(dockId, "Dock", null, STOP, 10), List.of(berths))));
+  }
+
+  @Test
+  void aDockAtItsBerthLimitReturnsTheBoatRequiredWithoutFee() {
+    stoppedSince(UNLOCKED.plus(Duration.ofMinutes(12)).plusSeconds(20));
+    UUID dockId = UUID.randomUUID();
+    Berth berth1 = new Berth(UUID.randomUUID(), dockId, 1, true);
+    Boat boat = theBoatAtTheDock(dockId);
+    theDockHas(dockId, berth1);
+    when(boats.isDockFullForBoat(any(Dock.class), eq(boatId))).thenReturn(true);
+    when(boats.abandon(boatId)).thenReturn(boat);
+    clock.set(UNLOCKED.plus(Duration.ofMinutes(30)));
+
+    service.checkAbandoned(trip.id());
+
+    assertThat(trip.endBerthId()).isNull();
+    assertThat(trip.priceCents()).isEqualTo(750);
+    verify(boats).abandon(boatId);
+    verify(boats, never()).endTrip(any(), any(), anyBoolean());
+    verify(boatControl).lock("BK-001");
   }
 
   @Test
@@ -269,10 +299,8 @@ class TripServiceAbandonedBoatTest {
     Berth berth2 = new Berth(UUID.randomUUID(), dockId, 2, true);
     Berth berth5 = new Berth(UUID.randomUUID(), dockId, 5, true);
     Boat boat = theBoatAtTheDock(dockId);
-    when(docks.freeBerthsAt(dockId)).thenReturn(List.of(berth5, berth2));
-    when(docks.lockBerth(berth2.id())).thenReturn(Optional.of(berth2));
+    theDockHas(dockId, berth5, berth2);
     when(boats.isBerthTakenByAnotherBoat(berth2.id(), boatId)).thenReturn(false);
-    lenient().when(docks.lockBerth(berth5.id())).thenReturn(Optional.of(berth5));
     lenient().when(boats.isBerthTakenByAnotherBoat(berth5.id(), boatId)).thenReturn(false);
     lenient().when(boats.endTrip(boatId, berth2.id(), false)).thenReturn(boat);
     clock.set(UNLOCKED.plus(Duration.ofMinutes(30)));
@@ -284,7 +312,7 @@ class TripServiceAbandonedBoatTest {
     assertThat(trip.endBerthId()).isEqualTo(berth2.id());
     assertThat(trip.priceCents()).isEqualTo(750);
     InOrder order = inOrder(docks, boats);
-    order.verify(docks).lockBerth(berth2.id());
+    order.verify(docks).lockDock(dockId);
     order.verify(boats).isBerthTakenByAnotherBoat(berth2.id(), boatId);
     order.verify(boats).endTrip(boatId, berth2.id(), false);
     verify(boatControl).lock("BK-001");
@@ -296,16 +324,14 @@ class TripServiceAbandonedBoatTest {
   }
 
   @Test
-  void aFreeBerthThatIsOutOfServiceOnceLockedIsSkipped() {
+  void anOutOfServiceBerthIsSkipped() {
     Instant stoppedAt = UNLOCKED.plus(Duration.ofMinutes(12)).plusSeconds(20);
     stoppedSince(stoppedAt);
     UUID dockId = UUID.randomUUID();
     Berth berth2 = new Berth(UUID.randomUUID(), dockId, 2, false);
     Berth berth5 = new Berth(UUID.randomUUID(), dockId, 5, true);
     Boat boat = theBoatAtTheDock(dockId);
-    when(docks.freeBerthsAt(dockId)).thenReturn(List.of(berth2, berth5));
-    when(docks.lockBerth(berth2.id())).thenReturn(Optional.of(berth2));
-    when(docks.lockBerth(berth5.id())).thenReturn(Optional.of(berth5));
+    theDockHas(dockId, berth2, berth5);
     when(boats.isBerthTakenByAnotherBoat(berth5.id(), boatId)).thenReturn(false);
     when(boats.endTrip(boatId, berth5.id(), false)).thenReturn(boat);
     clock.set(UNLOCKED.plus(Duration.ofMinutes(30)));
@@ -322,40 +348,13 @@ class TripServiceAbandonedBoatTest {
   }
 
   @Test
-  void aFreeBerthOfAnotherDockOnceLockedIsSkipped() {
-    Instant stoppedAt = UNLOCKED.plus(Duration.ofMinutes(12)).plusSeconds(20);
-    stoppedSince(stoppedAt);
-    UUID dockId = UUID.randomUUID();
-    Berth berth3 = new Berth(UUID.randomUUID(), UUID.randomUUID(), 3, true);
-    Berth berth7 = new Berth(UUID.randomUUID(), dockId, 7, true);
-    Boat boat = theBoatAtTheDock(dockId);
-    when(docks.freeBerthsAt(dockId)).thenReturn(List.of(berth3, berth7));
-    when(docks.lockBerth(berth3.id())).thenReturn(Optional.of(berth3));
-    when(docks.lockBerth(berth7.id())).thenReturn(Optional.of(berth7));
-    when(boats.isBerthTakenByAnotherBoat(berth7.id(), boatId)).thenReturn(false);
-    when(boats.endTrip(boatId, berth7.id(), false)).thenReturn(boat);
-    clock.set(UNLOCKED.plus(Duration.ofMinutes(30)));
-
-    service.checkAbandoned(trip.id());
-
-    assertThat(trip.status()).isEqualTo(TripStatus.ENDED);
-    assertThat(trip.endBerthId()).isEqualTo(berth7.id());
-    assertThat(trip.priceCents()).isEqualTo(750);
-    verify(boats).endTrip(boatId, berth7.id(), false);
-    verify(boats, never()).endTrip(boatId, berth3.id(), false);
-    verify(boatControl).lock("BK-001");
-    verify(deposits).settle(trip.id(), 750);
-  }
-
-  @Test
   void anOutOfServiceBerthWithNoOtherFreeBerthReturnsTheBoatRequiredWithoutFee() {
     Instant stoppedAt = UNLOCKED.plus(Duration.ofMinutes(12)).plusSeconds(20);
     stoppedSince(stoppedAt);
     UUID dockId = UUID.randomUUID();
     Berth berth4 = new Berth(UUID.randomUUID(), dockId, 4, false);
     Boat boat = theBoatAtTheDock(dockId);
-    when(docks.freeBerthsAt(dockId)).thenReturn(List.of(berth4));
-    when(docks.lockBerth(berth4.id())).thenReturn(Optional.of(berth4));
+    theDockHas(dockId, berth4);
     when(boats.abandon(boatId)).thenReturn(boat);
     clock.set(UNLOCKED.plus(Duration.ofMinutes(30)));
 
@@ -377,8 +376,7 @@ class TripServiceAbandonedBoatTest {
     UUID dockId = UUID.randomUUID();
     Berth berth3 = new Berth(UUID.randomUUID(), dockId, 3, true);
     Boat boat = theBoatAtTheDock(dockId);
-    when(docks.freeBerthsAt(dockId)).thenReturn(List.of(berth3));
-    when(docks.lockBerth(berth3.id())).thenReturn(Optional.of(berth3));
+    theDockHas(dockId, berth3);
     when(boats.isBerthTakenByAnotherBoat(berth3.id(), boatId)).thenReturn(true);
     when(boats.abandon(boatId)).thenReturn(boat);
     clock.set(UNLOCKED.plus(Duration.ofMinutes(30)));
@@ -406,8 +404,7 @@ class TripServiceAbandonedBoatTest {
     UUID dockId = UUID.randomUUID();
     Berth berth = new Berth(UUID.randomUUID(), dockId, 1, true);
     Boat boat = theBoatAtTheDock(dockId);
-    when(docks.freeBerthsAt(dockId)).thenReturn(List.of(berth));
-    when(docks.lockBerth(berth.id())).thenReturn(Optional.of(berth));
+    theDockHas(dockId, berth);
     when(boats.isBerthTakenByAnotherBoat(berth.id(), boatId)).thenReturn(false);
     when(boats.endTrip(boatId, berth.id(), false)).thenReturn(boat);
     doThrow(new PaymentGatewayException("gateway down", new IllegalStateException("boom")))

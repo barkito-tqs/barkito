@@ -9,7 +9,8 @@ import java.util.UUID;
 
 /**
  * A numbered berth of a dock, where one boat moors and charges. Every berth has a charger. Berths
- * are in service by default (US-04); the municipality takes them in and out of service (US-27).
+ * are in service by default (US-04); one out of service has failed and takes no boat, whatever the
+ * dock's berth limit (US-27).
  */
 @Entity
 @Table(name = "berth")
@@ -59,6 +60,15 @@ public class Berth {
 
   public boolean inService() {
     return inService;
+  }
+
+  /**
+   * US-41: the operator puts the berth out of service when it fails, for example a broken charger,
+   * and back in service once it is fixed. A berth out of service takes no boat (BR14, BR19); a boat
+   * already moored in it stays until it leaves.
+   */
+  public void putInService(boolean inService) {
+    this.inService = inService;
   }
 
   @Override

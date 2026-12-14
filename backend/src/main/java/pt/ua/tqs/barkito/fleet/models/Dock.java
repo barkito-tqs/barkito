@@ -1,5 +1,6 @@
 package pt.ua.tqs.barkito.fleet.models;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -29,9 +30,13 @@ public class Dock {
 
   @Embedded private Position position;
 
+  /** US-27: the most boats the client lets moor at the dock (BR14), from 0 to its berths. */
+  @Column(name = "berth_limit", nullable = false)
+  private int berthLimit;
+
   protected Dock() {}
 
-  public Dock(UUID id, String name, String district, Position position) {
+  public Dock(UUID id, String name, String district, Position position, int berthLimit) {
     Objects.requireNonNull(id);
     Objects.requireNonNull(name);
     Objects.requireNonNull(position);
@@ -42,17 +47,32 @@ public class Dock {
     this.name = name;
     this.district = district;
     this.position = position;
+    this.berthLimit = berthLimit;
   }
 
-  /** A new dock with a random id; the name and district are trimmed, a blank district is none. */
-  public static Dock register(String name, String district, Position position) {
+  /**
+   * A new dock with a random id; the name and district are trimmed, a blank district is none. It
+   * takes as many boats as it has berths until the client manager changes the limit (US-27).
+   */
+  public static Dock register(String name, String district, Position position, int berthCount) {
     String trimmedDistrict = district == null || district.isBlank() ? null : district.strip();
-    return new Dock(UUID.randomUUID(), name.strip(), trimmedDistrict, position);
+    return new Dock(UUID.randomUUID(), name.strip(), trimmedDistrict, position, berthCount);
   }
 
   /** Whether a dock may have this many berths in total (US-04). */
   public static boolean allowsBerthCount(int berths) {
     return berths >= MIN_BERTHS && berths <= MAX_BERTHS;
+  }
+
+  /**
+   * US-27: sets how many boats may moor at the dock. The limit may be below the boats already
+   * moored, which stay; the dock is then full until enough of them leave.
+   */
+  public void setBerthLimit(int limit, int physicalBerths) {
+    if (limit < 0 || limit > physicalBerths) {
+      throw InvalidBerthCountException.limitOutOfRange(this, limit, physicalBerths);
+    }
+    this.berthLimit = limit;
   }
 
   public UUID id() {
@@ -69,6 +89,10 @@ public class Dock {
 
   public Position position() {
     return position;
+  }
+
+  public int berthLimit() {
+    return berthLimit;
   }
 
   @Override

@@ -15,6 +15,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
@@ -82,7 +84,7 @@ class GbfsFeedServiceTest {
     assertThat(station.availableBoats())
         .containsExactlyInAnyOrderEntriesOf(Map.of(BoatType.STANDARD, 1L, BoatType.XL, 1L));
     assertThat(station.totalAvailable()).isEqualTo(2);
-    assertThat(station.berthsInService()).isEqualTo(2);
+    assertThat(station.capacity()).isEqualTo(2);
     assertThat(station.freeBerths()).isEqualTo(1);
   }
 
@@ -93,7 +95,17 @@ class GbfsFeedServiceTest {
     assertThat(station.availableBoats())
         .containsExactlyInAnyOrderEntriesOf(Map.of(BoatType.STANDARD, 0L, BoatType.XL, 0L));
     assertThat(station.freeBerths()).isZero();
-    assertThat(station.berthsInService()).isEqualTo(1);
+    assertThat(station.capacity()).isEqualTo(1);
+  }
+
+  /** 2 of Old Market's 3 berths are in service; the capacity is the lower of that and the limit. */
+  @ParameterizedTest
+  @CsvSource({"1, 1", "3, 2"})
+  @Requirement("BRK-69")
+  void theCapacityIsTheBerthLimitOrTheBerthsInServiceWhicheverIsLower(int limit, long capacity) {
+    oldMarket.setBerthLimit(limit, 3);
+
+    assertThat(stationOf(oldMarket).capacity()).isEqualTo(capacity);
   }
 
   @Test

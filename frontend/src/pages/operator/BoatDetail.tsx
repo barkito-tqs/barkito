@@ -71,6 +71,9 @@ export function BoatDetail() {
   }, [boatId]);
 
   const reportedDock = boat?.dockId ?? null;
+  // A boat still moored at the dock goes back into service there even when the dock is full.
+  const ownBerth = boat?.mooredIn?.dockId === reportedDock ? boat?.mooredIn : null;
+  const ownBerthId = ownBerth?.id;
   useEffect(() => {
     if (pending !== 'activate' || !reportedDock) return;
     let live = true;
@@ -78,15 +81,17 @@ export function BoatDetail() {
       .then((berths) => {
         if (!live) return;
         setFreeBerths(berths);
-        setBerthId(berths[0]?.id ?? '');
+        setBerthId(ownBerthId ?? berths[0]?.id ?? '');
       })
       .catch(() => {
-        if (live) setFreeBerths([]);
+        if (!live) return;
+        setFreeBerths([]);
+        setBerthId(ownBerthId ?? '');
       });
     return () => {
       live = false;
     };
-  }, [pending, reportedDock]);
+  }, [pending, reportedDock, ownBerthId]);
 
   if (!boat) {
     return (
@@ -250,6 +255,7 @@ export function BoatDetail() {
             {pending === 'activate' && (
               <BerthChoice
                 atADock={reportedDock !== null}
+                ownBerth={ownBerth ?? null}
                 freeBerths={freeBerths}
                 berthId={berthId}
                 onChange={setBerthId}
@@ -297,21 +303,27 @@ export function BoatDetail() {
   );
 }
 
-/** BR19: the free berths of the dock the boat reports being at, to choose where it is moored. */
+/**
+ * BR19: the berth the boat is already moored in, if any, and the free berths of the dock it reports
+ * being at, to choose where it is moored.
+ */
 function BerthChoice({
   atADock,
+  ownBerth,
   freeBerths,
   berthId,
   onChange,
 }: {
   atADock: boolean;
+  ownBerth: FreeBerth | null;
   freeBerths: FreeBerth[] | null;
   berthId: string;
   onChange: (berthId: string) => void;
 }) {
   if (!atADock) return <p className="small">The boat does not report being at a dock.</p>;
   if (freeBerths === null) return <p className="small muted">Loading the free berths…</p>;
-  if (freeBerths.length === 0) return <p className="small">This dock has no free berth.</p>;
+  if (!ownBerth && freeBerths.length === 0)
+    return <p className="small">This dock has no free berth.</p>;
   return (
     <div className="field">
       <label htmlFor="activation-berth">Berth</label>
@@ -322,6 +334,7 @@ function BerthChoice({
         value={berthId}
         onChange={(e) => onChange(e.target.value)}
       >
+        {ownBerth && <option value={ownBerth.id}>Berth {ownBerth.number} (moored here)</option>}
         {freeBerths.map((berth) => (
           <option key={berth.id} value={berth.id}>
             Berth {berth.number}

@@ -72,6 +72,7 @@ export const DOCKS: Dock[] = [
     district: 'Mercado',
     ...onMap(40.641817, -8.66465),
     berths: 6,
+    berthLimit: 6,
     berthsInService: 6,
   },
   {
@@ -80,6 +81,7 @@ export const DOCKS: Dock[] = [
     district: 'Marginal',
     ...onMap(40.636023, -8.6426),
     berths: 8,
+    berthLimit: 8,
     berthsInService: 8,
   },
   {
@@ -88,6 +90,7 @@ export const DOCKS: Dock[] = [
     district: 'Salinas',
     ...onMap(40.64524, -8.65485),
     berths: 4,
+    berthLimit: 4,
     berthsInService: 4,
   },
   {
@@ -96,6 +99,7 @@ export const DOCKS: Dock[] = [
     district: 'Estação',
     ...onMap(40.63892, -8.6531),
     berths: 6,
+    berthLimit: 6,
     berthsInService: 5,
   },
   {
@@ -104,6 +108,7 @@ export const DOCKS: Dock[] = [
     district: 'Campus',
     ...onMap(40.643923, -8.6412),
     berths: 4,
+    berthLimit: 4,
     berthsInService: 4,
   },
   {
@@ -112,6 +117,7 @@ export const DOCKS: Dock[] = [
     district: 'Ribeira',
     ...onMap(40.635233, -8.6608),
     berths: 4,
+    berthLimit: 4,
     berthsInService: 3,
   },
 ];

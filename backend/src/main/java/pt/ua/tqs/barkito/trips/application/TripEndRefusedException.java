@@ -22,6 +22,7 @@ public class TripEndRefusedException extends RuntimeException {
           "This berth is not at the dock the boat is at. Choose a berth of that dock.";
       case BERTH_NOT_IN_SERVICE ->
           "This berth is out of service. Choose another free berth to end your trip.";
+      case DOCK_FULL -> "This dock is full. End your trip at another dock.";
       case BERTH_TAKEN ->
           "Another boat is moored in this berth. Choose a free berth to end your trip.";
     };

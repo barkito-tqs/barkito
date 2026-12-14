@@ -40,8 +40,20 @@ export interface Dock {
   /** Position on the canal map, in map units (0–1000 × 0–600), from the latitude and longitude. */
   x: number;
   y: number;
+  /** The physical berths. */
   berths: number;
+  /** US-27: the most boats the client lets moor there (BR14). */
+  berthLimit: number;
   berthsInService: number;
+  /** US-41: each berth, by number; only when the dock comes from the REST API. */
+  berthList?: DockBerth[];
+}
+
+/** US-41: one berth of a dock; one out of service has failed and takes no boat. */
+export interface DockBerth {
+  id: string;
+  number: number;
+  inService: boolean;
 }
 
 /** US-06: why the operator retired a boat. */
@@ -55,6 +67,8 @@ export interface Boat {
   battery: number;
   dockId: string | null;
   berth: number | null;
+  /** The berth a boat from the API is moored in, with the dock it belongs to. */
+  mooredIn?: { id: string; number: number; dockId: string } | null;
   pluggedIn: boolean;
   /** Code printed below the boat's QR code (US-12). */
   unlockCode: string;

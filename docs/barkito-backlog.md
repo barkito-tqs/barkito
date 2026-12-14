@@ -18,6 +18,7 @@ Conventions, following the QA Manual (2.2):
 | US-03 | BRK-42 | Fleet and docks | Register a boat | — | 2 | I2 |
 | US-04 | BRK-43 | Fleet and docks | Register docks and berths | — | 2 | I2 |
 | US-40 | BRK-321 | Fleet and docks | Add berths to a dock | — | 2 | I2 |
+| US-41 | BRK-3003 | Fleet and docks | Put a berth out of service | BR14, BR19 | 2 | I5 |
 | US-05 | BRK-44 | Fleet and docks | Activate and deactivate a boat | BR5, BR19 | 3 | I2 |
 | US-06 | BRK-48 | Fleet and docks | Retire a boat | — | 2 | I3 |
 | US-07 | BRK-45 | Telemetry | Boat state updated from telemetry | BR5 | 3 | I2 |
@@ -110,6 +111,17 @@ Iteration 2 total: 7 stories, 17 points.
 - Adding berths to a dock that does not exist is refused with 404.
 
 **Points:** 2 · **Iteration:** I2
+
+### US-41 Put a berth out of service (BRK-3003)
+**As an** operator, **I want** to put a berth out of service when it fails, for example a broken charger, and back in service once it is fixed, **so that** no boat is left in a berth that cannot take it.
+
+- The operator puts a berth of a dock out of service and back in service; the change is shown on the dock page.
+- A berth out of service takes no boat: no trip ends in it (BR14), no boat is activated in it (BR19) and no towed or brought back boat is moored in it (US-25).
+- It no longer counts as a free berth, so the app and the GBFS feed do not offer it.
+- A boat already moored in it stays until it leaves; the berth is then not offered again.
+- An unknown berth → 404; putting a berth in the state it is already in changes nothing.
+
+**Points:** 2 · **Iteration:** I5
 
 ### US-05 Activate and deactivate a boat (BRK-44)
 **As an** operator, **I want** to activate and deactivate a boat, **so that** I control which boats are in service.

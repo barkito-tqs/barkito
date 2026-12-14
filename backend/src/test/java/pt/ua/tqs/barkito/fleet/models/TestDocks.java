@@ -10,8 +10,14 @@ public final class TestDocks {
 
   private TestDocks() {}
 
+  /** A dock whose berth limit never gets in the way, however many berths the test gives it. */
   public static Dock dock(String name) {
-    return new Dock(UUID.randomUUID(), name, null, CANAL);
+    return dock(name, Dock.MAX_BERTHS);
+  }
+
+  /** A dock that takes at most {@code berthLimit} boats (BR14). */
+  public static Dock dock(String name, int berthLimit) {
+    return new Dock(UUID.randomUUID(), name, null, CANAL, berthLimit);
   }
 
   /**

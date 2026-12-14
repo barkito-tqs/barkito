@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -63,7 +64,7 @@ public class DockController {
 
   @Operation(
       summary = "List the free berths of each dock",
-      description = "US-13, BR14: every dock, by name, with how many berths in service are free.")
+      description = "US-13, BR14: every dock, by name, with how many boats it can still take.")
   @GetMapping("/free-berths")
   public List<FreeBerthsResponse> freeBerths() {
     return dockService.freeBerthsPerDock().stream().map(FreeBerthsResponse::from).toList();
@@ -73,7 +74,7 @@ public class DockController {
       summary = "List the free berths of a dock",
       description =
           "US-05, BR19: the berths in service with no boat moored in them, by number, to choose"
-              + " where a boat is activated.")
+              + " where a boat is activated. Empty when the dock is at its berth limit (BR14).")
   @GetMapping("/{id}/free-berths")
   public List<BerthResponse> freeBerthsOf(@PathVariable UUID id) {
     return dockService.freeBerthsAt(id).stream().map(BerthResponse::from).toList();
@@ -103,5 +104,22 @@ public class DockController {
   public DockResponse addBerths(
       @PathVariable UUID id, @Valid @RequestBody AddBerthsRequest request) {
     return DockResponse.from(dockService.addBerths(id, request.count()));
+  }
+
+  @Operation(
+      summary = "Put a berth out of service or back in service",
+      description =
+          "US-41: a failed berth, for example with a broken charger, takes no boat (BR14, BR19);"
+              + " a boat already moored in it stays. Putting it in the state it is already in"
+              + " changes nothing.")
+  @ApiResponse(responseCode = "200", description = "The dock with all its berths")
+  @ApiResponse(responseCode = "400", description = "Missing inService")
+  @ApiResponse(responseCode = "404", description = "No such dock, or no such berth at this dock")
+  @PutMapping("/{dockId}/berths/{berthId}/service")
+  public DockResponse setBerthInService(
+      @PathVariable UUID dockId,
+      @PathVariable UUID berthId,
+      @Valid @RequestBody BerthServiceRequest request) {
+    return DockResponse.from(dockService.setBerthInService(dockId, berthId, request.inService()));
   }
 }
