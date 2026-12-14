@@ -124,6 +124,10 @@ _Avoid_: Ride, rental, journey, session
 **Passengers**:
 The number of people on board for a trip, limited by the boat type.
 
+**Stationary**:
+A boat whose telemetry readings stay within 10 m of where it stopped. A trip's boat becomes stationary at the first reading at that point, and stops being so when a reading is more than 10 m away.
+_Avoid_: Idle, parked, stopped
+
 **Abandoned boat**:
 A boat left stationary during a trip, which ends the trip.
 
@@ -154,6 +158,10 @@ _Avoid_: Fare, trip cost
 **Unlock fee**:
 The fixed part of a trip's price.
 _Avoid_: Base fee, start fee
+
+**Recovery fee**:
+What an abandoned boat's trip pays when it ends outside a dock (BR15): Standard 20 €, XL 40 €. It is added to the trip price and taken from the deposit.
+_Avoid_: Towing fee, salvage fee
 
 **Deposit**:
 An amount authorised on the end user's card at unlock and settled when the trip ends.
