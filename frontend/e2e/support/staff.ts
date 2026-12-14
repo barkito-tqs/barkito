@@ -1,7 +1,8 @@
-import { expect, request, type APIRequestContext, type Browser } from '@playwright/test';
+import { expect, request, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 
 /** Staff accounts of the dev realm (keycloak/barkito-realm.json); their password is a dev one. */
 export type StaffUser = 'operator' | 'client-manager';
+export type StaffAccount = StaffUser | 'technician' | 'technician-rui';
 
 const STAFF_PASSWORD = process.env.BARKITO_STAFF_PASSWORD ?? 'barkito-staff';
 
@@ -10,6 +11,15 @@ const PAGE_THAT_CALLS_THE_API: Record<StaffUser, string> = {
   operator: 'Fleet',
   'client-manager': 'Rules of use',
 };
+
+/** Signs a staff user in through the Keycloak page, as a person would. */
+export async function signInAsStaff(page: Page, username: StaffAccount): Promise<void> {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.locator('#username').fill(username);
+  await page.locator('#password').fill(STAFF_PASSWORD);
+  await page.locator('#kc-login').click();
+}
 
 /**
  * The REST API as a staff user. barkito-web only signs in through the Keycloak page, so this signs
@@ -20,11 +30,7 @@ export async function staffApi(browser: Browser, username: StaffUser): Promise<A
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
-    await page.goto('/');
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.locator('#username').fill(username);
-    await page.locator('#password').fill(STAFF_PASSWORD);
-    await page.locator('#kc-login').click();
+    await signInAsStaff(page, username);
     const link = page.getByRole('link', { name: PAGE_THAT_CALLS_THE_API[username] });
     const apiCall = page.waitForRequest(
       (r) => r.url().includes('/api/v1/') && r.headers()['authorization'] !== undefined,
@@ -60,12 +66,26 @@ export async function changeRulesOfUse(api: APIRequestContext, rules: RulesOfUse
   expect(response.ok(), await response.text()).toBeTruthy();
 }
 
-/** The code printed below a boat's QR code (US-12), which only the operator's API shows. */
-export async function unlockCodeOf(api: APIRequestContext, boatCode: string): Promise<string> {
+/** A boat as the operator's fleet list shows it. */
+export async function boatOf(
+  api: APIRequestContext,
+  boatCode: string,
+): Promise<{ code: string; state: string; unlockCode: string | null }> {
   const response = await api.get('/api/v1/boats');
   expect(response.ok()).toBeTruthy();
-  const boats = (await response.json()) as { code: string; unlockCode: string | null }[];
+  const boats = (await response.json()) as {
+    code: string;
+    state: string;
+    unlockCode: string | null;
+  }[];
   const boat = boats.find((b) => b.code === boatCode);
-  expect(boat?.unlockCode, `unlock code of ${boatCode}`).toBeTruthy();
-  return boat!.unlockCode!;
+  expect(boat, boatCode).toBeTruthy();
+  return boat!;
+}
+
+/** The code printed below a boat's QR code (US-12), which only the operator's API shows. */
+export async function unlockCodeOf(api: APIRequestContext, boatCode: string): Promise<string> {
+  const { unlockCode } = await boatOf(api, boatCode);
+  expect(unlockCode, `unlock code of ${boatCode}`).toBeTruthy();
+  return unlockCode!;
 }
