@@ -12,8 +12,8 @@ function Dock({ name, missing }: { name: string | null; missing: string }) {
 }
 
 /**
- * An ended trip with its charges as they were made, apart: unlock fee, minutes, overtime and hold
- * fee, then the total (US-29, BR8, BR11, BR12).
+ * An ended trip with its charges as they were made, apart: unlock fee, minutes, overtime, hold fee
+ * and recovery fee, then the total (US-29, BR8, BR11, BR12, BR15).
  */
 export function TripReceipt({ trip }: { trip: ApiPastTrip }) {
   const startedAt = Date.parse(trip.startedAt);
@@ -58,6 +58,12 @@ export function TripReceipt({ trip }: { trip: ApiPastTrip }) {
           <div>
             <dt>Hold fee</dt>
             <dd>{formatCents(price.holdFeeCents)}</dd>
+          </div>
+        )}
+        {price.recoveryFeeCents > 0 && (
+          <div>
+            <dt>Recovery fee</dt>
+            <dd>{formatCents(price.recoveryFeeCents)}</dd>
           </div>
         )}
         <div className="total">

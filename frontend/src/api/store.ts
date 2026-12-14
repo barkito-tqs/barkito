@@ -241,6 +241,7 @@ export function toBoat(response: BoatResponse): Boat {
     battery: status?.batteryPercent ?? 0,
     dockId: status === null ? response.homeDockId : status.dockId,
     berth: berth?.number ?? null,
+    mooredIn: berth && response.berthId ? { id: response.berthId, ...berth } : null,
     pluggedIn: status?.pluggedIn ?? false,
     unlockCode: response.unlockCode,
     reservedBy: null,
@@ -308,6 +309,7 @@ export interface DockResponse {
   latitude: number;
   longitude: number;
   berthCount: number;
+  berthLimit: number;
   berthsInService: number;
   berths?: { id: string; number: number; inService: boolean }[];
 }
@@ -322,7 +324,13 @@ export function toDock(response: DockResponse): Dock {
     longitude: response.longitude,
     ...toMapPoint(response.latitude, response.longitude),
     berths: response.berthCount,
+    berthLimit: response.berthLimit,
     berthsInService: response.berthsInService,
+    berthList: response.berths?.map((b) => ({
+      id: b.id,
+      number: b.number,
+      inService: b.inService,
+    })),
   };
 }
 
@@ -378,6 +386,23 @@ export async function addBerths(dockId: string, count: number): Promise<Dock> {
 }
 
 /**
+ * US-41: puts a berth of the dock out of service (a broken charger, say) or back in service. A
+ * refusal (404 for an unknown berth) comes back as ApiError and leaves the dock as it was.
+ */
+export async function setBerthInService(
+  dockId: string,
+  berthId: string,
+  inService: boolean,
+): Promise<Dock> {
+  const response = await http.put<DockResponse>(`/docks/${dockId}/berths/${berthId}/service`, {
+    inService,
+  });
+  const dock = toDock(response);
+  set({ docks: state.docks.map((d) => (d.id === dock.id ? dock : d)) });
+  return dock;
+}
+
+/**
  * US-05 / BR19: activates a boat through the API in the berth the operator chose; it must be
  * inactive, at that berth's dock and plugged in. A refusal (409) comes back as ApiError and leaves
  * the boat as it was.
@@ -394,7 +419,7 @@ export interface FreeBerth {
   number: number;
 }
 
-/** BR19: the berths of a dock in service with no boat moored in them, by number. */
+/** BR14, BR19: the berths of a dock that can take a boat, by number; none at its berth limit. */
 export function freeBerthsOf(dockId: string): Promise<FreeBerth[]> {
   return http.get<FreeBerth[]>(`/docks/${dockId}/free-berths`);
 }
@@ -500,6 +525,11 @@ export interface TicketResponse {
   onSiteDueAt: string | null;
   closedAt: string | null;
   overdue: boolean;
+  /** US-25: TOW only; when the technician arrived on site. */
+  arrivedAt: string | null;
+  onSiteOverdue: boolean;
+  /** US-25: the dock the boat reports being at; null on the canal. */
+  boatDockId: string | null;
   notes: { technicianId: string; text: string; createdAt: string }[];
   reportedProblem: ReportedProblem | null;
 }
@@ -515,6 +545,8 @@ export function toTechnicianTicket(response: TicketResponse): TechnicianTicket {
     openedAt: Date.parse(response.openedAt),
     dueAt: Date.parse(response.dueAt),
     onSiteDueAt: toTime(response.onSiteDueAt),
+    arrivedAt: toTime(response.arrivedAt),
+    boatDockId: response.boatDockId,
     closedAt: toTime(response.closedAt),
     notes: response.notes.map((n) => ({ text: n.text, createdAt: Date.parse(n.createdAt) })),
     reportedProblem: response.reportedProblem ?? null,
@@ -582,11 +614,25 @@ export async function addMyTicketNote(ticketId: string, text: string): Promise<v
 }
 
 /**
- * US-22: closes one of the technician's tickets; the backend moves the boat (BR20). A refusal (for
- * example a boat that still reports a fault, 409) comes back as ApiError and leaves it open.
+ * US-25: records that the technician arrived on site for a TOW ticket. Arriving past the on-site
+ * deadline alerts the operator (BR18).
  */
-export async function closeMyTicket(ticketId: string): Promise<TechnicianTicket> {
-  const response = await http.post<TicketResponse>(`/technician/tickets/${ticketId}/closure`, {});
+export async function recordMyTicketArrival(ticketId: string): Promise<void> {
+  const response = await http.post<TicketResponse>(`/technician/tickets/${ticketId}/arrival`, {});
+  const ticket = toTechnicianTicket(response);
+  set({ myTickets: state.myTickets.map((t) => (t.id === ticket.id ? ticket : t)) });
+}
+
+/**
+ * US-22: closes one of the technician's tickets; the backend moves the boat (BR20). US-25: a TOW or
+ * RETURN ticket takes the berth the boat was moored in. A refusal (for example a boat that still
+ * reports a fault, 409) comes back as ApiError and leaves it open.
+ */
+export async function closeMyTicket(ticketId: string, berthId?: string): Promise<TechnicianTicket> {
+  const response = await http.post<TicketResponse>(
+    `/technician/tickets/${ticketId}/closure`,
+    berthId ? { berthId } : {},
+  );
   set({ myTickets: state.myTickets.filter((t) => t.id !== ticketId) });
   return toTechnicianTicket(response);
 }
@@ -654,15 +700,6 @@ export async function changeSlaHours(slaHours: Record<TicketType, number>): Prom
   }
   const deadlines = await saveSlaDeadlines({ deadlineMinutes });
   set({ settings: withSlaDeadlines(deadlines), slaDeadlinesError: null });
-}
-
-export function setBerthsInService(dockId: string, berthsInService: number) {
-  const dock = state.docks.find((d) => d.id === dockId);
-  if (!dock) throw new ApiError(404, 'Unknown dock.');
-  if (berthsInService < 0 || berthsInService > dock.berths) {
-    throw new ApiError(400, `${dock.name} has ${dock.berths} physical berths.`);
-  }
-  set({ docks: state.docks.map((d) => (d.id === dockId ? { ...d, berthsInService } : d)) });
 }
 
 // ---------- Telemetry simulator (stands in for MQTT + WebSocket push) ----------

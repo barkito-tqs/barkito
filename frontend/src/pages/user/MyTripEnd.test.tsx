@@ -246,6 +246,7 @@ describe('the trip in progress in My Trip (US-13)', () => {
           overtimeMinutes: 0,
           overtimeCents: 0,
           holdFeeCents: 0,
+          recoveryFeeCents: 0,
           totalCents: 750,
         },
       },

@@ -20,6 +20,9 @@ const CHARGE: TicketResponse = {
   onSiteDueAt: null,
   closedAt: null,
   overdue: false,
+  arrivedAt: null,
+  onSiteOverdue: false,
+  boatDockId: null,
   notes: [],
   reportedProblem: null,
 };
@@ -60,6 +63,8 @@ describe("the technician's tickets from the REST API (US-22)", () => {
         openedAt: Date.parse('2026-11-26T08:00:00Z'),
         dueAt: Date.parse('2026-11-26T10:00:00Z'),
         onSiteDueAt: null,
+        arrivedAt: null,
+        boatDockId: null,
         closedAt: null,
         notes: [],
         reportedProblem: null,
@@ -67,6 +72,8 @@ describe("the technician's tickets from the REST API (US-22)", () => {
       expect.objectContaining({
         id: 't-tow',
         onSiteDueAt: Date.parse('2026-11-26T08:30:00Z'),
+        arrivedAt: null,
+        boatDockId: null,
       }),
     ]);
     expect(getState().myTicketsError).toBeNull();

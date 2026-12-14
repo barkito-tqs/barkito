@@ -59,7 +59,7 @@ class TripPriceTest {
   void theHoldFeeOfTheReservationIsAddedToTheTrip() {
     TripPrice price = TripPrice.of(BoatType.STANDARD, Duration.ofSeconds(740), MAX_MINUTES, 125);
 
-    assertThat(price).isEqualTo(new TripPrice(100, 13, 650, 0, 0, 125));
+    assertThat(price).isEqualTo(new TripPrice(100, 13, 650, 0, 0, 125, 0));
     assertThat(price.totalCents()).isEqualTo(875);
   }
 
@@ -73,5 +73,26 @@ class TripPriceTest {
             () -> TripPrice.of(BoatType.STANDARD, negative, MAX_MINUTES, TripPrice.NO_HOLD_FEE));
     assertThatIllegalArgumentException()
         .isThrownBy(() -> TripPrice.of(BoatType.STANDARD, minute, MAX_MINUTES, -1));
+  }
+
+  /** BR15: the recovery fee of an abandoned boat is part of what the end user pays. */
+  @Test
+  @Requirement("BRK-63")
+  void recoveryFeeIsPartOfTheTotal() {
+    TripPrice price =
+        TripPrice.of(BoatType.STANDARD, Duration.ofMinutes(20), MAX_MINUTES, TripPrice.NO_HOLD_FEE)
+            .withRecoveryFee(2000);
+
+    assertThat(price.recoveryFeeCents()).isEqualTo(2000);
+    assertThat(price.totalCents()).isEqualTo(3100);
+  }
+
+  @Test
+  @Requirement("BRK-63")
+  void withRecoveryFeeRefusesNegative() {
+    TripPrice price =
+        TripPrice.of(BoatType.STANDARD, Duration.ofMinutes(20), MAX_MINUTES, TripPrice.NO_HOLD_FEE);
+
+    assertThatIllegalArgumentException().isThrownBy(() -> price.withRecoveryFee(-1));
   }
 }

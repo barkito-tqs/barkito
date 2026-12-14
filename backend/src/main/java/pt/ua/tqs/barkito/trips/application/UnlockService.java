@@ -228,7 +228,7 @@ public class UnlockService {
     }
     LocalTime minute = localNow.toLocalTime().truncatedTo(ChronoUnit.MINUTES);
     OperatingHours hours = rules.operatingHours();
-    if (minute.isBefore(hours.opensAt()) || !minute.isBefore(hours.closesAt())) {
+    if (!hours.isOpenAt(minute)) {
       throw new UnlockRefusedException(
           "BR6",
           "Boats are unlocked from %s until %s.".formatted(hours.opensAt(), hours.closesAt()));

@@ -102,6 +102,7 @@ describe('ending a trip through the REST API (US-13)', () => {
         overtimeMinutes: 0,
         overtimeCents: 0,
         holdFeeCents: 0,
+        recoveryFeeCents: 0,
         totalCents: 750,
       },
     };

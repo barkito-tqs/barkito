@@ -4,6 +4,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import pt.ua.tqs.barkito.fleet.application.BerthNotFoundException;
 import pt.ua.tqs.barkito.fleet.application.DockNotFoundException;
 import pt.ua.tqs.barkito.fleet.models.BoatTransitionRefusedException;
 import pt.ua.tqs.barkito.maintenance.application.DockAlreadyAssignedException;
@@ -25,7 +26,8 @@ public class MaintenanceExceptionHandler {
   @ExceptionHandler({
     TicketNotFoundException.class,
     FieldTechnicianNotFoundException.class,
-    DockNotFoundException.class
+    DockNotFoundException.class,
+    BerthNotFoundException.class
   })
   ProblemDetail notFound(RuntimeException e) {
     return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());

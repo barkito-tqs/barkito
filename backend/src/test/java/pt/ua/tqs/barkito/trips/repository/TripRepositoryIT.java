@@ -19,6 +19,7 @@ import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.models.Dock;
+import pt.ua.tqs.barkito.fleet.models.Position;
 import pt.ua.tqs.barkito.fleet.models.TestDocks;
 import pt.ua.tqs.barkito.fleet.repository.BerthRepository;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
@@ -220,5 +221,47 @@ class TripRepositoryIT {
                 reservation, TEN_O_CLOCK.plusSeconds(60), RulesOfUse.DEFAULT.maxTripMinutes(), 1));
 
     assertThat(trips.findById(trip.id()).orElseThrow().reservationId()).contains(reservation.id());
+  }
+
+  @Test
+  @Requirement("BRK-63")
+  void findIdsStationarySinceIncludesTheCutoff() {
+    Instant cutoff = TEN_O_CLOCK.plusSeconds(600);
+    Trip trip = aTripOf(customer);
+    trip.trackPosition(new Position(40.640000, -8.650000), cutoff);
+    trips.saveAndFlush(trip);
+    entityManager.clear();
+
+    assertThat(trips.findIdsStationarySince(cutoff)).containsExactly(trip.id());
+  }
+
+  @Test
+  @Requirement("BRK-63")
+  void findIdsStationarySinceLeavesOutLaterStopsAndTripsNeverStopped() {
+    Instant cutoff = TEN_O_CLOCK.plusSeconds(600);
+    Trip stoppedLater = aTripOf(customer);
+    stoppedLater.trackPosition(new Position(40.640000, -8.650000), cutoff.plusSeconds(1));
+    trips.saveAndFlush(stoppedLater);
+    Trip neverStopped = aTripOf("user-" + UUID.randomUUID());
+    trips.saveAndFlush(neverStopped);
+    entityManager.clear();
+
+    assertThat(trips.findIdsStationarySince(cutoff)).isEmpty();
+  }
+
+  @Test
+  @Requirement("BRK-63")
+  void findIdsStationarySinceLeavesOutEndedTrips() {
+    Instant cutoff = TEN_O_CLOCK.plusSeconds(600);
+    Trip ended = aTripOf(customer);
+    ended.trackPosition(new Position(40.640000, -8.650000), cutoff.minusSeconds(60));
+    ended.end(
+        berths.saveAndFlush(Berth.create(dock.id(), 1)).id(),
+        cutoff.plusSeconds(60),
+        TripPrice.NO_HOLD_FEE);
+    trips.saveAndFlush(ended);
+    entityManager.clear();
+
+    assertThat(trips.findIdsStationarySince(cutoff)).isEmpty();
   }
 }

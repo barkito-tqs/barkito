@@ -17,8 +17,8 @@ export interface FreeBerth {
 
 /**
  * The price of an ended trip, shown apart: the unlock fee, the minutes up to the maximum, the
- * overtime minutes past it and the hold fee of its reservation, then the total, in cents (BR8,
- * BR11, BR12).
+ * overtime minutes past it, the hold fee of its reservation and the recovery fee of an abandoned
+ * trip, then the total, in cents (BR8, BR11, BR12, BR15).
  */
 export interface ApiTripPrice {
   unlockCents: number;
@@ -27,6 +27,8 @@ export interface ApiTripPrice {
   overtimeMinutes: number;
   overtimeCents: number;
   holdFeeCents: number;
+  /** BR15: charged when an abandoned trip ended outside a dock; 0 when there is none. */
+  recoveryFeeCents: number;
   totalCents: number;
 }
 
@@ -64,7 +66,7 @@ interface FreeBerthsResponse {
   freeBerths: number;
 }
 
-/** A dock and how many of its berths in service are free, placed on the canal map (BR14). */
+/** A dock and how many boats it can still take, placed on the canal map (BR14). */
 export interface DockFreeBerths extends FreeBerthsResponse {
   x: number;
   y: number;
@@ -129,7 +131,8 @@ export function endCurrentTrip(berthId: string, problem?: ReportedProblem): Prom
 }
 
 /** BR14: why the trip cannot end in the chosen berth. */
-export type TripEndReason = 'NOT_MOORED' | 'WRONG_DOCK' | 'BERTH_NOT_IN_SERVICE' | 'BERTH_TAKEN';
+export type TripEndReason =
+  'NOT_MOORED' | 'WRONG_DOCK' | 'BERTH_NOT_IN_SERVICE' | 'DOCK_FULL' | 'BERTH_TAKEN';
 
 /** The nearest dock with a free berth, measured from the boat. */
 export interface NearestDock {

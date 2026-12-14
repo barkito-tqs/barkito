@@ -12,8 +12,9 @@ const SALT_QUAY: DockResponse = {
   latitude: 40.6405,
   longitude: -8.6538,
   berthCount: 3,
+  berthLimit: 3,
   berthsInService: 3,
-  berths: [],
+  berths: [{ id: 'berth-1', number: 1, inService: true }],
 };
 
 /** An inactive boat that telemetry reports at Salt Quay, locked and plugged in. */
@@ -46,18 +47,19 @@ function reply(status: number, body: unknown) {
   );
 }
 
-/** The REST API: Salt Quay with free berths 2 and 3, and B-31 waiting to be activated. */
-function theApi() {
+const FREE = [
+  { id: 'berth-2', number: 2, inService: true },
+  { id: 'berth-3', number: 3, inService: true },
+];
+
+/** The REST API: Salt Quay with its free berths, and B-31 waiting to be activated. */
+function theApi(boat: BoatResponse = INACTIVE, freeBerths = FREE) {
   const fetchMock = vi.fn((url: string) => {
     if (url === '/api/v1/docks') return reply(200, [SALT_QUAY]);
-    if (url === `/api/v1/docks/${DOCK_ID}/free-berths`)
-      return reply(200, [
-        { id: 'berth-2', number: 2, inService: true },
-        { id: 'berth-3', number: 3, inService: true },
-      ]);
+    if (url === `/api/v1/docks/${DOCK_ID}/free-berths`) return reply(200, freeBerths);
     if (url === `/api/v1/boats/${INACTIVE.id}/activation`)
       return reply(200, { ...INACTIVE, state: 'AVAILABLE', berthId: 'berth-3' });
-    if (url === `/api/v1/boats/${INACTIVE.id}`) return reply(200, INACTIVE);
+    if (url === `/api/v1/boats/${INACTIVE.id}`) return reply(200, boat);
     return reply(404, { status: 404 });
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -114,6 +116,33 @@ describe('activating a boat in a berth the operator chooses (US-05, BR19)', () =
         }),
       ),
     );
+  });
+
+  it('reactivates a boat in the berth it is moored in when the dock is full (US-27)', async () => {
+    const fetchMock = theApi({ ...INACTIVE, berthId: 'berth-1' }, []);
+    await openBoatDetail();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Activate' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByRole('option')).toHaveTextContent('Berth 1 (moored here)');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Activate B-31' }));
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        `/api/v1/boats/${INACTIVE.id}/activation`,
+        expect.objectContaining({ body: JSON.stringify({ berthId: 'berth-1' }) }),
+      ),
+    );
+  });
+
+  it('does not offer the berth of a dock the boat has left', async () => {
+    const elsewhere = { ...INACTIVE.status!, dockId: 'another-dock' };
+    theApi({ ...INACTIVE, berthId: 'berth-1', status: elsewhere }, []);
+    await openBoatDetail();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Activate' }));
+
+    expect(await screen.findByText('This dock has no free berth.')).toBeInTheDocument();
   });
 });
 

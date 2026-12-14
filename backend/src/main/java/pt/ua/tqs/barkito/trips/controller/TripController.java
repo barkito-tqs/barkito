@@ -119,7 +119,7 @@ public class TripController {
       responseCode = "409",
       description =
           "BR14: the boat is not at a dock, or the berth is of another dock, out of service or"
-              + " taken, or the boat refused the lock; the body has the reason and"
+              + " taken, or the dock is at its berth limit, or the boat refused the lock; the body has the reason and"
               + " the nearest dock with a free berth; or the boat changed meanwhile, so try again")
   @ApiResponse(responseCode = "502", description = "The payment gateway failed; try again")
   @ApiResponse(

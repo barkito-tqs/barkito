@@ -1,3 +1,4 @@
+import { formatCents } from '../domain/pricing';
 import { getState } from './store';
 import { showNotice, type LowBatteryNotice } from './notices';
 
@@ -62,5 +63,91 @@ describe('the notices pushed to the end user', () => {
     showNotice(lowBattery({ advice: 'NONE', dock: null, freeBerths: 0 }));
 
     expect(lastNotice()?.text).toBe('Battery at 18 %. Head back to the nearest dock now.');
+  });
+
+  it('tells the user the trip ended because the battery ran out (BR16)', () => {
+    showNotice({
+      type: 'TRIP_ENDED',
+      tripId: 't-1',
+      reason: 'BATTERY_EMPTY',
+      priceCents: 750,
+      recoveryFeeCents: 0,
+    });
+
+    expect(lastNotice()).toMatchObject({ audience: 'USER', tone: 'danger' });
+    expect(lastNotice()?.text).toBe(
+      `Your boat ran out of battery, so your trip has ended. You paid ${formatCents(750)}, with no towing fee. The boat will be towed back to a dock.`,
+    );
+    expect(lastNotice()?.text).toContain('€7.50');
+  });
+
+  it('tells the user the trip ended because the boat broke down (BR16)', () => {
+    showNotice({
+      type: 'TRIP_ENDED',
+      tripId: 't-1',
+      reason: 'BOAT_FAULT',
+      priceCents: 700,
+      recoveryFeeCents: 0,
+    });
+
+    expect(lastNotice()).toMatchObject({ audience: 'USER', tone: 'danger' });
+    expect(lastNotice()?.text).toBe(
+      `Your boat broke down, so your trip has ended. You paid ${formatCents(700)}, with no towing fee. The boat will be towed back to a dock.`,
+    );
+  });
+
+  it('warns that the boat has not moved and the trip will end (BR15)', () => {
+    showNotice({
+      type: 'ABANDON_WARNING',
+      tripId: 't-1',
+      stationarySince: '2026-12-14T10:00:00Z',
+      recoveryFeeCents: 2000,
+    });
+
+    expect(lastNotice()).toMatchObject({ audience: 'USER', tone: 'warning' });
+    expect(lastNotice()?.text).toBe(
+      'Your boat has not moved for 5 minutes. If it stays still for 5 more, your trip ends and you pay until it stopped, plus a €20.00 recovery fee if it is outside a dock.',
+    );
+  });
+
+  it('names the recovery fee of the boat in the warning (BR15)', () => {
+    showNotice({
+      type: 'ABANDON_WARNING',
+      tripId: 't-1',
+      stationarySince: '2026-12-14T10:00:00Z',
+      recoveryFeeCents: 4000,
+    });
+
+    expect(lastNotice()?.text).toContain(`plus a ${formatCents(4000)} recovery fee`);
+  });
+
+  it('tells the user the trip ended because the boat was left still outside a dock (BR15)', () => {
+    showNotice({
+      type: 'TRIP_ENDED',
+      tripId: 't-1',
+      reason: 'ABANDONED',
+      priceCents: 3100,
+      recoveryFeeCents: 2000,
+    });
+
+    expect(lastNotice()).toMatchObject({ audience: 'USER', tone: 'danger' });
+    expect(lastNotice()?.text).toBe(
+      `Your boat was left still for 10 minutes, so your trip has ended. You paid ${formatCents(3100)}, including a ${formatCents(2000)} recovery fee. A technician will bring the boat back.`,
+    );
+  });
+
+  it('tells the user the boat stays at the dock when the abandoned trip ends there (BR15)', () => {
+    showNotice({
+      type: 'TRIP_ENDED',
+      tripId: 't-1',
+      reason: 'ABANDONED',
+      priceCents: 750,
+      recoveryFeeCents: 0,
+    });
+
+    expect(lastNotice()).toMatchObject({ audience: 'USER', tone: 'danger' });
+    expect(lastNotice()?.text).toBe(
+      `Your boat was left still for 10 minutes, so your trip has ended. You paid ${formatCents(750)}. The boat stays at the dock.`,
+    );
   });
 });
