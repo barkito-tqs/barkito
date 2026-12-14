@@ -39,6 +39,9 @@ dependency-check-report.*
 # Node (frontend)
 node_modules/
 dist/
+# Playwright (frontend E2E)
+test-results/
+playwright-report/
 
 # OS
 .DS_Store
