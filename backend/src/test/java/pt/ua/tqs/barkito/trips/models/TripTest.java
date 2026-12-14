@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.fleet.models.Position;
 
 @Requirement("BRK-53")
 class TripTest {
@@ -95,7 +96,7 @@ class TripTest {
 
     trip.end(BERTH, UNLOCKED.plus(Duration.ofMinutes(95)), TripPrice.NO_HOLD_FEE);
 
-    assertThat(trip.price()).contains(new TripPrice(100, 90, 4500, 5, 375, 0));
+    assertThat(trip.price()).contains(new TripPrice(100, 90, 4500, 5, 375, 0, 0));
     assertThat(trip.priceCents()).isEqualTo(4975);
   }
 
@@ -294,6 +295,114 @@ class TripTest {
     trip.endOnTheCanal(UNLOCKED.plusSeconds(60), TripPrice.NO_HOLD_FEE);
 
     assertThatThrownBy(() -> trip.endOnTheCanal(UNLOCKED.plusSeconds(120), TripPrice.NO_HOLD_FEE))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  private static final Position ANCHOR = new Position(40.640000, -8.650000);
+
+  /** One degree of latitude is about 111.2 km on the mean Earth sphere (PositionTest). */
+  private static final double ONE_DEGREE_OF_LATITUDE_METRES = 111_195;
+
+  private static Position metresNorthOf(Position anchor, int metres) {
+    return new Position(
+        anchor.latitude() + (double) metres / ONE_DEGREE_OF_LATITUDE_METRES, anchor.longitude());
+  }
+
+  @Test
+  @Requirement("BRK-63")
+  void firstReadingAnchorsTheStop() {
+    Trip trip = aTrip();
+
+    trip.trackPosition(ANCHOR, after(0, 5));
+
+    assertThat(trip.stationarySince()).contains(after(0, 5));
+  }
+
+  @Test
+  @Requirement("BRK-63")
+  void within10MetresKeepsTheStop() {
+    Trip trip = aTrip();
+    trip.trackPosition(ANCHOR, after(0, 5));
+
+    trip.trackPosition(metresNorthOf(ANCHOR, 9), after(3, 0));
+
+    assertThat(trip.stationarySince()).contains(after(0, 5));
+  }
+
+  @Test
+  @Requirement("BRK-63")
+  void beyond10MetresRestartsTheStopAndTheWarning() {
+    Trip trip = aTrip();
+    trip.trackPosition(ANCHOR, after(0, 5));
+    trip.warnAbandonment(after(5, 5));
+
+    trip.trackPosition(metresNorthOf(ANCHOR, 11), after(6, 0));
+
+    assertThat(trip.stationarySince()).contains(after(6, 0));
+    assertThat(trip.dueAbandonment(after(11, 0))).contains(Abandonment.WARNING);
+  }
+
+  @Test
+  @Requirement("BRK-63")
+  void nullPositionChangesNothing() {
+    Trip trip = aTrip();
+    trip.trackPosition(ANCHOR, after(0, 5));
+
+    trip.trackPosition(null, after(3, 0));
+
+    assertThat(trip.stationarySince()).contains(after(0, 5));
+  }
+
+  @Test
+  @Requirement("BRK-63")
+  void dueAbandonmentBoundaries() {
+    Trip trip = aTrip();
+    trip.trackPosition(ANCHOR, after(0, 0));
+
+    assertThat(trip.dueAbandonment(after(4, 59))).isEmpty();
+    assertThat(trip.dueAbandonment(after(5, 0))).contains(Abandonment.WARNING);
+    trip.warnAbandonment(after(5, 0));
+    assertThat(trip.dueAbandonment(after(9, 59))).isEmpty();
+    assertThat(trip.dueAbandonment(after(10, 0))).contains(Abandonment.END);
+  }
+
+  @Test
+  @Requirement("BRK-63")
+  void endIsDueEvenWhenNeverWarned() {
+    Trip trip = aTrip();
+    trip.trackPosition(ANCHOR, after(0, 0));
+
+    assertThat(trip.dueAbandonment(after(10, 0))).contains(Abandonment.END);
+  }
+
+  @Test
+  @Requirement("BRK-63")
+  void endAbandonedChargesUntilTheStop() {
+    Trip trip = aTrip();
+    trip.trackPosition(ANCHOR, after(20, 0));
+
+    trip.endAbandoned(null, TripPrice.NO_HOLD_FEE, 2000);
+
+    assertThat(trip.status()).isEqualTo(TripStatus.ENDED);
+    assertThat(trip.endedAt()).isEqualTo(after(20, 0));
+    assertThat(trip.endBerthId()).isNull();
+    assertThat(trip.priceCents()).isEqualTo(3100);
+    assertThat(trip.price().get().recoveryFeeCents()).isEqualTo(2000);
+  }
+
+  @Test
+  @Requirement("BRK-63")
+  void endAbandonedRefusedWhenEndedOrNeverStopped() {
+    Trip neverStopped = aTrip();
+
+    assertThatThrownBy(() -> neverStopped.endAbandoned(null, TripPrice.NO_HOLD_FEE, 2000))
+        .isInstanceOf(IllegalStateException.class);
+
+    Trip ended = aTrip();
+    ended.trackPosition(ANCHOR, after(5, 0));
+    ended.end(BERTH, after(12, 0), TripPrice.NO_HOLD_FEE);
+
+    assertThatThrownBy(() -> ended.endAbandoned(null, TripPrice.NO_HOLD_FEE, 2000))
         .isInstanceOf(IllegalStateException.class);
   }
 }

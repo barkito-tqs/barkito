@@ -234,6 +234,11 @@ public class BoatService {
     return change(find(id), boat -> boat.endTrip(berthId, problemReported));
   }
 
+  /** BR15: an IN_USE boat left stationary outside a dock is abandoned (lifecycle transition 20). */
+  public Boat abandon(UUID id) {
+    return change(find(id), Boat::abandon);
+  }
+
   /**
    * Applies the action to the boat, stores it and, when its state changed, publishes the change.
    * Listeners run before this returns, inside the transaction.
