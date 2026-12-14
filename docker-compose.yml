@@ -19,8 +19,9 @@ services:
       # Public issuer the browser's tokens carry, and the JWKS reached inside the network
       BARKITO_SECURITY_KEYCLOAK_ISSUER: http://localhost:8180/auth/realms/barkito
       BARKITO_SECURITY_KEYCLOAK_JWKSETURI: http://keycloak:8080/auth/realms/barkito/protocol/openid-connect/certs
-      # BRK-1263: telemetry and lock/unlock commands go through the fleet telemetry simulator
-      BARKITO_MQTT_ENABLED: "true"
+      # BRK-1263: telemetry and lock/unlock commands go through the fleet telemetry simulator.
+      # BRK-1266: the load tests set it to false, so the boats stay at their dock (docs/qa/load-tests.md).
+      BARKITO_MQTT_ENABLED: ${BARKITO_MQTT_ENABLED:-true}
       BARKITO_MQTT_URI: tcp://broker:1883
     depends_on:
       db:
