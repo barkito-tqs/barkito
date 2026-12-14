@@ -78,6 +78,23 @@ public class DockService {
     return new DockDetails(dock, all);
   }
 
+  /**
+   * US-41: puts a berth of the dock out of service, or back in service. The dock is locked until
+   * the transaction ends, so a boat activated in the berth or a trip ending in it at the same time
+   * sees the change. Putting it in the state it is already in changes nothing.
+   */
+  public DockDetails setBerthInService(UUID dockId, UUID berthId, boolean inService) {
+    Dock dock = docks.findLockedById(dockId).orElseThrow(() -> new DockNotFoundException(dockId));
+    Berth berth =
+        berths
+            .findById(berthId)
+            .filter(found -> found.dockId().equals(dockId))
+            .orElseThrow(() -> new BerthNotFoundException(berthId));
+    berth.putInService(inService);
+    berths.save(berth);
+    return withBerths(dock);
+  }
+
   private List<Berth> createBerths(Dock dock, int firstNumber, int count) {
     List<Berth> created = new ArrayList<>();
     for (int number = firstNumber; number < firstNumber + count; number++) {

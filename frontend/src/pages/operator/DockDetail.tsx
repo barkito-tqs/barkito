@@ -1,16 +1,17 @@
 import { Anchor, ArrowLeft, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ApiError, addBerths, useStore } from '../../api/store';
+import { ApiError, addBerths, setBerthInService, useStore } from '../../api/store';
 import { BoatRows } from '../../components/BoatRows';
-import { Alert, Dialog, Empty, PageHead, Stat } from '../../components/ui';
+import { Alert, Badge, Dialog, Empty, PageHead, Stat } from '../../components/ui';
 import { RULES, berthsLeftToAdd, freeBerths, isBookable } from '../../domain/rules';
-import type { Dock } from '../../domain/types';
+import type { Boat, Dock, DockBerth } from '../../domain/types';
 import { NEEDS_ATTENTION } from './Docks';
 
 /**
  * US-04 + US-30: one dock with its berths and the boats moored there; each boat opens its own page.
  * BRK-321: the operator adds berths to the dock, up to the maximum per dock.
+ * US-41: the operator puts a failed berth out of service and back.
  */
 export function DockDetail() {
   const { dockId } = useParams();
@@ -93,6 +94,8 @@ export function DockDetail() {
         />
       </dl>
 
+      {dock.berthList && <Berths dock={dock} berths={dock.berthList} moored={moored} />}
+
       {moored.length === 0 ? (
         <div className="card">
           <Empty icon={<Anchor aria-hidden="true" />} title="No Boats Moored Here" />
@@ -107,6 +110,73 @@ export function DockDetail() {
         onDone={setAdded}
       />
     </>
+  );
+}
+
+/**
+ * US-41: each berth of the dock with the boat moored in it, if any. A berth that fails, for
+ * example with a broken charger, is put out of service and takes no boat until it is back.
+ */
+function Berths({ dock, berths, moored }: { dock: Dock; berths: DockBerth[]; moored: Boat[] }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function change(berth: DockBerth) {
+    setBusy(berth.id);
+    try {
+      await setBerthInService(dock.id, berth.id, !berth.inService);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'The berth could not be changed.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <section className="stack" aria-labelledby="berth-list">
+      <h2 id="berth-list">Berths</h2>
+      {error && <Alert tone="danger">{error}</Alert>}
+      <div className="table-wrap">
+        <table className="table">
+          <thead>
+            <tr>
+              <th scope="col">Berth</th>
+              <th scope="col">State</th>
+              <th scope="col">Boat</th>
+              <th scope="col">
+                <span className="visually-hidden">Action</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {berths.map((berth) => (
+              <tr key={berth.id} aria-label={`Berth ${berth.number}`}>
+                <th scope="row" className="num">
+                  {berth.number}
+                </th>
+                <td>
+                  <Badge tone={berth.inService ? 'ok' : 'danger'}>
+                    {berth.inService ? 'In service' : 'Out of service'}
+                  </Badge>
+                </td>
+                <td translate="no">{moored.find((b) => b.berth === berth.number)?.code ?? '—'}</td>
+                <td>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={busy !== null}
+                    onClick={() => void change(berth)}
+                  >
+                    {berth.inService ? 'Out of Service' : 'Back in Service'}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 
