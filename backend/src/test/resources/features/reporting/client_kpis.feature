@@ -5,7 +5,7 @@ Feature: Client business KPIs
 
   Trips and repairs are measured within the operating hours (08:00–22:00).
 
-  @BR18
+  @BR18 @BRK-3111
   Scenario: The client manager reads the KPIs of a period
     Given the boat "KPI-1" made these trips:
       | from             | to               |
