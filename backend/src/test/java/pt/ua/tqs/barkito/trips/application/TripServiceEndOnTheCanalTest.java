@@ -124,7 +124,8 @@ class TripServiceEndOnTheCanalTest {
         .publishEvent(
             new TripEndedOnTheCanal(
                 CUSTOMER,
-                new TripEndedNotice(trip.id(), TripEndReason.BATTERY_EMPTY, PRICE_OF_12_MIN_20_S)));
+                new TripEndedNotice(
+                    trip.id(), TripEndReason.BATTERY_EMPTY, PRICE_OF_12_MIN_20_S, 0)));
   }
 
   @Test
@@ -139,7 +140,7 @@ class TripServiceEndOnTheCanalTest {
         .publishEvent(
             new TripEndedOnTheCanal(
                 CUSTOMER,
-                new TripEndedNotice(trip.id(), TripEndReason.BOAT_FAULT, PRICE_OF_12_MIN_20_S)));
+                new TripEndedNotice(trip.id(), TripEndReason.BOAT_FAULT, PRICE_OF_12_MIN_20_S, 0)));
   }
 
   @Test
@@ -152,7 +153,8 @@ class TripServiceEndOnTheCanalTest {
         .publishEvent(
             new TripEndedOnTheCanal(
                 CUSTOMER,
-                new TripEndedNotice(trip.id(), TripEndReason.BATTERY_EMPTY, PRICE_OF_12_MIN_20_S)));
+                new TripEndedNotice(
+                    trip.id(), TripEndReason.BATTERY_EMPTY, PRICE_OF_12_MIN_20_S, 0)));
   }
 
   @Test

@@ -14,4 +14,12 @@ class BoatTypeTest {
   void eachTypeHasItsHoldPricePerMinute(BoatType type, int cents) {
     assertThat(type.holdCentsPerMinute()).isEqualTo(cents);
   }
+
+  /** BR15: the recovery fee charged when a boat of this type is abandoned outside a dock. */
+  @ParameterizedTest
+  @CsvSource({"STANDARD, 2000", "XL, 4000"})
+  @Requirement("BRK-63")
+  void recoveryFeePerType(BoatType type, int cents) {
+    assertThat(type.recoveryFeeCents()).isEqualTo(cents);
+  }
 }

@@ -666,4 +666,28 @@ class BoatTest {
         .isInstanceOf(BoatTransitionRefusedException.class)
         .hasMessageContaining(state.name());
   }
+
+  /** Lifecycle transition 20 (BR15): an IN_USE boat abandoned outside a dock needs a recovery. */
+  @Test
+  @Requirement("BRK-63")
+  void abandonMovesInUseToReturnRequired() {
+    Boat boat = boatReporting(BoatState.IN_USE, false, FULL_BATTERY, List.of());
+
+    boat.abandon();
+
+    assertThat(boat.state()).isEqualTo(BoatState.RETURN_REQUIRED);
+    assertThat(boat.berthId()).isEmpty();
+  }
+
+  /** Lifecycle transition 20 (BR15): only an IN_USE boat is abandoned. */
+  @ParameterizedTest
+  @EnumSource(value = BoatState.class, names = "IN_USE", mode = EnumSource.Mode.EXCLUDE)
+  @Requirement("BRK-63")
+  void abandonRefusedUnlessInUse(BoatState state) {
+    Boat boat = boatReporting(state, false, FULL_BATTERY, List.of());
+
+    assertThatThrownBy(boat::abandon)
+        .isInstanceOf(BoatTransitionRefusedException.class)
+        .hasMessageContaining(state.name());
+  }
 }

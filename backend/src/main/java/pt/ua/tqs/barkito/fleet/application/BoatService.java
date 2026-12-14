@@ -225,6 +225,11 @@ public class BoatService {
     return change(find(id), boat -> boat.endTrip(berthId, problemReported));
   }
 
+  /** BR15: an IN_USE boat left stationary outside a dock is abandoned (lifecycle transition 20). */
+  public Boat abandon(UUID id) {
+    return change(find(id), Boat::abandon);
+  }
+
   /**
    * BR14, BR19: the berth, with its dock locked, once no other boat is moored in it and the dock
    * takes one more boat. A berth out of service is left to the boat, which refuses it whatever the

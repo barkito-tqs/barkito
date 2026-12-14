@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.bdd;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import pt.ua.tqs.barkito.trips.port.AbandonWarningNotice;
 import pt.ua.tqs.barkito.trips.port.LowBatteryNotice;
 import pt.ua.tqs.barkito.trips.port.OvertimeWarningNotice;
 import pt.ua.tqs.barkito.trips.port.TripEndedNotice;
@@ -22,9 +23,13 @@ public class RecordingTripNotifier implements TripNotifier {
   /** A trip-ended notice and the end user it was sent to (BR16). */
   public record SentTripEnded(String customerId, TripEndedNotice notice) {}
 
+  /** An abandon-warning notice and the end user it was sent to (BR15). */
+  public record SentAbandonWarning(String customerId, AbandonWarningNotice notice) {}
+
   private final List<Sent> sent = new CopyOnWriteArrayList<>();
   private final List<SentLowBattery> lowBattery = new CopyOnWriteArrayList<>();
   private final List<SentTripEnded> tripEnded = new CopyOnWriteArrayList<>();
+  private final List<SentAbandonWarning> abandonWarnings = new CopyOnWriteArrayList<>();
 
   @Override
   public void overtimeWarning(String customerId, OvertimeWarningNotice notice) {
@@ -41,6 +46,11 @@ public class RecordingTripNotifier implements TripNotifier {
     tripEnded.add(new SentTripEnded(customerId, notice));
   }
 
+  @Override
+  public void abandonWarning(String customerId, AbandonWarningNotice notice) {
+    abandonWarnings.add(new SentAbandonWarning(customerId, notice));
+  }
+
   public List<SentLowBattery> lowBattery() {
     return List.copyOf(lowBattery);
   }
@@ -53,9 +63,14 @@ public class RecordingTripNotifier implements TripNotifier {
     return List.copyOf(tripEnded);
   }
 
+  public List<SentAbandonWarning> abandonWarnings() {
+    return List.copyOf(abandonWarnings);
+  }
+
   public void clear() {
     sent.clear();
     lowBattery.clear();
     tripEnded.clear();
+    abandonWarnings.clear();
   }
 }

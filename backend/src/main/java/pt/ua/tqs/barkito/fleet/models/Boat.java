@@ -374,6 +374,20 @@ public class Boat {
   }
 
   /**
+   * Lifecycle transition 20 (BR15): an IN_USE boat left stationary for 10 minutes outside a dock is
+   * abandoned, so a Field Technician brings it back. It leaves its berth (an IN_USE boat has none,
+   * but a moored boat is cleared for safety) and waits RETURN_REQUIRED.
+   */
+  public void abandon() {
+    if (state != BoatState.IN_USE) {
+      throw new BoatTransitionRefusedException(
+          "%s is %s; only an IN_USE boat is abandoned.".formatted(code, state));
+    }
+    this.state = BoatState.RETURN_REQUIRED;
+    this.berthId = null;
+  }
+
+  /**
    * BR20 once faults are ruled out: plugged in, the boat becomes CHARGING (AVAILABLE at {@link
    * #MIN_BOOKABLE_BATTERY_PERCENT}); not plugged in, AVAILABLE at that battery level and
    * CHARGE_REQUIRED below it.
