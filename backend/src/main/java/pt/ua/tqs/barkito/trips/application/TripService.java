@@ -6,6 +6,7 @@ import static pt.ua.tqs.barkito.trips.application.TripEndRefusal.NOT_MOORED;
 import static pt.ua.tqs.barkito.trips.application.TripEndRefusal.WRONG_DOCK;
 
 import java.time.Clock;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -33,11 +34,13 @@ import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.Position;
 import pt.ua.tqs.barkito.fleet.models.ProblemCategory;
 import pt.ua.tqs.barkito.payments.application.DepositService;
+import pt.ua.tqs.barkito.trips.models.Abandonment;
 import pt.ua.tqs.barkito.trips.models.Reservation;
 import pt.ua.tqs.barkito.trips.models.Trip;
 import pt.ua.tqs.barkito.trips.models.TripEndReason;
 import pt.ua.tqs.barkito.trips.models.TripPrice;
 import pt.ua.tqs.barkito.trips.models.TripStatus;
+import pt.ua.tqs.barkito.trips.port.AbandonWarningNotice;
 import pt.ua.tqs.barkito.trips.port.BoatControl;
 import pt.ua.tqs.barkito.trips.port.OvertimeWarningNotice;
 import pt.ua.tqs.barkito.trips.port.TripEndedNotice;
@@ -54,6 +57,9 @@ import pt.ua.tqs.barkito.trips.repository.TripRepository;
  * retry) end it once. BR12: the end user of a trip in progress is warned before and at its maximum
  * duration, each warning once. BR16: a boat that runs out of battery or reports a fault outside a
  * dock ends its trip on the canal, with no berth and no towing fee, and the end user is told after
+ * the transaction commits. BR15: the end user of a trip whose boat has been stationary for 5
+ * minutes is warned, each stop once; one left for 10 minutes is abandoned, charged until the moment
+ * it stopped, with the recovery fee of its boat type outside a dock, and the end user is told after
  * the transaction commits.
  */
 @Service
@@ -224,6 +230,157 @@ public class TripService {
                                   trip.maxMinutes(),
                                   trip.boatType().overtimeCentsPerMinute()));
                         }));
+  }
+
+  /**
+   * BR15: the ids of the trips in progress whose boat has been stationary for 5 minutes or more.
+   */
+  @Transactional(readOnly = true)
+  public List<UUID> tripsStationaryTooLong() {
+    return trips.findIdsStationarySince(clock.instant().minus(Trip.ABANDON_WARNING_AFTER));
+  }
+
+  /**
+   * BR15: acts on a trip whose boat has been stationary too long. The trip row is locked first and
+   * re-read, because the ids the job found may be stale by the time the check runs: a trip that
+   * already ended is left alone.
+   *
+   * <p>Once the boat has been still for 5 minutes the end user is warned, and the notice is sent
+   * inside the transaction, after the record is flushed, like {@link #warnOvertime(UUID)}: if the
+   * broker refuses the notice, the record is rolled back and the next check tries again. Once it
+   * has been still for 10 minutes the trip ends abandoned ({@link #endAbandonedTrip(Trip)}).
+   */
+  @Transactional
+  public void checkAbandoned(UUID tripId) {
+    trips
+        .findLockedById(tripId)
+        .ifPresent(
+            trip -> {
+              catchUpWithTheLatestReading(trip);
+              trip.dueAbandonment(clock.instant())
+                  .ifPresent(
+                      abandonment -> {
+                        if (abandonment == Abandonment.WARNING) {
+                          trip.warnAbandonment(clock.instant());
+                          trips.saveAndFlush(trip);
+                          notifier.abandonWarning(
+                              trip.customerId(),
+                              new AbandonWarningNotice(
+                                  trip.id(),
+                                  trip.stationarySince().orElseThrow(),
+                                  trip.boatType().recoveryFeeCents()));
+                          return;
+                        }
+                        endAbandonedTrip(trip);
+                      });
+            });
+  }
+
+  /**
+   * BR15: a reading commits before {@link StationaryBoatTracker} moves the trip's stop, in a
+   * transaction of its own. The check may lock the trip in between, so it first tracks the boat's
+   * latest stored position itself: a boat that has moved since is not warned nor ended, and is
+   * never charged a recovery fee after it moved on.
+   */
+  private void catchUpWithTheLatestReading(Trip trip) {
+    if (trip.status() != TripStatus.IN_PROGRESS) {
+      return;
+    }
+    boats
+        .findById(trip.boatId())
+        .flatMap(Boat::status)
+        .map(BoatStatus::position)
+        .ifPresent(position -> trip.trackPosition(position, clock.instant()));
+  }
+
+  /**
+   * BR15: ends the trip whose boat has been stationary for 10 minutes, charged until the moment it
+   * stopped. At a dock the boat moors in the lowest free berth of that dock (BR20) and no recovery
+   * fee is charged; with no free berth, or outside a dock, the boat waits to be recovered
+   * (lifecycle transition 20). Outside a dock the recovery fee of its boat type is charged and,
+   * because no lock command is sent (the simulator would answer NOT_AT_HUB), the deposit is settled
+   * right here, inside the transaction. At a dock the boat is locked before the deposit is settled,
+   * exactly like {@link #endCurrentTrip(String, UUID, ProblemCategory, String)}. The end user is
+   * told after the transaction commits, by the {@link AbandonedTripEnded} listener.
+   */
+  private void endAbandonedTrip(Trip trip) {
+    Boat boat = boatOf(trip);
+    int holdFee = holdFeeOf(trip);
+    UUID dockId = boat.status().map(BoatStatus::dockId).orElse(null);
+    if (dockId == null) {
+      boats.abandon(boat.id());
+      trip.endAbandoned(null, holdFee, boat.type().recoveryFeeCents());
+      Trip ended = trips.saveAndFlush(trip);
+      deposits.settle(ended.id(), ended.priceCents());
+      events.publishEvent(
+          new AbandonedTripEnded(
+              ended.customerId(),
+              new TripEndedNotice(
+                  ended.id(),
+                  TripEndReason.ABANDONED,
+                  ended.priceCents(),
+                  boat.type().recoveryFeeCents())));
+      return;
+    }
+    Optional<Berth> berth = firstFreeBerthAt(boat, dockId);
+    Boat afterTrip;
+    if (berth.isPresent()) {
+      afterTrip = boats.endTrip(boat.id(), berth.get().id(), false);
+      trip.endAbandoned(berth.get().id(), holdFee, TripPrice.NO_RECOVERY_FEE);
+    } else {
+      afterTrip = boats.abandon(boat.id());
+      trip.endAbandoned(null, holdFee, TripPrice.NO_RECOVERY_FEE);
+    }
+    Trip ended = trips.saveAndFlush(trip);
+    boatControl.lock(afterTrip.code());
+    settleOrUnlockAgain(ended, afterTrip.code());
+    events.publishEvent(
+        new AbandonedTripEnded(
+            ended.customerId(),
+            new TripEndedNotice(
+                ended.id(),
+                TripEndReason.ABANDONED,
+                ended.priceCents(),
+                TripPrice.NO_RECOVERY_FEE)));
+  }
+
+  /**
+   * BR14, BR15: the first free berth of the dock the boat is at, by number, that is still in
+   * service, of that dock and free once locked. The berth stays locked until the transaction ends,
+   * so two trips ending in it at once queue, as in {@link #endCurrentTrip}.
+   */
+  private Optional<Berth> firstFreeBerthAt(Boat boat, UUID dockId) {
+    for (Berth candidate :
+        docks.freeBerthsAt(dockId).stream()
+            .sorted(Comparator.comparingInt(Berth::number))
+            .toList()) {
+      Optional<Berth> locked = docks.lockBerth(candidate.id());
+      if (locked.isEmpty()) {
+        continue;
+      }
+      Berth berth = locked.get();
+      if (berth.inService()
+          && berth.dockId().equals(dockId)
+          && !boats.isBerthTakenByAnotherBoat(berth.id(), boat.id())) {
+        return Optional.of(berth);
+      }
+    }
+    return Optional.empty();
+  }
+
+  /**
+   * BR15, after the commit: the end user is told their abandoned trip ended. The price was already
+   * settled inside {@link #checkAbandoned(UUID)}'s transaction, so only the notice is sent here. A
+   * notice that fails is logged, never thrown: the trip has already ended.
+   */
+  @TransactionalEventListener(fallbackExecution = true)
+  public void onAbandonedTripEnded(AbandonedTripEnded event) {
+    UUID tripId = event.notice().tripId();
+    try {
+      notifier.tripEnded(event.customerId(), event.notice());
+    } catch (RuntimeException e) {
+      LOG.error("Could not tell the end user of trip {} that it ended as abandoned", tripId, e);
+    }
   }
 
   /** BR8: the hold fee of the reservation the trip started from, none without one. */

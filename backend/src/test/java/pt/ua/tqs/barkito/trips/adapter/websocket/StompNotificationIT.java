@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import java.lang.reflect.Type;
 import java.net.URI;
+import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
@@ -28,6 +29,7 @@ import pt.ua.tqs.barkito.accounts.models.Role;
 import pt.ua.tqs.barkito.bdd.DevTokens;
 import pt.ua.tqs.barkito.trips.models.OvertimeWarning;
 import pt.ua.tqs.barkito.trips.models.TripEndReason;
+import pt.ua.tqs.barkito.trips.port.AbandonWarningNotice;
 import pt.ua.tqs.barkito.trips.port.LowBatteryNotice;
 import pt.ua.tqs.barkito.trips.port.LowBatteryNotice.DockAdvice;
 import pt.ua.tqs.barkito.trips.port.OvertimeWarningNotice;
@@ -108,6 +110,25 @@ class StompNotificationIT extends ApiIntegrationTest {
 
     assertThat(notice).isEqualTo(sent);
     assertThat(notice.type()).isEqualTo("TRIP_ENDED");
+  }
+
+  @Test
+  @Requirement("BRK-63")
+  void anEndUserReceivesTheAbandonWarning() throws Exception {
+    String subject = newEndUser();
+    BlockingQueue<AbandonWarningNotice> abandon = new LinkedBlockingQueue<>();
+    listenAs(subject, abandon, AbandonWarningNotice.class);
+    AbandonWarningNotice sent =
+        new AbandonWarningNotice(UUID.randomUUID(), Instant.parse("2026-12-14T10:00:00Z"), 2000);
+
+    AbandonWarningNotice notice = null;
+    for (int attempt = 0; notice == null && attempt < ATTEMPTS; attempt++) {
+      notifier.abandonWarning(subject, sent);
+      notice = abandon.poll(RETRY_MILLIS, TimeUnit.MILLISECONDS);
+    }
+
+    assertThat(notice).isEqualTo(sent);
+    assertThat(notice.type()).isEqualTo("ABANDON_WARNING");
   }
 
   @Test

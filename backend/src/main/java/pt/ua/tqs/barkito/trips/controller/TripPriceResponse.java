@@ -4,8 +4,8 @@ import pt.ua.tqs.barkito.trips.models.TripPrice;
 
 /**
  * The price of an ended trip, shown apart: the unlock fee, the minutes up to the maximum, the
- * overtime minutes past it and the hold fee of its reservation, then the total, in cents (BR8,
- * BR11, BR12).
+ * overtime minutes past it, the hold fee of its reservation and the recovery fee of an abandoned
+ * trip, then the total, in cents (BR8, BR11, BR12, BR15).
  */
 public record TripPriceResponse(
     int unlockCents,
@@ -14,6 +14,7 @@ public record TripPriceResponse(
     int overtimeMinutes,
     int overtimeCents,
     int holdFeeCents,
+    int recoveryFeeCents,
     int totalCents) {
 
   static TripPriceResponse from(TripPrice price) {
@@ -24,6 +25,7 @@ public record TripPriceResponse(
         price.overtimeMinutes(),
         price.overtimeCents(),
         price.holdFeeCents(),
+        price.recoveryFeeCents(),
         price.totalCents());
   }
 }

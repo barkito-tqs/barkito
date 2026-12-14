@@ -38,6 +38,7 @@ import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatTransitionRefusedException;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
+import pt.ua.tqs.barkito.fleet.models.Position;
 import pt.ua.tqs.barkito.fleet.models.ProblemCategory;
 import pt.ua.tqs.barkito.payments.models.DepositDeclinedException;
 import pt.ua.tqs.barkito.payments.models.PaymentGatewayException;
@@ -525,6 +526,21 @@ class TripControllerTest {
     return new PastTrip(trip, "T-01", startDock, endDock);
   }
 
+  /** A STANDARD trip ended abandoned outside a dock, charged its 2000-cent recovery fee (BR15). */
+  private static PastTrip anAbandonedPastTrip() {
+    Trip trip =
+        Trip.start(
+            CUSTOMER,
+            UUID.randomUUID(),
+            BoatType.STANDARD,
+            Instant.parse("2026-12-09T10:00:00Z"),
+            RulesOfUse.DEFAULT.maxTripMinutes(),
+            1);
+    trip.trackPosition(new Position(40.640000, -8.650000), Instant.parse("2026-12-09T10:12:00Z"));
+    trip.endAbandoned(null, TripPrice.NO_HOLD_FEE, 2000);
+    return new PastTrip(trip, "T-01", "Old Market", "University");
+  }
+
   @Test
   @Requirement("BRK-71")
   void listsThePastTripsOfTheUser() throws Exception {
@@ -542,6 +558,20 @@ class TripControllerTest {
         .andExpect(jsonPath("$[0].startedAt").value("2026-12-09T10:00:00Z"))
         .andExpect(jsonPath("$[0].endedAt").value("2026-12-09T10:12:00Z"))
         .andExpect(jsonPath("$[0].price.normalMinutes").value(12))
+        .andExpect(jsonPath("$[0].price.recoveryFeeCents").value(0))
+        .andExpect(jsonPath("$[0].price.totalCents").value(past.trip().priceCents()));
+  }
+
+  @Test
+  @Requirement("BRK-71")
+  void listsAnAbandonedTripWithItsRecoveryFee() throws Exception {
+    PastTrip past = anAbandonedPastTrip();
+    when(trips.pastTrips(CUSTOMER)).thenReturn(List.of(past));
+
+    mockMvc
+        .perform(get("/api/v1/trips").with(as(Role.END_USER, CUSTOMER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].price.recoveryFeeCents").value(2000))
         .andExpect(jsonPath("$[0].price.totalCents").value(past.trip().priceCents()));
   }
 

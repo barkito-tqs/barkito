@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.trips.adapter.websocket;
 
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
+import pt.ua.tqs.barkito.trips.port.AbandonWarningNotice;
 import pt.ua.tqs.barkito.trips.port.LowBatteryNotice;
 import pt.ua.tqs.barkito.trips.port.OvertimeWarningNotice;
 import pt.ua.tqs.barkito.trips.port.TripEndedNotice;
@@ -35,6 +36,11 @@ class StompTripNotifier implements TripNotifier {
 
   @Override
   public void tripEnded(String customerId, TripEndedNotice notice) {
+    messages.convertAndSendToUser(customerId, NOTICES, notice);
+  }
+
+  @Override
+  public void abandonWarning(String customerId, AbandonWarningNotice notice) {
     messages.convertAndSendToUser(customerId, NOTICES, notice);
   }
 }
