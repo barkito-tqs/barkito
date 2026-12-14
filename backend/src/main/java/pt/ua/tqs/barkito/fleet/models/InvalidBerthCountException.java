@@ -1,8 +1,9 @@
-package pt.ua.tqs.barkito.fleet.application;
+package pt.ua.tqs.barkito.fleet.models;
 
-import pt.ua.tqs.barkito.fleet.models.Dock;
-
-/** A request that would leave a dock with fewer than 1 or more than 10 berths (US-04). */
+/**
+ * A request that would leave a dock with fewer than 1 or more than 10 berths (US-04), or with a
+ * berth limit it cannot have (US-27).
+ */
 public class InvalidBerthCountException extends RuntimeException {
 
   private InvalidBerthCountException(String message) {
@@ -24,5 +25,11 @@ public class InvalidBerthCountException extends RuntimeException {
     return new InvalidBerthCountException(
         "%s has %d berths; adding %d would exceed the maximum of %d."
             .formatted(dock.name(), existing, count, Dock.MAX_BERTHS));
+  }
+
+  public static InvalidBerthCountException limitOutOfRange(
+      Dock dock, int limit, int physicalBerths) {
+    return new InvalidBerthCountException(
+        "%s takes from 0 to %d boats; got %d.".formatted(dock.name(), physicalBerths, limit));
   }
 }

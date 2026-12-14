@@ -131,9 +131,13 @@ export function berthsLeftToAdd(dock: Dock): number {
   return Math.max(0, RULES.maxBerthsPerDock - dock.berths);
 }
 
+/**
+ * BR14: how many more boats a dock takes: its berths in service without a boat, and no more than
+ * its berth limit leaves (US-27).
+ */
 export function freeBerths(dock: Dock, boats: Boat[]): number {
   const moored = boats.filter((b) => b.dockId === dock.id && b.state !== 'RETIRED').length;
-  return Math.max(0, dock.berthsInService - moored);
+  return Math.max(0, Math.min(dock.berthLimit, dock.berthsInService) - moored);
 }
 
 function minutesOfDay(date: Date): number {

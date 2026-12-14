@@ -5,7 +5,7 @@ import java.util.UUID;
 import pt.ua.tqs.barkito.fleet.application.DockDetails;
 import pt.ua.tqs.barkito.fleet.models.Dock;
 
-/** A dock with its physical berths and how many of them are in service. */
+/** A dock with its physical berths, how many boats it takes and how many berths are in service. */
 public record DockResponse(
     UUID id,
     String name,
@@ -13,6 +13,7 @@ public record DockResponse(
     double latitude,
     double longitude,
     int berthCount,
+    int berthLimit,
     long berthsInService,
     List<BerthResponse> berths) {
 
@@ -25,6 +26,7 @@ public record DockResponse(
         dock.position().latitude(),
         dock.position().longitude(),
         details.berths().size(),
+        dock.berthLimit(),
         details.berthsInService(),
         details.berths().stream().map(BerthResponse::from).toList());
   }

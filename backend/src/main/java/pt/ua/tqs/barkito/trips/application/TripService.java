@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.trips.application;
 
 import static pt.ua.tqs.barkito.trips.application.TripEndRefusal.BERTH_NOT_IN_SERVICE;
 import static pt.ua.tqs.barkito.trips.application.TripEndRefusal.BERTH_TAKEN;
+import static pt.ua.tqs.barkito.trips.application.TripEndRefusal.DOCK_FULL;
 import static pt.ua.tqs.barkito.trips.application.TripEndRefusal.NOT_MOORED;
 import static pt.ua.tqs.barkito.trips.application.TripEndRefusal.WRONG_DOCK;
 
@@ -23,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
 import pt.ua.tqs.barkito.fleet.application.BoatNotFoundException;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
+import pt.ua.tqs.barkito.fleet.application.DockDetails;
 import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Boat;
@@ -141,11 +143,12 @@ public class TripService {
 
   /**
    * Ends the customer's trip in progress in the berth they chose. BR14: the boat must report being
-   * at a dock, and the berth must be of that dock, in service and free; otherwise nothing changes
-   * and the refusal names the nearest dock with a free berth, measured from the boat, or from the
-   * dock it is at. US-38: with a {@code problem} (and an optional {@code note}) the boat goes to
-   * REPAIR_REQUIRED whatever its charger and battery (BR20), and {@link BoatProblemReported} is
-   * published so its REPAIR ticket gets the report; the price does not change.
+   * at a dock, the berth must be of that dock, in service and free, and the dock below its berth
+   * limit; otherwise nothing changes and the refusal names the nearest dock with a free berth,
+   * measured from the boat, or from the dock it is at. US-38: with a {@code problem} (and an
+   * optional {@code note}) the boat goes to REPAIR_REQUIRED whatever its charger and battery
+   * (BR20), and {@link BoatProblemReported} is published so its REPAIR ticket gets the report; the
+   * price does not change.
    *
    * @throws NoTripInProgressException when the customer has no trip in progress
    * @throws TripEndRefusedException when the berth cannot take the boat
@@ -293,20 +296,32 @@ public class TripService {
     }
   }
 
-  /** BR14: the chosen berth is of the dock the boat is at, in service and free of other boats. */
+  /**
+   * BR14: the chosen berth is of the dock the boat is at, in service and free of other boats, and
+   * the dock is below its berth limit. The dock is locked before anything reads it.
+   */
   private void requireFreeBerthAtTheBoatsDock(Boat boat, UUID berthId) {
     BoatStatus status =
         boat.status().orElseThrow(() -> new TripEndRefusedException(NOT_MOORED, Optional.empty()));
     if (status.dockId() == null) {
       throw refused(NOT_MOORED, status.position());
     }
-    Position from = status.position() != null ? status.position() : dockPosition(status.dockId());
-    Optional<Berth> berth = docks.lockBerth(berthId);
-    if (berth.isEmpty() || !berth.get().dockId().equals(status.dockId())) {
+    Optional<DockDetails> dock = docks.lockDock(status.dockId());
+    Position from =
+        status.position() != null
+            ? status.position()
+            : dock.map(details -> details.dock().position()).orElse(null);
+    Optional<Berth> berth =
+        dock.flatMap(
+            details -> details.berths().stream().filter(b -> b.id().equals(berthId)).findFirst());
+    if (berth.isEmpty()) {
       throw refused(WRONG_DOCK, from);
     }
     if (!berth.get().inService()) {
       throw refused(BERTH_NOT_IN_SERVICE, from);
+    }
+    if (boats.isDockFullForBoat(dock.get().dock(), boat.id())) {
+      throw refused(DOCK_FULL, from);
     }
     if (boats.isBerthTakenByAnotherBoat(berthId, boat.id())) {
       throw refused(BERTH_TAKEN, from);
@@ -316,10 +331,6 @@ public class TripService {
   private TripEndRefusedException refused(TripEndRefusal reason, Position from) {
     return new TripEndRefusedException(
         reason, Optional.ofNullable(from).flatMap(docks::nearestDockWithFreeBerth));
-  }
-
-  private Position dockPosition(UUID dockId) {
-    return docks.findById(dockId).map(details -> details.dock().position()).orElse(null);
   }
 
   private Boat boatOf(Trip trip) {

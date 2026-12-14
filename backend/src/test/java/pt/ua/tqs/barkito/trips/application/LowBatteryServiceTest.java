@@ -56,7 +56,7 @@ class LowBatteryServiceTest {
   private static final Instant NOW = Instant.parse("2026-12-10T10:30:00Z");
   private static final Position ON_THE_CANAL = new Position(40.6405, -8.6538);
   private static final Dock OLD_MARKET =
-      Dock.register("Old Market", "Aveiro", new Position(40.6410, -8.6540));
+      Dock.register("Old Market", "Aveiro", new Position(40.6410, -8.6540), Dock.MAX_BERTHS);
 
   @Mock private TripRepository trips;
   @Mock private DockService docks;

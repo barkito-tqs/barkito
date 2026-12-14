@@ -75,7 +75,11 @@ export function DockDetail() {
         <Stat
           label="Free berths"
           value={freeBerths(dock, boats)}
-          hint={`of ${dock.berthsInService} in service`}
+          hint={
+            dock.berthLimit < dock.berthsInService
+              ? `berth limit of ${dock.berthLimit}`
+              : `of ${dock.berthsInService} in service`
+          }
         />
         <Stat
           label="Berths in service"

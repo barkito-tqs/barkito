@@ -14,7 +14,7 @@ export const NEEDS_ATTENTION: BoatState[] = [
   'RETURN_REQUIRED',
 ];
 
-/** US-04: docks and their berths; each dock opens with its boats. Berths in service are set by the municipality (US-27). */
+/** US-04: docks and their berths; each dock opens with its boats. The municipality sets how many boats each takes (US-27). */
 export function Docks() {
   const docks = useStore((s) => s.docks);
   const boats = useStore((s) => s.boats);
@@ -67,7 +67,8 @@ export function Docks() {
                     <span className="small muted">
                       {d.district} · <span className="num">{moored}</span>{' '}
                       {moored === 1 ? 'boat' : 'boats'} · <span className="num">{free}</span> of{' '}
-                      <span className="num">{d.berthsInService}</span> berths free
+                      <span className="num">{Math.min(d.berthLimit, d.berthsInService)}</span>{' '}
+                      berths free
                     </span>
                   </span>
                   {attention > 0 ? (

@@ -29,11 +29,18 @@ import pt.ua.tqs.barkito.maintenance.repository.FieldTechnicianRepository;
 class FieldTechnicianServiceTest {
 
   private static final Dock OLD_MARKET =
-      new Dock(UUID.randomUUID(), "Old Market", null, new Position(40.641817, -8.66465));
+      new Dock(
+          UUID.randomUUID(),
+          "Old Market",
+          null,
+          new Position(40.641817, -8.66465),
+          Dock.MAX_BERTHS);
   private static final Dock STATION =
-      new Dock(UUID.randomUUID(), "Station", null, new Position(40.63892, -8.6531));
+      new Dock(
+          UUID.randomUUID(), "Station", null, new Position(40.63892, -8.6531), Dock.MAX_BERTHS);
   private static final Dock SALT_QUAY =
-      new Dock(UUID.randomUUID(), "Salt Quay", null, new Position(40.64524, -8.65485));
+      new Dock(
+          UUID.randomUUID(), "Salt Quay", null, new Position(40.64524, -8.65485), Dock.MAX_BERTHS);
 
   private static final FieldTechnician TIAGO =
       new FieldTechnician(UUID.randomUUID(), "dev-technician", "Tiago Ferreira", OLD_MARKET.id());

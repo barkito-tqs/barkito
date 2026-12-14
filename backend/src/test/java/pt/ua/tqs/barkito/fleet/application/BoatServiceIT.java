@@ -10,6 +10,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -25,12 +26,14 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import pt.ua.tqs.barkito.PostgresTestcontainer;
+import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
 import pt.ua.tqs.barkito.fleet.models.BoatTransitionRefusedException;
 import pt.ua.tqs.barkito.fleet.models.BoatType;
 import pt.ua.tqs.barkito.fleet.models.TestDocks;
 import pt.ua.tqs.barkito.fleet.repository.BoatRepository;
+import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 
 /** Boats under concurrent writers: the version makes the writers collide, never overwrite. */
 @SpringBootTest
@@ -44,6 +47,8 @@ class BoatServiceIT {
   @Autowired private BoatService boats;
 
   @Autowired private DockService docks;
+
+  @Autowired private DockRepository dockRepository;
 
   @MockitoSpyBean private BoatRepository boatRepository;
 
@@ -59,6 +64,55 @@ class BoatServiceIT {
 
   private static BoatStatus reading() {
     return new BoatStatus(READING_BATTERY, null, null, true, true, List.of());
+  }
+
+  /** An INACTIVE boat reporting that it is plugged in at the dock, ready to be activated. */
+  private UUID aBoatWaitingAt(DockDetails dock) {
+    String code = "I-" + UUID.randomUUID().toString().substring(0, 8);
+    Boat boat = boats.register(code, BoatType.STANDARD, dock.dock().id());
+    boats.recordStatus(code, new BoatStatus(80, dock.dock().id(), null, true, true, List.of()));
+    return boat.id();
+  }
+
+  /** BR14: different berths, so only the lock on the dock makes the second boat see the first. */
+  @Test
+  @Requirement("BRK-69")
+  void twoBoatsCannotTakeTheLastPlaceOfADock() throws Exception {
+    ExecutorService pool = Executors.newFixedThreadPool(2);
+    try {
+      for (int round = 0; round < ROUNDS; round++) {
+        DockDetails dock = docks.register("Last " + UUID.randomUUID(), null, TestDocks.CANAL, 2);
+        dock.dock().setBerthLimit(1, 2);
+        dockRepository.saveAndFlush(dock.dock());
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Boat>> activations = new ArrayList<>();
+        for (Berth berth : dock.berths()) {
+          UUID boat = aBoatWaitingAt(dock);
+          activations.add(
+              pool.submit(
+                  () -> {
+                    start.await();
+                    return boats.activate(boat, berth.id());
+                  }));
+        }
+        start.countDown();
+
+        int moored = 0;
+        for (Future<Boat> activation : activations) {
+          try {
+            activation.get();
+            moored++;
+          } catch (ExecutionException refused) {
+            assertThat(refused.getCause())
+                .isInstanceOf(BoatTransitionRefusedException.class)
+                .hasMessageContaining("is full");
+          }
+        }
+        assertThat(moored).isEqualTo(1);
+      }
+    } finally {
+      pool.shutdownNow();
+    }
   }
 
   @Test

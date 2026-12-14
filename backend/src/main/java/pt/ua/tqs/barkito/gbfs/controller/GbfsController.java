@@ -151,7 +151,7 @@ public class GbfsController {
                             localized(station.dock().name()),
                             station.dock().position().latitude(),
                             station.dock().position().longitude(),
-                            station.berthsInService()))
+                            station.capacity()))
                 .toList()));
   }
 

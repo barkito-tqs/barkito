@@ -62,7 +62,7 @@ public class GbfsFeedService {
             details ->
                 new StationAvailability(
                     details.dock(),
-                    details.berthsInService(),
+                    details.usableBerths(),
                     free.getOrDefault(details.dock().id(), 0L),
                     everyType(bookable.getOrDefault(details.dock().id(), Map.of()))))
         .toList();

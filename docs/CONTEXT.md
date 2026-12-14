@@ -60,11 +60,15 @@ A numbered place at a dock where one boat moors and charges. Every berth has a c
 _Avoid_: Slot, spot, mooring, bay
 
 **Berth in service**:
-A berth that can take a boat at the end of a trip. The client decides which berths are in service.
+A berth that works and can take a boat. One out of service has failed and takes none, whatever the dock's berth limit.
 _Avoid_: Active berth, enabled berth
 
+**Berth limit**:
+The number of boats the client lets moor at a dock, from 0 (closed) to its physical berths. It closes no berth in particular. At the limit the dock is full, and boats already moored above it stay until they leave.
+_Avoid_: Berths in service (that is the state of each berth), capacity
+
 **Free berth**:
-A berth in service with no boat moored in it.
+A berth in service with no boat moored in it, at a dock below its berth limit. A dock has no more free berths than its limit leaves.
 
 **Plugged in**:
 A moored boat connected to its berth's charger.
