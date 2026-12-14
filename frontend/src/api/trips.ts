@@ -17,8 +17,8 @@ export interface FreeBerth {
 
 /**
  * The price of an ended trip, shown apart: the unlock fee, the minutes up to the maximum, the
- * overtime minutes past it and the hold fee of its reservation, then the total, in cents (BR8,
- * BR11, BR12).
+ * overtime minutes past it, the hold fee of its reservation and the recovery fee of an abandoned
+ * trip, then the total, in cents (BR8, BR11, BR12, BR15).
  */
 export interface ApiTripPrice {
   unlockCents: number;
@@ -27,6 +27,8 @@ export interface ApiTripPrice {
   overtimeMinutes: number;
   overtimeCents: number;
   holdFeeCents: number;
+  /** BR15: charged when an abandoned trip ended outside a dock; 0 when there is none. */
+  recoveryFeeCents: number;
   totalCents: number;
 }
 
