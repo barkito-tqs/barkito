@@ -97,6 +97,9 @@ describe('the client manager follows the business KPIs (US-31)', () => {
     const [, first, second] = screen.getAllByRole('row');
     expect(first).toHaveTextContent('8 Dec – 13 Dec');
     expect(within(second).getAllByText('No data')).toHaveLength(3);
+    // a week cut to one day, and the year of the period, which may cover two
+    expect(within(second).getAllByRole('cell')[0]).toHaveTextContent(/^14 Dec$/);
+    expect(screen.getByText('8 Dec 2026 – 14 Dec 2026 · 4 trips')).toBeInTheDocument();
   });
 
   it('changes the period with the shortcuts and with free dates', async () => {

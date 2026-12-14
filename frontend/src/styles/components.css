@@ -1470,6 +1470,7 @@
   align-items: end;
 }
 .bars li {
+  position: relative;
   height: 100%;
   min-width: 0;
   display: grid;
@@ -1479,13 +1480,9 @@
   gap: var(--space-1);
   font-size: var(--text-xs);
 }
-/* A long period: thin bars that scroll sideways when they no longer fit. */
-.bars-scroll {
-  overflow-x: auto;
-}
+/* A long period, up to a year: the bars share the width, with no room for gaps. */
 .bars-dense {
-  grid-auto-columns: minmax(6px, 1fr);
-  gap: 2px;
+  gap: 0;
 }
 .bars .bar {
   align-self: end;
@@ -1495,6 +1492,7 @@
   background: var(--sky-500);
 }
 .bars-dense .bar {
+  width: 85%;
   border-radius: 2px 2px 0 0;
 }
 .bar-value {
@@ -1507,6 +1505,9 @@
   white-space: nowrap;
 }
 
+.kpi-period .segmented {
+  flex-wrap: wrap;
+}
 .kpi-period .input {
   width: auto;
 }

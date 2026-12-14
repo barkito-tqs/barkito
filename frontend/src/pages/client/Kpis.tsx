@@ -24,9 +24,21 @@ const dayMonth = new Intl.DateTimeFormat('en-GB', {
   month: 'short',
   timeZone: 'UTC',
 });
+const dayMonthYear = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
 const average = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 });
 
 const formatDay = (day: string) => dayMonth.format(Date.parse(day));
+/** A week cut to one day shows that day once. */
+const formatWeek = ({ from, to }: Period) =>
+  from === to ? formatDay(from) : `${formatDay(from)} – ${formatDay(to)}`;
+/** With the year, since a period may cover two. */
+const formatPeriod = ({ from, to }: Period) =>
+  `${dayMonthYear.format(Date.parse(from))} – ${dayMonthYear.format(Date.parse(to))}`;
 const formatHours = (hours: number) => formatDuration(hours * MS_PER_HOUR);
 const percentOrNoData = (ratio: number | null) =>
   ratio === null ? NO_DATA : formatPercent(ratio, 1);
@@ -206,34 +218,32 @@ function TripsPerDay({ kpis }: { kpis: KpisOfPeriod }) {
       <div className="card-head">
         <h2 id="trips-title">Trips per Day</h2>
         <p>
-          {formatDay(kpis.from)} – {formatDay(kpis.to)} · {count(kpis.total.trips, 'trip')}
+          {formatPeriod(kpis)} · {count(kpis.total.trips, 'trip')}
         </p>
       </div>
       {max === 0 ? (
         <Empty icon={<Sailboat aria-hidden="true" />} title="No trips in this period" />
       ) : (
-        <div className="bars-scroll">
-          <ol className={`bars${dense ? ' bars-dense' : ''}`} aria-label="Trips per day">
-            {days.map((d, i) => (
-              <li key={d.day} title={`${formatDay(d.day)}: ${count(d.trips, 'trip')}`}>
-                <span className="visually-hidden">
-                  {formatDay(d.day)}: {count(d.trips, 'trip')}
-                </span>
-                <span className="bar-value num" aria-hidden="true">
-                  {dense ? '' : d.trips}
-                </span>
-                <span
-                  className="bar"
-                  style={{ height: `${(d.trips / max) * 100}%` }}
-                  aria-hidden="true"
-                />
-                <span className="bar-label" aria-hidden="true">
-                  {i % labelEvery === 0 ? formatDay(d.day) : ''}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </div>
+        <ol className={`bars${dense ? ' bars-dense' : ''}`} aria-label="Trips per day">
+          {days.map((d, i) => (
+            <li key={d.day} title={`${formatDay(d.day)}: ${count(d.trips, 'trip')}`}>
+              <span className="visually-hidden">
+                {formatDay(d.day)}: {count(d.trips, 'trip')}
+              </span>
+              <span className="bar-value num" aria-hidden="true">
+                {dense ? '' : d.trips}
+              </span>
+              <span
+                className="bar"
+                style={{ height: `${(d.trips / max) * 100}%` }}
+                aria-hidden="true"
+              />
+              <span className="bar-label" aria-hidden="true">
+                {i % labelEvery === 0 ? formatDay(d.day) : ''}
+              </span>
+            </li>
+          ))}
+        </ol>
       )}
     </section>
   );
@@ -267,9 +277,7 @@ function Weeks({ weeks }: { weeks: KpiSummary[] }) {
         <tbody>
           {weeks.map((week) => (
             <tr key={week.from}>
-              <td data-label="Week">
-                {formatDay(week.from)} – {formatDay(week.to)}
-              </td>
+              <td data-label="Week">{formatWeek(week)}</td>
               <td data-label="Utilisation" className="num">
                 {percentOrNoData(week.utilisation)}
               </td>
