@@ -16,8 +16,8 @@ import pt.ua.tqs.barkito.fleet.repository.DockRepository;
 
 /**
  * Development data: the six docks of Ria Nova that the web UI also uses, with the same fixed ids
- * (frontend/src/api/mockData.ts). Berths out of service are stored as they are, since changing them
- * is the municipality's job (US-27).
+ * (frontend/src/api/mockData.ts). Every dock takes as many boats as it has berths (US-27); berths
+ * out of service stay so.
  */
 @Component
 @Profile({"dev", "demo"})
@@ -106,7 +106,11 @@ public class DevDockSeeder implements ApplicationRunner {
       }
       docks.save(
           new Dock(
-              id, seed.name(), seed.district(), new Position(seed.latitude(), seed.longitude())));
+              id,
+              seed.name(),
+              seed.district(),
+              new Position(seed.latitude(), seed.longitude()),
+              seed.berths()));
       for (int number = 1; number <= seed.berths(); number++) {
         berths.save(new Berth(UUID.randomUUID(), id, number, number <= seed.inService()));
       }

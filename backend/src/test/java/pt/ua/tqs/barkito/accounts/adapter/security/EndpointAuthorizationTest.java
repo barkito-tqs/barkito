@@ -35,9 +35,11 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.accounts.models.Role;
 import pt.ua.tqs.barkito.fleet.application.AvailableBoatService;
+import pt.ua.tqs.barkito.fleet.application.BerthLimitService;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.controller.AvailableBoatController;
+import pt.ua.tqs.barkito.fleet.controller.BerthLimitController;
 import pt.ua.tqs.barkito.fleet.controller.BoatController;
 import pt.ua.tqs.barkito.fleet.controller.DockController;
 import pt.ua.tqs.barkito.fleet.models.Boat;
@@ -89,7 +91,8 @@ import pt.ua.tqs.barkito.trips.models.Trip;
   ReservationController.class,
   TripController.class,
   RulesOfUseController.class,
-  SlaDeadlineController.class
+  SlaDeadlineController.class,
+  BerthLimitController.class
 })
 @Import(SecuredWebMvcTestConfig.class)
 @Requirement("BRK-41")
@@ -140,6 +143,8 @@ class EndpointAuthorizationTest {
     new Endpoint(HttpMethod.PUT, "/api/v1/rules-of-use", Role.CLIENT_MANAGER),
     new Endpoint(HttpMethod.GET, "/api/v1/sla-deadlines", Role.CLIENT_MANAGER),
     new Endpoint(HttpMethod.PUT, "/api/v1/sla-deadlines", Role.CLIENT_MANAGER),
+    new Endpoint(HttpMethod.GET, "/api/v1/docks/berth-limits", Role.CLIENT_MANAGER),
+    new Endpoint(HttpMethod.PUT, "/api/v1/docks/" + ID + "/berth-limit", Role.CLIENT_MANAGER),
   };
 
   @Autowired private MockMvc mockMvc;
@@ -149,6 +154,8 @@ class EndpointAuthorizationTest {
   @MockitoBean private AvailableBoatService availableBoatService;
 
   @MockitoBean private DockService dockService;
+
+  @MockitoBean private BerthLimitService berthLimitService;
 
   @MockitoBean private TicketService ticketService;
 

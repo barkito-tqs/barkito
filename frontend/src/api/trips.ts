@@ -64,7 +64,7 @@ interface FreeBerthsResponse {
   freeBerths: number;
 }
 
-/** A dock and how many of its berths in service are free, placed on the canal map (BR14). */
+/** A dock and how many boats it can still take, placed on the canal map (BR14). */
 export interface DockFreeBerths extends FreeBerthsResponse {
   x: number;
   y: number;
@@ -129,7 +129,8 @@ export function endCurrentTrip(berthId: string, problem?: ReportedProblem): Prom
 }
 
 /** BR14: why the trip cannot end in the chosen berth. */
-export type TripEndReason = 'NOT_MOORED' | 'WRONG_DOCK' | 'BERTH_NOT_IN_SERVICE' | 'BERTH_TAKEN';
+export type TripEndReason =
+  'NOT_MOORED' | 'WRONG_DOCK' | 'BERTH_NOT_IN_SERVICE' | 'DOCK_FULL' | 'BERTH_TAKEN';
 
 /** The nearest dock with a free berth, measured from the boat. */
 export interface NearestDock {

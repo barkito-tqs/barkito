@@ -22,6 +22,7 @@ const FISH_MARKET: DockResponse = {
   latitude: 40.641817,
   longitude: -8.66465,
   berthCount: 2,
+  berthLimit: 2,
   berthsInService: 2,
   berths: [
     { id: 'be000000-0000-4000-8000-000000000001', number: 1, inService: true },

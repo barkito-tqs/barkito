@@ -68,7 +68,12 @@ class SecurityConfig {
                     // US-25: the Field Technician picks the berth a towed boat is moored in
                     .requestMatchers(HttpMethod.GET, "/api/v1/docks/*/free-berths")
                     .hasAnyRole(Role.OPERATOR.name(), Role.TECHNICIAN.name())
-                    // US-04: registering and reading docks; after the end-user rule above
+                    // US-27: the client manager sets how many boats each dock takes
+                    .requestMatchers(HttpMethod.GET, "/api/v1/docks/berth-limits")
+                    .hasRole(Role.CLIENT_MANAGER.name())
+                    .requestMatchers(HttpMethod.PUT, "/api/v1/docks/*/berth-limit")
+                    .hasRole(Role.CLIENT_MANAGER.name())
+                    // US-04: registering and reading docks; after the narrower rules above
                     .requestMatchers("/api/v1/docks/**")
                     .hasRole(Role.OPERATOR.name())
                     // US-10: the end user reserves a boat

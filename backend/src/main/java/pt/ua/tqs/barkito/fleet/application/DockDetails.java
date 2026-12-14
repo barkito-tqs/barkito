@@ -14,4 +14,9 @@ public record DockDetails(Dock dock, List<Berth> berths) {
   public long berthsInService() {
     return berths.stream().filter(Berth::inService).count();
   }
+
+  /** How many boats can be moored at the dock at once: its limit, or fewer when berths failed. */
+  public long usableBerths() {
+    return Math.min(dock.berthLimit(), berthsInService());
+  }
 }

@@ -141,7 +141,8 @@ public class EndTripSteps {
                 UUID.randomUUID(),
                 name + " #" + UUID.randomUUID().toString().substring(0, 8),
                 null,
-                new Position(latitude, longitude)));
+                new Position(latitude, longitude),
+                inService + outOfService));
     addBerths(name, dock, inService, outOfService);
   }
 

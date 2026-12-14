@@ -64,7 +64,7 @@ public class DockController {
 
   @Operation(
       summary = "List the free berths of each dock",
-      description = "US-13, BR14: every dock, by name, with how many berths in service are free.")
+      description = "US-13, BR14: every dock, by name, with how many boats it can still take.")
   @GetMapping("/free-berths")
   public List<FreeBerthsResponse> freeBerths() {
     return dockService.freeBerthsPerDock().stream().map(FreeBerthsResponse::from).toList();
@@ -74,7 +74,7 @@ public class DockController {
       summary = "List the free berths of a dock",
       description =
           "US-05, BR19: the berths in service with no boat moored in them, by number, to choose"
-              + " where a boat is activated.")
+              + " where a boat is activated. Empty when the dock is at its berth limit (BR14).")
   @GetMapping("/{id}/free-berths")
   public List<BerthResponse> freeBerthsOf(@PathVariable UUID id) {
     return dockService.freeBerthsAt(id).stream().map(BerthResponse::from).toList();

@@ -70,9 +70,15 @@ class TicketServiceTest {
   private static final Instant TEN_AM = Instant.parse("2026-11-26T10:00:00Z");
 
   private static final Dock OLD_MARKET =
-      new Dock(UUID.randomUUID(), "Old Market", null, new Position(40.641817, -8.66465));
+      new Dock(
+          UUID.randomUUID(),
+          "Old Market",
+          null,
+          new Position(40.641817, -8.66465),
+          Dock.MAX_BERTHS);
   private static final Dock UNIVERSITY =
-      new Dock(UUID.randomUUID(), "University", null, new Position(40.643923, -8.6412));
+      new Dock(
+          UUID.randomUUID(), "University", null, new Position(40.643923, -8.6412), Dock.MAX_BERTHS);
   private static final Berth MARKET_BERTH = Berth.create(OLD_MARKET.id(), 1);
 
   private static final FieldTechnician TIAGO =

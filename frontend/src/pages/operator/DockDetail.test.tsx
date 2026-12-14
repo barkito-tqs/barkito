@@ -12,6 +12,7 @@ const OLD_MARKET: DockResponse = {
   latitude: 40.6405,
   longitude: -8.6538,
   berthCount: 2,
+  berthLimit: 2,
   berthsInService: 2,
   berths: [
     { id: 'berth-1', number: 1, inService: true },
