@@ -2,7 +2,7 @@
 
 Who implements each user story of the backlog (`docs/barkito-backlog.md`). Each story is assigned to its owner in Jira; the key in brackets is the Jira story (BRK-<n>). Stories are grouped by module, so each member owns one area of the code and the stories that depend on each other stay with the same person. Every story still needs a review by another member before it is merged (QA Manual 4.1).
 
-The backlog has 39 stories and 100 points; US-33 and US-34 (4 points) are out of scope, so 37 stories and 96 points remain and each member gets between 18 and 28.
+The backlog has 40 stories and 102 points; US-33 and US-34 (4 points) are out of scope, so 38 stories and 98 points remain and each member gets between 18 and 28.
 
 ## Split by member
 
