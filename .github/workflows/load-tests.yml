@@ -1,0 +1,84 @@
+name: Load tests
+
+# BRK-1266: the SLOs of the Product Specification (4.2) and the other load test types, with k6,
+# against the whole system started clean with Compose (docs/qa/load-tests.md). By hand, and every
+# night on develop (the default branch); not on pull requests, since a run takes about 25 minutes
+# and GitHub's runners vary too much for latency gates.
+on:
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: "How long SLO1 and SLO2 keep their users busy, and the stress test holds its peak"
+        default: "2m"
+      soak:
+        description: "Also run the soak test (30 minutes of the SLO2 load)"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "0 3 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-tests
+  cancel-in-progress: false
+
+jobs:
+  load:
+    name: Smoke, SLOs, stress, spike and soak
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      # The boats stay at their dock and every lock and unlock succeeds: a trip can end at once.
+      BARKITO_MQTT_ENABLED: "false"
+      K6_IMAGE: grafana/k6:2.4.0
+      DURATION: ${{ inputs.duration || '2m' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Start the system
+        run: docker compose up --detach --build --wait --wait-timeout 600
+
+      # When one user cannot make one trip, the heavy runs would only fail for the same reason.
+      - name: Smoke test
+        id: smoke
+        run: ./load-tests/run.sh smoke
+
+      - name: SLO1, finding boats
+        if: (success() || failure()) && steps.smoke.outcome == 'success'
+        run: ./load-tests/run.sh slo1-find-boats
+
+      - name: SLO2, the trip loop
+        if: (success() || failure()) && steps.smoke.outcome == 'success'
+        run: ./load-tests/run.sh slo2-trip-loop
+
+      - name: SLO4, a boat is never reserved twice
+        if: (success() || failure()) && steps.smoke.outcome == 'success'
+        run: ./load-tests/run.sh slo4-same-boat
+
+      - name: Stress test, three times the SLO load
+        if: (success() || failure()) && steps.smoke.outcome == 'success'
+        run: ./load-tests/run.sh stress
+
+      - name: Spike test, 300 users within 10 s
+        if: (success() || failure()) && steps.smoke.outcome == 'success'
+        run: ./load-tests/run.sh spike
+
+      - name: Soak test, the SLO2 load for 30 minutes
+        if: (success() || failure()) && steps.smoke.outcome == 'success' && inputs.soak
+        run: ./load-tests/run.sh soak
+
+      - name: Logs of the system
+        if: failure() || cancelled()
+        run: |
+          mkdir -p load-tests/results
+          docker compose logs --no-color > load-tests/results/compose-logs.txt
+
+      - name: Keep the k6 summaries
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: load-test-results
+          path: load-tests/results/
+          retention-days: 30

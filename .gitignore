@@ -46,3 +46,6 @@ playwright-report/
 # OS
 .DS_Store
 Thumbs.db
+
+# k6 summaries (load-tests/run.sh)
+load-tests/results/
