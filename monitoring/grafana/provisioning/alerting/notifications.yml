@@ -1,0 +1,7 @@
+apiVersion: 1
+
+# BRK-1265: locally there is no contact point, so the SLO alerts only show in
+# Grafana (Alerting -> Alert rules). The deployment mounts
+# monitoring/grafana/notifications/discord.yml over this file
+# (docker-compose.deploy.yml). The file must exist: Docker cannot create the
+# target of that bind mount inside the read-only provisioning mount.

@@ -1,0 +1,159 @@
+apiVersion: 1
+
+# BRK-1265: alert rules for the SLOs of Product Specification 4.2.
+# Sources of the numbers below:
+#   - Bounds and quantile (0.3 s, 0.5 s, 1 %, 2 s, p95): Product Specification 4.2.
+#   - Windows: Robust Perception, "What range should I use with rate()?", and
+#     Google SRE Workbook, "Alerting on SLOs".
+
+groups:
+  - orgId: 1
+    name: slo
+    folder: Barkito
+    # BRK-1265: 1m is about four new 15 s scrapes per evaluation; faster brings no new data.
+    interval: 1m
+    rules:
+      - uid: slo1-find-boats-latency
+        title: SLO1 find boats p95 latency
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              # BRK-1265: twice the 5m rate window, so the instant query always has enough samples.
+              from: 600
+              to: 0
+            model:
+              refId: A
+              # BRK-1265: 0.95 is p95 (Product Specification 4.2); [5m] is at least 4x the 15 s scrape interval.
+              expr: 'histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{method="GET", uri="/api/v1/docks/{dockId}/boats"}[5m])))'
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    # BRK-1265: 0.3 s, Product Specification 4.2 (SLO1)
+                    params: [0.3]
+        # BRK-1265: no traffic is not a broken SLO, but a broken query must be visible.
+        noDataState: OK
+        execErrState: Error
+        # BRK-1265: pending period equal to the 5m window, so one spike does not fire (SRE Workbook, figure 5-3).
+        for: 5m
+        labels:
+          slo: SLO1
+        annotations:
+          summary: 'SLO1 broken: p95 latency of finding boats above 300 ms'
+          description: 'p95 latency of {{ $labels.uri }} is {{ $values.A }} s, above the 0.3 s bound of SLO1.'
+      - uid: slo2-trip-loop-latency
+        title: SLO2 trip loop p95 latency
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              # BRK-1265: twice the 5m rate window, so the instant query always has enough samples.
+              from: 600
+              to: 0
+            model:
+              refId: A
+              # BRK-1265: 0.95 is p95 (Product Specification 4.2); [5m] is at least 4x the 15 s scrape interval.
+              expr: 'histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{method="POST", uri=~"/api/v1/reservations|/api/v1/trips|/api/v1/trips/current/end"}[5m])))'
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    # BRK-1265: 0.5 s, Product Specification 4.2 (SLO2)
+                    params: [0.5]
+        # BRK-1265: no traffic is not a broken SLO, but a broken query must be visible.
+        noDataState: OK
+        execErrState: Error
+        # BRK-1265: pending period equal to the 5m window, so one spike does not fire (SRE Workbook, figure 5-3).
+        for: 5m
+        labels:
+          slo: SLO2
+        annotations:
+          summary: 'SLO2 broken: p95 latency of the trip loop above 500 ms'
+          description: 'p95 latency of {{ $labels.uri }} is {{ $values.A }} s, above the 0.5 s bound of SLO2.'
+      - uid: slo2-trip-loop-errors
+        title: SLO2 trip loop error rate
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              # BRK-1265: twice the 5m rate window, so the instant query always has enough samples.
+              from: 600
+              to: 0
+            model:
+              refId: A
+              # BRK-1265: [5m] is at least 4x the 15 s scrape interval.
+              expr: 'sum by (uri) (rate(http_server_requests_seconds_count{method="POST", uri=~"/api/v1/reservations|/api/v1/trips|/api/v1/trips/current/end", outcome="SERVER_ERROR"}[5m])) / sum by (uri) (rate(http_server_requests_seconds_count{method="POST", uri=~"/api/v1/reservations|/api/v1/trips|/api/v1/trips/current/end"}[5m]))'
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    # BRK-1265: 1 %, Product Specification 4.2 (SLO2); only 5xx counts, 4xx (e.g. 409) is not an error
+                    params: [0.01]
+        # BRK-1265: no traffic is not a broken SLO, but a broken query must be visible.
+        noDataState: OK
+        execErrState: Error
+        # BRK-1265: pending period equal to the 5m window, so one spike does not fire (SRE Workbook, figure 5-3).
+        for: 5m
+        labels:
+          slo: SLO2
+        annotations:
+          summary: 'SLO2 broken: error rate of the trip loop above 1 %'
+          description: 'Share of server errors on {{ $labels.uri }} is {{ $values.A }}, above the 0.01 bound of SLO2.'
+      - uid: slo3-telemetry-lag
+        title: SLO3 telemetry lag p95
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              # BRK-1265: twice the 5m rate window, so the instant query always has enough samples.
+              from: 600
+              to: 0
+            model:
+              refId: A
+              # BRK-1265: 0.95 is p95 (Product Specification 4.2); [5m] is at least 4x the 15 s scrape interval.
+              expr: 'histogram_quantile(0.95, sum by (le) (rate(barkito_telemetry_lag_seconds_bucket[5m])))'
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    # BRK-1265: 2 s, Product Specification 4.2 (SLO3)
+                    params: [2]
+        # BRK-1265: no traffic is not a broken SLO, but a broken query must be visible.
+        noDataState: OK
+        execErrState: Error
+        # BRK-1265: pending period equal to the 5m window, so one spike does not fire (SRE Workbook, figure 5-3).
+        for: 5m
+        labels:
+          slo: SLO3
+        annotations:
+          summary: 'SLO3 broken: p95 telemetry lag above 2 s'
+          description: 'p95 telemetry lag is {{ $values.A }} s, above the 2 s bound of SLO3.'
