@@ -26,7 +26,7 @@ docker compose down            # stop and remove the containers
 | Grafana | <http://localhost:3000/grafana/> (admin / admin; dashboard *Barkito backend*) |
 | Prometheus | <http://localhost:9090> |
 
-`docker compose up` also starts Keycloak (the `keycloak` service, port 8180), PostgreSQL (the `db` service, port 5432), Prometheus (the `prometheus` service, port 9090 on localhost) and Grafana (the `grafana` service, reached only through the web at `/grafana/`). The backend creates its tables with Flyway migrations on start, and the data lives in the `barkito-db` volume, so it survives `docker compose restart` and `docker compose down`. `docker compose down -v` deletes the volumes and with them all data, including the Prometheus samples (`barkito-prometheus`).
+`docker compose up` also starts Keycloak (the `keycloak` service, port 8180), PostgreSQL (the `db` service, port 5432), Prometheus (the `prometheus` service, port 9090 on localhost) and Grafana (the `grafana` service, reached only through the web at `/grafana/`). Grafana also provisions the SLO alert rules (folder *Barkito*, Alerting → Alert rules), which fire when SLO1–SLO3 are broken; in the deployment they are also posted to the team's Discord channel. The backend creates its tables with Flyway migrations on start, and the data lives in the `barkito-db` volume, so it survives `docker compose restart` and `docker compose down`. `docker compose down -v` deletes the volumes and with them all data, including the Prometheus samples (`barkito-prometheus`).
 
 ### Sign in and test users
 

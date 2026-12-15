@@ -33,6 +33,12 @@ services:
       GF_SERVER_ROOT_URL: ${BARKITO_PUBLIC_URL:-https://deti-tqs-03.ua.pt}/grafana/
       # The deployment serves HTTPS only.
       GF_SECURITY_COOKIE_SECURE: "true"
+      # BRK-1265: the SLO alerts are posted to the team's Discord channel. An empty URL would make
+      # Grafana skip all alerting provisioning, the rules included, so the deploy refuses it.
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:?set DISCORD_WEBHOOK_URL in the deployment env file}
+    volumes:
+      # BRK-1265: the Discord contact point replaces the local, empty notifications file.
+      - ./monitoring/grafana/notifications/discord.yml:/etc/grafana/provisioning/alerting/notifications.yml:ro
 
   # No volume and no external database. Each deploy recreates the container, which imports
   # the realm from the JSON again, so the registered accounts do not survive a deploy (BRK-1299).
