@@ -12,6 +12,7 @@ import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.RequestDispatcher;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -63,6 +64,11 @@ import pt.ua.tqs.barkito.payments.controller.PaymentMethodController;
 import pt.ua.tqs.barkito.payments.models.CardSetup;
 import pt.ua.tqs.barkito.payments.models.CardSummary;
 import pt.ua.tqs.barkito.payments.models.SetupMode;
+import pt.ua.tqs.barkito.reporting.application.KpiService;
+import pt.ua.tqs.barkito.reporting.controller.KpiController;
+import pt.ua.tqs.barkito.reporting.models.KpiPeriod;
+import pt.ua.tqs.barkito.reporting.models.KpiSummary;
+import pt.ua.tqs.barkito.reporting.models.ServiceKpis;
 import pt.ua.tqs.barkito.rules.application.RulesService;
 import pt.ua.tqs.barkito.rules.controller.RulesOfUseController;
 import pt.ua.tqs.barkito.rules.models.RulesOfUse;
@@ -92,7 +98,8 @@ import pt.ua.tqs.barkito.trips.models.Trip;
   TripController.class,
   RulesOfUseController.class,
   SlaDeadlineController.class,
-  BerthLimitController.class
+  BerthLimitController.class,
+  KpiController.class
 })
 @Import(SecuredWebMvcTestConfig.class)
 @Requirement("BRK-41")
@@ -143,6 +150,7 @@ class EndpointAuthorizationTest {
     new Endpoint(HttpMethod.PUT, "/api/v1/rules-of-use", Role.CLIENT_MANAGER),
     new Endpoint(HttpMethod.GET, "/api/v1/sla-deadlines", Role.CLIENT_MANAGER),
     new Endpoint(HttpMethod.PUT, "/api/v1/sla-deadlines", Role.CLIENT_MANAGER),
+    new Endpoint(HttpMethod.GET, "/api/v1/kpis?from=2026-11-01&to=2026-11-30", Role.CLIENT_MANAGER),
     new Endpoint(HttpMethod.GET, "/api/v1/docks/berth-limits", Role.CLIENT_MANAGER),
     new Endpoint(HttpMethod.PUT, "/api/v1/docks/" + ID + "/berth-limit", Role.CLIENT_MANAGER),
   };
@@ -175,6 +183,8 @@ class EndpointAuthorizationTest {
   @MockitoBean private SlaService slaService;
 
   @MockitoBean private GbfsFeedService gbfsFeedService;
+
+  @MockitoBean private KpiService kpiService;
 
   private record Endpoint(HttpMethod method, String path, Set<Role> allowed) {
 
@@ -233,6 +243,15 @@ class EndpointAuthorizationTest {
     when(rulesService.current()).thenReturn(RulesOfUse.DEFAULT);
     when(slaService.current()).thenReturn(SlaDeadlines.DEFAULT);
     when(gbfsFeedService.now()).thenReturn(Instant.EPOCH);
+    KpiPeriod november = new KpiPeriod(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30));
+    when(kpiService.kpis(any(), any()))
+        .thenReturn(
+            new ServiceKpis(
+                new KpiSummary(november, 0, 0, null, 0, 0, null, 0, null),
+                List.of(),
+                List.of(),
+                0,
+                0));
   }
 
   @ParameterizedTest

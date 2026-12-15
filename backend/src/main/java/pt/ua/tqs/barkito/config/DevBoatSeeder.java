@@ -51,12 +51,17 @@ public class DevBoatSeeder implements ApplicationRunner {
       List<Berth> free =
           docks.findById(dockId).orElseThrow().berths().stream().filter(Berth::inService).toList();
       for (int i = 0; i < TYPES_PER_DOCK.size(); i++) {
-        String code = "BK-%03d".formatted(++number);
+        String code = codeOf(++number);
         if (!existing.contains(code)) {
           seed(code, TYPES_PER_DOCK.get(i), dockId, free.get(i));
         }
       }
     }
+  }
+
+  /** The code of the n-th seeded boat, counting from 1. */
+  static String codeOf(int number) {
+    return "BK-%03d".formatted(number);
   }
 
   private void seed(String code, BoatType type, UUID dockId, Berth berth) {

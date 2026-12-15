@@ -1,6 +1,7 @@
 package pt.ua.tqs.barkito.maintenance.application;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -86,6 +87,19 @@ public class TicketService {
     this.rulesOfUse = rulesOfUse;
     this.clock = clock;
     this.events = events;
+  }
+
+  /** US-31: the tickets whose SLA deadline is from {@code start} until before {@code end}. */
+  @Transactional(readOnly = true)
+  public List<Ticket> ticketsDueBetween(Instant start, Instant end) {
+    return tickets.findByDueAtGreaterThanEqualAndDueAtLessThan(start, end);
+  }
+
+  /** US-31: the REPAIR tickets closed from {@code start} until before {@code end}. */
+  @Transactional(readOnly = true)
+  public List<Ticket> repairsClosedBetween(Instant start, Instant end) {
+    return tickets.findByTypeAndClosedAtGreaterThanEqualAndClosedAtLessThan(
+        TicketType.REPAIR, start, end);
   }
 
   /**
