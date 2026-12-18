@@ -29,7 +29,8 @@ public class PrometheusMetricsSource implements MetricsSource {
   private static final String SUCCESS = "success";
   private static final String NAN = "NaN";
   private static final String POSITIVE_INFINITY = "+Inf";
-  private static final String UNAVAILABLE = "The metrics store cannot be reached.";
+  private static final String UNAVAILABLE =
+      "The metrics store cannot be reached. Try again in a moment.";
 
   private static final String ALL_SELECTOR = "uri=~\"/api/.*\"";
   private static final String FIND_BOATS_SELECTOR =

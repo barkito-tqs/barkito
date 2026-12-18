@@ -16,7 +16,8 @@ import pt.ua.tqs.barkito.reporting.port.MetricsSource;
  */
 public class StubMetricsSource implements MetricsSource {
 
-  private static final String UNAVAILABLE = "The metrics store cannot be reached.";
+  private static final String UNAVAILABLE =
+      "The metrics store cannot be reached. Try again in a moment.";
 
   private final Map<ApiScope, Double> latencies = new EnumMap<>(ApiScope.class);
   private final Map<ApiScope, Double> errorRates = new EnumMap<>(ApiScope.class);
