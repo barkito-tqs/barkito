@@ -22,6 +22,8 @@
 		<cucumber.version>8.1.0</cucumber.version>
 		<!-- Spring Boot 4 no longer manages REST Assured -->
 		<rest-assured.version>6.3.0</rest-assured.version>
+		<!-- BRK-74: stubs the Prometheus query API for the adapter IT -->
+		<wiremock.version>3.13.3</wiremock.version>
 		<archunit.version>1.5.1</archunit.version>
 		<!-- BRK-1690: JUnit XML with the story each test covers (@Requirement), imported into Xray; 1.x is for JUnit 6 -->
 		<xray-junit-extensions.version>1.1.0</xray-junit-extensions.version>
@@ -153,6 +155,13 @@
 			<groupId>io.rest-assured</groupId>
 			<artifactId>rest-assured</artifactId>
 			<version>${rest-assured.version}</version>
+			<scope>test</scope>
+		</dependency>
+		<!-- BRK-74: stubs the Prometheus query API for the adapter IT; shaded to avoid Jetty clashes -->
+		<dependency>
+			<groupId>org.wiremock</groupId>
+			<artifactId>wiremock-standalone</artifactId>
+			<version>${wiremock.version}</version>
 			<scope>test</scope>
 		</dependency>
 		<!-- Acceptance criteria as Gherkin scenarios (T1) -->

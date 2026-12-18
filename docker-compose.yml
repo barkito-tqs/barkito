@@ -23,6 +23,8 @@ services:
       # BRK-1266: the load tests set it to false, so the boats stay at their dock (docs/qa/load-tests.md).
       BARKITO_MQTT_ENABLED: ${BARKITO_MQTT_ENABLED:-true}
       BARKITO_MQTT_URI: tcp://broker:1883
+      # BRK-74: the technical metrics are read from Prometheus's query API inside the network
+      BARKITO_METRICS_PROMETHEUS_URL: http://prometheus:9090
     depends_on:
       db:
         condition: service_healthy
