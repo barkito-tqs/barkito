@@ -27,14 +27,14 @@ Sign-in and registration go through Keycloak (`keycloak-js`, authorization code 
 
 ## Screens and stories
 
-| Role             | Screen                                                   | Stories                           |
-| ---------------- | -------------------------------------------------------- | --------------------------------- |
-| End user         | Boats, with the floating Scan to Unlock button           | US-09, US-10                      |
-| End user         | Unlock (QR code or the code below it)                    | US-12                             |
-| End user         | My trip                                                  | US-08, US-11, US-13, US-20, US-38 |
-| End user         | History, Wallet                                          | US-29, US-16                      |
-| Operator         | Fleet (5 per page), boat page with confirmed actions     | US-03, US-05 to US-07, US-30      |
-| Operator         | Docks, dock page with its boats                          | US-04, US-30                      |
-| Operator         | Tickets, Technicians (changes saved and confirmed)       | US-21, US-23, US-24, US-39        |
-| Field Technician | My tickets, ticket page                                  | US-22, US-25                      |
-| Client manager   | KPIs, Rules of use, Berths (changes saved and confirmed) | US-26 to US-28, US-31, US-32      |
+| Role             | Screen                                                                      | Stories                           |
+| ---------------- | --------------------------------------------------------------------------- | --------------------------------- |
+| End user         | Boats, with the floating Scan to Unlock button                              | US-09, US-10                      |
+| End user         | Unlock (QR code or the code below it)                                       | US-12                             |
+| End user         | My trip                                                                     | US-08, US-11, US-13, US-20, US-38 |
+| End user         | History, Wallet                                                             | US-29, US-16                      |
+| Operator         | Fleet (5 per page), boat page with confirmed actions                        | US-03, US-05 to US-07, US-30      |
+| Operator         | Docks, dock page with its boats                                             | US-04, US-30                      |
+| Operator         | Tickets, Technicians (changes saved and confirmed)                          | US-21, US-23, US-24, US-39        |
+| Field Technician | My tickets, ticket page                                                     | US-22, US-25                      |
+| Client manager   | KPIs, Technical metrics, Rules of use, Berths (changes saved and confirmed) | US-26 to US-28, US-31, US-32      |

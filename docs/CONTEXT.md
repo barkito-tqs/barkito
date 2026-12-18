@@ -228,6 +228,10 @@ The KPI of demand. A trip counts on the day it starts.
 The KPI of how long repairs take: the average time from opening to closing the `REPAIR` tickets closed in the period, in operating hours. A ticket closed because its boat was retired counts.
 _Avoid_: MTTR, downtime
 
+**Technical metric**:
+A KPI of how the platform runs, read from the metrics store over the last hour, 24 hours or 7 days: API latency (p95), API error rate (server errors over all requests) and telemetry lag (p95). The ones an SLO bounds are met only when strictly under the bound.
+_Avoid_: Monitoring data, stats
+
 ## Extensions (after the MVP)
 
 **Points**:

@@ -65,10 +65,15 @@ import pt.ua.tqs.barkito.payments.models.CardSetup;
 import pt.ua.tqs.barkito.payments.models.CardSummary;
 import pt.ua.tqs.barkito.payments.models.SetupMode;
 import pt.ua.tqs.barkito.reporting.application.KpiService;
+import pt.ua.tqs.barkito.reporting.application.TechnicalMetricsService;
 import pt.ua.tqs.barkito.reporting.controller.KpiController;
+import pt.ua.tqs.barkito.reporting.controller.TechnicalMetricsController;
 import pt.ua.tqs.barkito.reporting.models.KpiPeriod;
 import pt.ua.tqs.barkito.reporting.models.KpiSummary;
+import pt.ua.tqs.barkito.reporting.models.MetricsWindow;
 import pt.ua.tqs.barkito.reporting.models.ServiceKpis;
+import pt.ua.tqs.barkito.reporting.models.TechnicalMetric;
+import pt.ua.tqs.barkito.reporting.models.TechnicalMetrics;
 import pt.ua.tqs.barkito.rules.application.RulesService;
 import pt.ua.tqs.barkito.rules.controller.RulesOfUseController;
 import pt.ua.tqs.barkito.rules.models.RulesOfUse;
@@ -99,7 +104,8 @@ import pt.ua.tqs.barkito.trips.models.Trip;
   RulesOfUseController.class,
   SlaDeadlineController.class,
   BerthLimitController.class,
-  KpiController.class
+  KpiController.class,
+  TechnicalMetricsController.class
 })
 @Import(SecuredWebMvcTestConfig.class)
 @Requirement("BRK-41")
@@ -151,6 +157,7 @@ class EndpointAuthorizationTest {
     new Endpoint(HttpMethod.GET, "/api/v1/sla-deadlines", Role.CLIENT_MANAGER),
     new Endpoint(HttpMethod.PUT, "/api/v1/sla-deadlines", Role.CLIENT_MANAGER),
     new Endpoint(HttpMethod.GET, "/api/v1/kpis?from=2026-11-01&to=2026-11-30", Role.CLIENT_MANAGER),
+    new Endpoint(HttpMethod.GET, "/api/v1/technical-metrics?window=24h", Role.CLIENT_MANAGER),
     new Endpoint(HttpMethod.GET, "/api/v1/docks/berth-limits", Role.CLIENT_MANAGER),
     new Endpoint(HttpMethod.PUT, "/api/v1/docks/" + ID + "/berth-limit", Role.CLIENT_MANAGER),
   };
@@ -185,6 +192,8 @@ class EndpointAuthorizationTest {
   @MockitoBean private GbfsFeedService gbfsFeedService;
 
   @MockitoBean private KpiService kpiService;
+
+  @MockitoBean private TechnicalMetricsService technicalMetricsService;
 
   private record Endpoint(HttpMethod method, String path, Set<Role> allowed) {
 
@@ -252,6 +261,16 @@ class EndpointAuthorizationTest {
                 List.of(),
                 0,
                 0));
+    when(technicalMetricsService.metrics(any()))
+        .thenReturn(
+            new TechnicalMetrics(
+                MetricsWindow.LAST_DAY,
+                new TechnicalMetric(null, null),
+                new TechnicalMetric(null, null),
+                new TechnicalMetric(null, null),
+                new TechnicalMetric(null, null),
+                new TechnicalMetric(null, null),
+                new TechnicalMetric(null, null)));
   }
 
   @ParameterizedTest

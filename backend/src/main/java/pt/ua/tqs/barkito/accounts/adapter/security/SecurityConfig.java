@@ -103,6 +103,9 @@ class SecurityConfig {
                     // US-31: the client manager reads the business KPIs
                     .requestMatchers(HttpMethod.GET, "/api/v1/kpis")
                     .hasRole(Role.CLIENT_MANAGER.name())
+                    // US-32: the client manager reads the platform's technical metrics
+                    .requestMatchers(HttpMethod.GET, "/api/v1/technical-metrics")
+                    .hasRole(Role.CLIENT_MANAGER.name())
                     .anyRequest()
                     .denyAll())
         .oauth2ResourceServer(
