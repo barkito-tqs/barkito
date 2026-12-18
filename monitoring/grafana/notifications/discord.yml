@@ -1,0 +1,58 @@
+# BRK-1265: sends the Grafana alerts (firing and resolved) to the project's Discord channel.
+# Only the deployment mounts this file (docker-compose.deploy.yml), which requires
+# DISCORD_WEBHOOK_URL: with an empty URL Grafana fails to provision this contact point and skips all
+# alerting provisioning, the alert rules included. Resolved messages are on, which is Grafana's
+# default, and get their own text.
+apiVersion: 1
+
+# BRK-1265: the team's message, in Portuguese and with a fire joke per rule (team request). Grafana
+# interpolates environment variables in provisioning files, so the templates never use the dollar sign.
+# The jokes are picked by alertname, i.e. the titles of the rules in
+# monitoring/grafana/provisioning/alerting/slo-rules.yml.
+templates:
+  - orgId: 1
+    name: barkito-discord
+    template: |
+      {{ define "barkito.discord.title" -}}
+      {{ if eq .Status "firing" }}🔥 {{ .CommonLabels.alertname }}{{ else }}🧯 Fogo apagado: {{ .CommonLabels.alertname }}{{ end }}
+      {{- end }}
+
+      {{ define "barkito.discord.joke" -}}
+      {{ if eq .Status "firing" -}}
+      {{ if eq .CommonLabels.alertname "SLO1 find boats p95 latency" }}Isto está a cheirar a esturro... procurar barcos está mais lento do que um pedalo sem pedais.
+      {{- else if eq .CommonLabels.alertname "SLO2 trip loop p95 latency" }}Há fumo no cais! Reservar, desbloquear ou terminar a viagem está a arder em lume brando.
+      {{- else if eq .CommonLabels.alertname "SLO2 trip loop error rate" }}Chamem os bombeiros: o ciclo da viagem está a deitar erros como faúlhas.
+      {{- else if eq .CommonLabels.alertname "SLO3 telemetry lag p95" }}A telemetria vem com sinais de fumo: quando o backend dá pelo barco, ele já vai a meio do rio.
+      {{- else }}Cheira a queimado e não sabemos de onde vem. 🔥
+      {{- end }}
+      {{- else -}}
+      Fogo apagado, podem abrir as janelas. Ninguém se queimou (desta vez).
+      {{- end }}
+      {{- end }}
+
+      {{ define "barkito.discord.message" -}}
+      {{ template "barkito.discord.joke" . }}
+      {{ range .Alerts }}
+      {{ if eq .Status "firing" }}🔥{{ else }}✅{{ end }} {{ .Annotations.summary }}{{ if .Labels.uri }} (`{{ .Labels.uri }}`){{ end }}
+      {{ .Annotations.description }}
+      {{ end }}
+      {{- with index .Alerts 0 }}
+      [Ver no Grafana]({{ .GeneratorURL }}){{ if eq .Status "firing" }} · [Silenciar]({{ .SilenceURL }}){{ end }}
+      {{- end }}
+      {{- end }}
+
+contactPoints:
+  - orgId: 1
+    name: discord
+    receivers:
+      - uid: discord
+        type: discord
+        settings:
+          url: $DISCORD_WEBHOOK_URL
+          title: '{{ template "barkito.discord.title" . }}'
+          message: '{{ template "barkito.discord.message" . }}'
+
+policies:
+  - orgId: 1
+    receiver: discord
+    group_by: [grafana_folder, alertname]
