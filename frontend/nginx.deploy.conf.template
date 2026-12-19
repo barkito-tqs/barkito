@@ -52,6 +52,12 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto https;
+        # Like /api/: springdoc builds URLs from these, so they name the public address and a
+        # client cannot set them itself
+        proxy_set_header X-Forwarded-Host ${BARKITO_PUBLIC_HOSTPORT};
+        proxy_set_header X-Forwarded-Port ${BARKITO_PUBLIC_PORT};
+        proxy_set_header X-Forwarded-Prefix "";
+        proxy_set_header Forwarded "";
     }
 
     # Keycloak behind /auth: only the barkito realm and its static resources are public;
