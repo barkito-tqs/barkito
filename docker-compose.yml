@@ -30,6 +30,11 @@ services:
         condition: service_healthy
       keycloak:
         condition: service_healthy
+      # BRK-1299: the realm and its test users exist before the backend is up, and `up --wait`
+      # waits for this one-shot to finish instead of failing when it exits. The deploy drops it
+      # (docker-compose.deploy.yml), so a realm file that fails to apply never keeps the API down.
+      keycloak-config:
+        condition: service_completed_successfully
       broker:
         condition: service_started
     ports:
@@ -84,6 +89,28 @@ services:
       timeout: 5s
       retries: 10
 
+  # BRK-1299: Keycloak's own database, so the accounts people register survive a restart.
+  # It publishes no port: only Keycloak talks to it.
+  keycloak-db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      # Dev-only password; the deploy sets its own, from the deployment env file.
+      POSTGRES_PASSWORD: keycloak
+    volumes:
+      - barkito-keycloak-db:/var/lib/postgresql
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "keycloak", "-d", "keycloak"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Keycloak imports keycloak/barkito-realm.json only when the realm does not exist yet (an empty
+  # database). That first import keeps the users' ids from the file, which the backend's seeders
+  # rely on (the technicians' idp subjects); keycloak-config-cli would give them new ones.
+  # keycloak-config then applies the file on every start.
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
     command: ["start-dev", "--import-realm"]
@@ -97,10 +124,17 @@ services:
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_PROXY_HEADERS: xforwarded
       KC_HEALTH_ENABLED: "true"
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: keycloak
       # Password of the staff test users (operator, technician, client-manager, admin) in the realm
-      # file, read by its ${BARKITO_STAFF_PASSWORD} placeholders. Development only: the deploy sets
-      # its own, from the deployment env file.
+      # file, read by its ${BARKITO_STAFF_PASSWORD} placeholders here and in keycloak-config.
+      # Development only: the deploy sets its own, from the deployment env file.
       BARKITO_STAFF_PASSWORD: ${BARKITO_STAFF_PASSWORD:-barkito-staff}
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
     volumes:
       - ./keycloak/barkito-realm.json:/opt/keycloak/data/import/barkito-realm.json:ro
       # The login theme of the realm (loginTheme=barkito). start-dev does not cache themes, so
@@ -117,6 +151,36 @@ services:
       timeout: 5s
       retries: 15
       start_period: 30s
+
+  # BRK-1299: applies keycloak/barkito-realm.json to the running Keycloak (realm as code) and
+  # exits. It updates what the file describes, including its test users, and never touches the
+  # users not in it, so registered accounts stay. Image tag: config-cli version, then the Keycloak
+  # version it is built for (26.8.2 has none; 26.8.1 is the closest).
+  keycloak-config:
+    image: adorsys/keycloak-config-cli:6.6.0-26.8.1
+    environment:
+      KEYCLOAK_URL: http://keycloak:8080/auth
+      KEYCLOAK_USER: admin
+      KEYCLOAK_PASSWORD: admin
+      KEYCLOAK_AVAILABILITYCHECK_ENABLED: "true"
+      IMPORT_FILES_LOCATIONS: /config/barkito-realm.json
+      # Without this an unchanged file is skipped (its checksum is kept in the realm), so changes
+      # made in the admin console would survive. Off: every run puts the realm back to the file.
+      IMPORT_CACHE_ENABLED: "false"
+      # The realm file uses Keycloak's own placeholder syntax, ${BARKITO_STAFF_PASSWORD}, so that
+      # Keycloak's first import and keycloak-config read the same file. Placeholders that are not
+      # variables (the ${role_...} message keys) are left as they are.
+      IMPORT_VARSUBSTITUTION_ENABLED: "true"
+      IMPORT_VARSUBSTITUTION_PREFIX: $${
+      IMPORT_VARSUBSTITUTION_SUFFIX: "}"
+      IMPORT_VARSUBSTITUTION_UNDEFINEDISERROR: "false"
+      BARKITO_STAFF_PASSWORD: ${BARKITO_STAFF_PASSWORD:-barkito-staff}
+    volumes:
+      - ./keycloak/barkito-realm.json:/config/barkito-realm.json:ro
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    restart: "no"
 
   # BRK-1264: Prometheus scrapes the backend's /actuator/prometheus every 15 s. It has no auth,
   # so it is published only on the host's loopback and never proxied by the web. The image's
@@ -171,6 +235,7 @@ services:
 
 volumes:
   barkito-db:
+  barkito-keycloak-db:
   barkito-prometheus:
 
 # Fixed range so the network does not take 172.18.0.0/16, where the UA VPN gives the
