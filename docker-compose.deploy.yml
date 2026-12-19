@@ -40,17 +40,20 @@ services:
       # BRK-1265: the Discord contact point replaces the local, empty notifications file.
       - ./monitoring/grafana/notifications/discord.yml:/etc/grafana/provisioning/alerting/notifications.yml:ro
 
-  # No volume and no external database. Each deploy recreates the container, which imports
-  # the realm from the JSON again, so the registered accounts do not survive a deploy (BRK-1299).
-  keycloak:
-    # Production mode: the dev mode is not meant for anything reachable by other people. It runs
-    # the embedded H2 database, which is enough while nothing has to persist.
-    command: ["start", "--import-realm"]
+  # BRK-1299: Keycloak's database, on the barkito-keycloak-db volume, so registered accounts survive
+  # every deploy. Its password is a secret; Postgres applies it only when the volume is created.
+  keycloak-db:
     environment:
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in the deployment env file}
+
+  keycloak:
+    # Production mode: the dev mode is not meant for anything reachable by other people.
+    command: ["start"]
+    environment:
+      # Creates the admin only on the first start, when the database is empty; later starts ignore
+      # it. Changing the secret afterwards also needs the password changed in the admin console.
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in the deployment env file}
-      # The staff test users of the realm (operator, technician, client-manager, admin) are
-      # reachable at the public address, so their password is a secret, never the committed one.
-      BARKITO_STAFF_PASSWORD: ${BARKITO_STAFF_PASSWORD:?set BARKITO_STAFF_PASSWORD in the deployment env file}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in the deployment env file}
       # The admin console is not public: it opens at http://localhost:8180/auth/admin through
       # an ssh tunnel to the VM. The master realm's login pages take the address from the request,
       # so Keycloak does not fix its hostname: through the web's nginx it is the public address
@@ -60,13 +63,20 @@ services:
       KC_HOSTNAME: !reset null
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: !reset null
       KC_HOSTNAME_STRICT: "false"
-      KC_DB: dev-file
       # TLS ends at the web's nginx; nginx talks plain HTTP to Keycloak inside the network.
       KC_HTTP_ENABLED: "true"
     # SECURITY-CRITICAL: keep the loopback binding. The admin console must not be reachable from
     # outside the VM; it is opened through an ssh tunnel.
     ports: !override
       - "127.0.0.1:8180:8080"
+
+  # Every deploy applies keycloak/barkito-realm.json; registered accounts are kept.
+  keycloak-config:
+    environment:
+      KEYCLOAK_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in the deployment env file}
+      # The staff test users of the realm (operator, technician, client-manager, admin) are
+      # reachable at the public address, so their password is a secret, never the committed one.
+      BARKITO_STAFF_PASSWORD: ${BARKITO_STAFF_PASSWORD:?set BARKITO_STAFF_PASSWORD in the deployment env file}
 
   web:
     build:

@@ -28,9 +28,10 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      # BRK-1299: the realm is applied by keycloak-config before the backend starts
-      keycloak-config:
-        condition: service_completed_successfully
+      # Not keycloak-config (BRK-1299): the backend only needs Keycloak's keys, fetched with the
+      # first token, so a realm file that fails to apply does not keep the API down.
+      keycloak:
+        condition: service_healthy
       broker:
         condition: service_started
     ports:

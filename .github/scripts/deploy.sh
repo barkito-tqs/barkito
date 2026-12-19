@@ -17,6 +17,7 @@ while IFS= read -r line || [ -n "$line" ]; do
 done < "$env_file"
 # Compose refuses a missing one too, but only after the checks below; this fails first and says where.
 : "${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in $env_file}"
+: "${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in $env_file}"
 : "${DISCORD_WEBHOOK_URL:?set DISCORD_WEBHOOK_URL in $env_file}"
 public_url=${BARKITO_PUBLIC_URL:-https://deti-tqs-03.ua.pt}
 public_url=${public_url%/}
@@ -57,6 +58,13 @@ compose=(docker compose
   -f "$repo_root/docker-compose.yml"
   -f "$repo_root/docker-compose.deploy.yml")
 
+# BRK-1299: keycloak-config is a one-shot (it applies keycloak/barkito-realm.json and exits), and
+# `up --wait` fails on a container that exits even with status 0. So every other service is
+# started with `up --wait`, and keycloak-config is run on its own after them: its exit status
+# decides the deploy.
+long_running=()
+mapfile -t long_running < <("${compose[@]}" config --services | grep --invert-match --line-regexp keycloak-config)
+
 # The images this repository builds (no tag, unlike postgres) that are on the VM now are kept as
 # :previous; a failed deploy puts them back, so the VM keeps serving the last good version.
 # The database is not rolled back: migrations the new version applied stay applied.
@@ -75,14 +83,18 @@ rollback() {
   for image in "${previous_images[@]}"; do
     docker tag "$image:previous" "$image"
   done
-  "${compose[@]}" up --detach --no-build --wait --remove-orphans \
+  # keycloak-config is not run again: it would apply the realm file of this checkout, which the
+  # rollback cannot restore. The realm stays as the last successful run left it in its database.
+  "${compose[@]}" up --detach --no-build --wait --remove-orphans "${long_running[@]}" \
     || echo "Rollback failed: the deployment environment is down" >&2
   exit "$status"
 }
 trap rollback EXIT
 
 echo "Deploying $(git -C "$repo_root" rev-parse --short HEAD)"
-"${compose[@]}" up --detach --build --wait --remove-orphans
+"${compose[@]}" up --detach --build --wait --remove-orphans "${long_running[@]}"
+"${compose[@]}" run --rm keycloak-config \
+  || { echo "keycloak-config could not apply keycloak/barkito-realm.json" >&2; exit 1; }
 
 # Smoke test, through the web's HTTPS (the certificate is self-signed, hence --insecure). `up --wait`
 # has already checked that every container is healthy. Nothing is minted to log in with, so it checks
