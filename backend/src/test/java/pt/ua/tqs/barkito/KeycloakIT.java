@@ -55,7 +55,8 @@ class KeycloakIT extends ApiIntegrationTest {
   /**
    * The realm file's staff password placeholder. keycloak-config-cli resolves it from the
    * environment in the Compose stack (BRK-1299); this test imports the file directly, so it
-   * resolves it when copying the file.
+   * resolves it when copying the file. That keycloak-config-cli itself accepts the file is covered
+   * by the E2E job's staff sign-ins and by the deploy, not here.
    */
   private static final String STAFF_PASSWORD_PLACEHOLDER = "$(env:BARKITO_STAFF_PASSWORD)";
 
