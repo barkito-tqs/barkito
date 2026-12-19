@@ -48,8 +48,9 @@ jobs:
     needs: changes
     # Skipped only on a docs-only PR to develop. It runs by hand (changes is skipped), on every
     # release PR, and whenever the file check did not succeed: a skipped required check would pass.
+    # !cancelled(), not always(): a run superseded by a newer push still stops.
     if: >-
-      always() && (github.event_name == 'workflow_dispatch'
+      !cancelled() && (github.event_name == 'workflow_dispatch'
         || github.base_ref == 'main'
         || needs.changes.result != 'success'
         || needs.changes.outputs.code == 'true')
