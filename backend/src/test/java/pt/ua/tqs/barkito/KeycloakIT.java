@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.text.ParseException;
 import java.util.List;
 import java.util.Map;
@@ -52,15 +53,7 @@ class KeycloakIT extends ApiIntegrationTest {
   private static final String ANA_SUBJECT = "92d0b955-6ff9-4b4e-b3de-84cd90a0fa73";
   private static final String MINOR_SUBJECT = "cb39b149-a1b7-4766-94e9-4b005fac57fd";
 
-  /**
-   * The realm file's staff password placeholder. keycloak-config-cli resolves it from the
-   * environment in the Compose stack (BRK-1299); this test imports the file directly, so it
-   * resolves it when copying the file. That keycloak-config-cli itself accepts the file is covered
-   * by the E2E job's staff sign-ins and by the deploy, not here.
-   */
-  private static final String STAFF_PASSWORD_PLACEHOLDER = "$(env:BARKITO_STAFF_PASSWORD)";
-
-  /** What the realm file's staff password placeholders resolve to here. */
+  /** What the realm file's {@code ${BARKITO_STAFF_PASSWORD}} placeholders resolve to here. */
   private static final String STAFF_PASSWORD = "staff-password-of-this-test";
 
   private static final String END_USER_ENDPOINT = "/api/v1/payment-method";
@@ -181,21 +174,20 @@ class KeycloakIT extends ApiIntegrationTest {
 
   /**
    * The library imports a realm file from the test classpath, so the committed realm is copied
-   * there first, with its staff password placeholders resolved as keycloak-config-cli does: the
-   * test imports the very file the Compose stack applies.
+   * there first: the test imports the very file the Compose stack imports.
    */
   @SuppressWarnings("resource")
   private static KeycloakContainer startKeycloak() {
     try {
-      String realm = Files.readString(COMMITTED_REALM);
-      Files.writeString(
-          TEST_CLASSES.resolve(REALM_FILE),
-          realm.replace(STAFF_PASSWORD_PLACEHOLDER, STAFF_PASSWORD));
+      Files.copy(
+          COMMITTED_REALM, TEST_CLASSES.resolve(REALM_FILE), StandardCopyOption.REPLACE_EXISTING);
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
     KeycloakContainer keycloak =
-        new KeycloakContainer("quay.io/keycloak/keycloak:26.8.2").withRealmImportFile(REALM_FILE);
+        new KeycloakContainer("quay.io/keycloak/keycloak:26.8.2")
+            .withRealmImportFile(REALM_FILE)
+            .withEnv("BARKITO_STAFF_PASSWORD", STAFF_PASSWORD);
     keycloak.start();
     return keycloak;
   }

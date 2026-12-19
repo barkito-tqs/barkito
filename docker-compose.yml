@@ -107,11 +107,13 @@ services:
       timeout: 5s
       retries: 10
 
-  # The realm is not imported by Keycloak (that only happens when the realm does not exist yet):
-  # keycloak-config applies keycloak/barkito-realm.json on every start.
+  # Keycloak imports keycloak/barkito-realm.json only when the realm does not exist yet (an empty
+  # database). That first import keeps the users' ids from the file, which the backend's seeders
+  # rely on (the technicians' idp subjects); keycloak-config-cli would give them new ones.
+  # keycloak-config then applies the file on every start.
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
-    command: ["start-dev"]
+    command: ["start-dev", "--import-realm"]
     environment:
       # Dev-only bootstrap admin; the admin console is not exposed through the web
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
@@ -126,10 +128,15 @@ services:
       KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
       KC_DB_USERNAME: keycloak
       KC_DB_PASSWORD: keycloak
+      # Password of the staff test users (operator, technician, client-manager, admin) in the realm
+      # file, read by its ${BARKITO_STAFF_PASSWORD} placeholders here and in keycloak-config.
+      # Development only: the deploy sets its own, from the deployment env file.
+      BARKITO_STAFF_PASSWORD: ${BARKITO_STAFF_PASSWORD:-barkito-staff}
     depends_on:
       keycloak-db:
         condition: service_healthy
     volumes:
+      - ./keycloak/barkito-realm.json:/opt/keycloak/data/import/barkito-realm.json:ro
       # The login theme of the realm (loginTheme=barkito). start-dev does not cache themes, so
       # editing the CSS shows up on the next page load, without a restart. In production mode
       # (docker-compose.deploy.yml) the theme is cached, so a change needs the container recreated.
@@ -160,10 +167,13 @@ services:
       # Without this an unchanged file is skipped (its checksum is kept in the realm), so changes
       # made in the admin console would survive. Off: every run puts the realm back to the file.
       IMPORT_CACHE_ENABLED: "false"
-      # The realm file reads the staff password as $(env:BARKITO_STAFF_PASSWORD)
+      # The realm file uses Keycloak's own placeholder syntax, ${BARKITO_STAFF_PASSWORD}, so that
+      # Keycloak's first import and keycloak-config read the same file. Placeholders that are not
+      # variables (the ${role_...} message keys) are left as they are.
       IMPORT_VARSUBSTITUTION_ENABLED: "true"
-      # Password of the staff test users (operator, technician, client-manager, admin) in the realm
-      # file. Development only: the deploy sets its own, from the deployment env file.
+      IMPORT_VARSUBSTITUTION_PREFIX: $${
+      IMPORT_VARSUBSTITUTION_SUFFIX: "}"
+      IMPORT_VARSUBSTITUTION_UNDEFINEDISERROR: "false"
       BARKITO_STAFF_PASSWORD: ${BARKITO_STAFF_PASSWORD:-barkito-staff}
     volumes:
       - ./keycloak/barkito-realm.json:/config/barkito-realm.json:ro

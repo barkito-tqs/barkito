@@ -57,13 +57,17 @@ services:
       POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in the deployment env file}
 
   keycloak:
-    # Production mode: the dev mode is not meant for anything reachable by other people.
-    command: ["start"]
+    # Production mode: the dev mode is not meant for anything reachable by other people. The
+    # realm is imported only on the first start, when the database is empty (docker-compose.yml).
+    command: ["start", "--import-realm"]
     environment:
       # Creates the admin only on the first start, when the database is empty; later starts ignore
       # it. Changing the secret afterwards also needs the password changed in the admin console.
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in the deployment env file}
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in the deployment env file}
+      # The staff test users of the realm (operator, technician, client-manager, admin) are
+      # reachable at the public address, so their password is a secret, never the committed one.
+      BARKITO_STAFF_PASSWORD: ${BARKITO_STAFF_PASSWORD:?set BARKITO_STAFF_PASSWORD in the deployment env file}
       # The admin console is not public: it opens at http://localhost:8180/auth/admin through
       # an ssh tunnel to the VM. The master realm's login pages take the address from the request,
       # so Keycloak does not fix its hostname: through the web's nginx it is the public address
@@ -84,8 +88,6 @@ services:
   keycloak-config:
     environment:
       KEYCLOAK_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in the deployment env file}
-      # The staff test users of the realm (operator, technician, client-manager, admin) are
-      # reachable at the public address, so their password is a secret, never the committed one.
       BARKITO_STAFF_PASSWORD: ${BARKITO_STAFF_PASSWORD:?set BARKITO_STAFF_PASSWORD in the deployment env file}
 
   web:
