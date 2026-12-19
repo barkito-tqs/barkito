@@ -2840,7 +2840,7 @@
       "credentials": [
         {
           "type": "password",
-          "value": "${BARKITO_STAFF_PASSWORD}",
+          "value": "$(env:BARKITO_STAFF_PASSWORD)",
           "temporary": false
         }
       ],
@@ -2864,7 +2864,7 @@
       "credentials": [
         {
           "type": "password",
-          "value": "${BARKITO_STAFF_PASSWORD}",
+          "value": "$(env:BARKITO_STAFF_PASSWORD)",
           "temporary": false
         }
       ],
@@ -2888,7 +2888,7 @@
       "credentials": [
         {
           "type": "password",
-          "value": "${BARKITO_STAFF_PASSWORD}",
+          "value": "$(env:BARKITO_STAFF_PASSWORD)",
           "temporary": false
         }
       ],
@@ -2912,7 +2912,7 @@
       "credentials": [
         {
           "type": "password",
-          "value": "${BARKITO_STAFF_PASSWORD}",
+          "value": "$(env:BARKITO_STAFF_PASSWORD)",
           "temporary": false
         }
       ],
@@ -2936,7 +2936,7 @@
       "credentials": [
         {
           "type": "password",
-          "value": "${BARKITO_STAFF_PASSWORD}",
+          "value": "$(env:BARKITO_STAFF_PASSWORD)",
           "temporary": false
         }
       ],
