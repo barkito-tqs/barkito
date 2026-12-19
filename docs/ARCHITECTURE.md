@@ -132,6 +132,19 @@ How to deploy, open the demo and reach the admin console is in the [README](../R
 - **Hostname.** Keycloak runs with `KC_HOSTNAME_STRICT=false` and no fixed `KC_HOSTNAME`: a fixed hostname sent the admin console login, opened through the ssh tunnel, to the public address, where the master realm is closed. nginx instead sets the `X-Forwarded-*` headers to fixed values, so a client cannot change the issuer by sending its own.
 - **No persistence.** Keycloak runs in `start` mode with `KC_DB=dev-file` and no volume: each deploy imports the realm again and registered accounts are lost, while `customer` rows stay in PostgreSQL keyed by `sub`. The real path is [BRK-1299](https://barkito-tqs.atlassian.net/browse/BRK-1299).
 
+## API documentation
+
+springdoc generates the API documentation from the controllers: the Swagger UI at `/swagger-ui.html` and the OpenAPI document at `/v3/api-docs`. Both are open to anyone, locally on the backend (<http://localhost:8080/swagger-ui.html>) and through the web on every environment, the deployment included (<https://deti-tqs-03.ua.pt/swagger-ui.html>).
+
+The web's nginx proxies these two paths to the backend (`frontend/nginx.conf`, `frontend/nginx.deploy.conf.template`), since springdoc serves them outside `/api/`. The document names a relative server (`/`, in `OpenApiConfig`), so "Try it out" calls the address the page was opened from; a URL built from the request would lose the public port behind nginx.
+
+Why they are open in the deployment too:
+
+- The documentation describes the API and grants nothing. Every endpoint keeps its rule in `SecurityConfig`, so "Try it out" without a Keycloak token gets 401, and a token of the wrong role gets 403.
+- The deployment runs the `demo` profile, which trusts tokens from Keycloak alone. The dev tokens of the `dev` profile do not work there.
+- The endpoints are already public: the web calls them from the browser and the code is on GitHub. Hiding the documentation would hide nothing.
+- The VM is reachable only from the university network or the UA VPN, and the teaching staff reads the API documentation there without running the stack.
+
 ## Backend tests
 
 Tests mirror the main package. Each test runs at the narrowest level that proves the behaviour:

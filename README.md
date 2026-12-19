@@ -4,9 +4,7 @@
 
 ## Project abstract
 
-**Barkito** is a light-mobility fleet-as-a-service platform for shared electric boats on city canals. An operator runs a fleet of small electric boats docked at hubs along the canals of a (fictional) city, on behalf of an institutional client. End users find available boats by dock, book them for a period or start an immediate use, and return them at any dock. The client sets the rules of use (zones, maximum duration, capacity per dock) and follows the service through KPIs and SLA compliance.
-
-> Concretization details (city, institutional client, rules of use) to be finalized after approval at checkpoint I1.
+**Barkito** is a light-mobility fleet-as-a-service platform for shared electric boats on the canals of Ria Nova, a fictional coastal city. An operator runs a fleet of small electric boats, docked at hubs where every berth has a charger, on behalf of an institutional client, the Municipality of Ria Nova. End users find available boats by dock and type (Standard or XL), reserve one for up to 15 minutes or unlock it straight away with the code on the boat, pay per minute, and end the trip in a free berth of any dock. The client sets the rules of use (maximum trip duration, opening hours, minimum driver age, berths per dock, SLA deadlines) and follows the service through business KPIs and technical metrics.
 
 ## Run with Docker Compose
 
@@ -128,8 +126,11 @@ All members are developers.
 
 - Jira backlog: <https://barkito-tqs.atlassian.net/jira/software/projects/BRK/boards/1/backlog>
 - Related repositories: none
-- API documentation: Swagger UI at `/swagger-ui.html` on the running backend (locally <http://localhost:8080/swagger-ui.html>); OpenAPI document at `/v3/api-docs`
+- API documentation: Swagger UI at <https://deti-tqs-03.ua.pt/swagger-ui.html> (university network or UA VPN only) and locally at <http://localhost:8080/swagger-ui.html>; OpenAPI document at `/v3/api-docs`. Endpoints still need a Keycloak token; why it is open is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#api-documentation)
 - Public GBFS v3.0 feed (US-37): <https://deti-tqs-03.ua.pt/api/v1/gbfs/gbfs.json> (locally <http://localhost:8080/api/v1/gbfs/gbfs.json>); open data, no sign-in
-- Static analysis dashboard: TBD
-- Observability dashboard: TBD
-- Deployed application: <https://deti-tqs-03.ua.pt> (university network or UA VPN only; available after the first deploy)
+- Static analysis dashboard: SonarCloud, <https://sonarcloud.io/dashboard?id=barkito-tqs_barkito>
+- Observability dashboard: Grafana, <https://deti-tqs-03.ua.pt/grafana/> (dashboard *Barkito backend* and the SLO alert rules; university network or UA VPN only); locally <http://localhost:3000/grafana/>
+- Deployed application: <https://deti-tqs-03.ua.pt> (university network or UA VPN only)
+- Test results in Xray: the Test Executions imported by CI on every merge to `develop`, newest first: <https://barkito-tqs.atlassian.net/issues/?jql=project%20%3D%20BRK%20AND%20issuetype%20%3D%20%22Test%20Execution%22%20ORDER%20BY%20created%20DESC>
+- Pipelines (GitHub Actions): [CI](https://github.com/barkito-tqs/barkito/actions/workflows/ci.yml) on every pull request and push, [Load tests](https://github.com/barkito-tqs/barkito/actions/workflows/load-tests.yml) nightly on `develop` and by hand, [Deploy](https://github.com/barkito-tqs/barkito/actions/workflows/deploy.yml) on every merge to `main`
+- QA documentation: [development workflow](docs/qa/development-workflow.md), [E2E tests](docs/qa/e2e-tests.md), [load tests](docs/qa/load-tests.md); the QA Manual and the Product Specification are in [`docs/`](docs/)
