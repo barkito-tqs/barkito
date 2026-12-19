@@ -126,8 +126,11 @@ All members are developers.
 
 - Jira backlog: <https://barkito-tqs.atlassian.net/jira/software/projects/BRK/boards/1/backlog>
 - Related repositories: none
-- API documentation: Swagger UI at `/swagger-ui.html` on the running backend (locally <http://localhost:8080/swagger-ui.html>); OpenAPI document at `/v3/api-docs`
+- API documentation: Swagger UI at <https://deti-tqs-03.ua.pt/swagger-ui.html> (university network or UA VPN only) and locally at <http://localhost:8080/swagger-ui.html>; OpenAPI document at `/v3/api-docs`. Endpoints still need a Keycloak token; why it is open is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#api-documentation)
 - Public GBFS v3.0 feed (US-37): <https://deti-tqs-03.ua.pt/api/v1/gbfs/gbfs.json> (locally <http://localhost:8080/api/v1/gbfs/gbfs.json>); open data, no sign-in
 - Static analysis dashboard: SonarCloud, <https://sonarcloud.io/dashboard?id=barkito-tqs_barkito>
 - Observability dashboard: Grafana, <https://deti-tqs-03.ua.pt/grafana/> (dashboard *Barkito backend* and the SLO alert rules; university network or UA VPN only); locally <http://localhost:3000/grafana/>
 - Deployed application: <https://deti-tqs-03.ua.pt> (university network or UA VPN only)
+- Test results in Xray: the Test Executions imported by CI on every merge to `develop`, newest first: <https://barkito-tqs.atlassian.net/issues/?jql=project%20%3D%20BRK%20AND%20issuetype%20%3D%20%22Test%20Execution%22%20ORDER%20BY%20created%20DESC>
+- Pipelines (GitHub Actions): [CI](https://github.com/barkito-tqs/barkito/actions/workflows/ci.yml) on every pull request and push, [Load tests](https://github.com/barkito-tqs/barkito/actions/workflows/load-tests.yml) nightly on `develop` and by hand, [Deploy](https://github.com/barkito-tqs/barkito/actions/workflows/deploy.yml) on every merge to `main`
+- QA documentation: [development workflow](docs/qa/development-workflow.md), [E2E tests](docs/qa/e2e-tests.md), [load tests](docs/qa/load-tests.md); the QA Manual and the Product Specification are in [`docs/`](docs/)
