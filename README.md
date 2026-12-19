@@ -101,9 +101,10 @@ ssh -L 8180:localhost:8180 <user>@deti-tqs-03.ua.pt
 
 ### Keycloak accounts and realm changes
 
-The accounts people register in the demo survive every deploy. The realm is configuration as code: each deploy runs keycloak-config-cli on [`keycloak/barkito-realm.json`](keycloak/barkito-realm.json) after the other services are up, and the deploy fails (and rolls back the images) if the file cannot be applied; the realm then stays as the last good deploy left it. Things to know:
+The accounts people register in the demo survive every deploy. The realm is configuration as code: each deploy runs keycloak-config-cli on [`keycloak/barkito-realm.json`](keycloak/barkito-realm.json) after the other services are up, and the deploy fails (and rolls back the images) if the file cannot be applied. A file that cannot be read leaves the realm as the last good deploy left it; one that fails halfway may leave it partly applied, until the next good deploy. Things to know:
 
-- **Change the realm in the file, not in the admin console.** The next deploy overwrites what the file describes, and removes clients, roles, client scopes and flows that are not in it. Users are never removed.
+- **Change the realm in the file, not in the admin console.** Every deploy puts back what the file describes, the seeded test users included, and removes the clients, roles, client scopes and flows it created earlier and that are no longer in the file. Accounts that are not in the file are never touched.
+- **The first deploy with this setup starts Keycloak on an empty database**, so the accounts registered before it are lost one last time; the realm and its test users come from the file.
 - **`KEYCLOAK_ADMIN_PASSWORD` is applied only once**, when Keycloak starts on an empty database. To change it later, change it in the admin console first and then the secret, or keycloak-config-cli can no longer log in and every deploy fails.
 - **`KEYCLOAK_DB_PASSWORD` is applied only when the `barkito-keycloak-db` volume is created**, like `POSTGRES_PASSWORD`.
 

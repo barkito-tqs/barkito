@@ -28,10 +28,13 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      # Not keycloak-config (BRK-1299): the backend only needs Keycloak's keys, fetched with the
-      # first token, so a realm file that fails to apply does not keep the API down.
       keycloak:
         condition: service_healthy
+      # BRK-1299: the realm and its test users exist before the backend is up, and `up --wait`
+      # waits for this one-shot to finish instead of failing when it exits. The deploy drops it
+      # (docker-compose.deploy.yml), so a realm file that fails to apply never keeps the API down.
+      keycloak-config:
+        condition: service_completed_successfully
       broker:
         condition: service_started
     ports:
@@ -143,9 +146,9 @@ services:
       start_period: 30s
 
   # BRK-1299: applies keycloak/barkito-realm.json to the running Keycloak (realm as code) and
-  # exits. It updates what the file describes and never deletes users, so registered accounts stay;
-  # clients, roles, scopes and flows not in the file are removed. Image tag: config-cli version,
-  # then the Keycloak version it is built for (26.8.2 has none; 26.8.1 is the closest).
+  # exits. It updates what the file describes, including its test users, and never touches the
+  # users not in it, so registered accounts stay. Image tag: config-cli version, then the Keycloak
+  # version it is built for (26.8.2 has none; 26.8.1 is the closest).
   keycloak-config:
     image: adorsys/keycloak-config-cli:6.6.0-26.8.1
     environment:
@@ -154,6 +157,9 @@ services:
       KEYCLOAK_PASSWORD: admin
       KEYCLOAK_AVAILABILITYCHECK_ENABLED: "true"
       IMPORT_FILES_LOCATIONS: /config/barkito-realm.json
+      # Without this an unchanged file is skipped (its checksum is kept in the realm), so changes
+      # made in the admin console would survive. Off: every run puts the realm back to the file.
+      IMPORT_CACHE_ENABLED: "false"
       # The realm file reads the staff password as $(env:BARKITO_STAFF_PASSWORD)
       IMPORT_VARSUBSTITUTION_ENABLED: "true"
       # Password of the staff test users (operator, technician, client-manager, admin) in the realm
