@@ -30,7 +30,7 @@ The SLOs say nothing about these loads, so their thresholds are ours: the system
 | Script | Load | Thresholds |
 |--------|------|------------|
 | [`smoke.js`](../../load-tests/smoke.js) | 1 user reads the boats of every dock and makes one trip | every check passes, exactly 1 trip completed, no error |
-| [`stress.js`](../../load-tests/stress.js) | 300 users finding boats and 150 on the trip loop, three times the SLOs, reached in 2 min, held 3 min (`DURATION`; 2 min in the nightly run), then down | at the peak: errors < 1 % and p95 < 1 s for finding boats and for each trip step (twice the SLO2 target); errors of the trip steps < 1 % over the whole run; at least one trip completed |
+| [`stress.js`](../../load-tests/stress.js) | 300 users finding boats and 150 on the trip loop, three times the SLOs, reached in 2 min, held 3 min (`DURATION`; 2 min in the workflow), then down | at the peak: errors < 1 % and p95 < 1 s for finding boats and for each trip step (twice the SLO2 target); errors of the trip steps < 1 % over the whole run; at least one trip completed |
 | [`spike.js`](../../load-tests/spike.js) | 10 users finding boats, then 300 within 10 s for 1 min, then back to 10 for 1 min | errors < 1 % throughout; once the crowd has gone, p95 < 300 ms again (SLO1) |
 | [`soak.js`](../../load-tests/soak.js) | the SLO2 load (50 users on the trip loop) for 30 min (`SOAK_DURATION`) | the SLO2 thresholds, to the end |
 
@@ -61,7 +61,7 @@ The scripts prepare their data through the same API, tagged `step: setup` so the
 
 ## Run them locally
 
-1. Start the system with MQTT off. To keep your own data, use a project of its own (it has its own database volume):
+1. Start the system with MQTT off. To keep your own data, use a project of its own (it has its own database volume; this one publishes the usual ports, so stop your usual stack first, or use [the VM's stack](#the-same-stack-on-your-machine) next to it):
 
    ```bash
    docker compose down
@@ -86,9 +86,41 @@ The scripts prepare their data through the same API, tagged `step: setup` so the
 
 ## In GitHub Actions
 
-The workflow [Load tests](../../.github/workflows/load-tests.yml) starts a clean Compose stack and runs the smoke test first: when one user cannot make one trip, it runs nothing else. Then it runs SLO1, SLO2, SLO4, the stress and the spike tests, each one even when an earlier one failed, and the soak test only when asked. It runs:
+The workflow [Load tests](../../.github/workflows/load-tests.yml) runs (BRK-3337, [what runs when](development-workflow.md#what-runs-when)):
 
-- **every night at 03:00 UTC on `develop`** (about 25 minutes, without the soak);
-- **by hand**: *Actions → Load tests → Run workflow*, with the duration of SLO1, SLO2 and the stress peak, and a box to add the soak test (30 more minutes).
+- **on the release PR (`develop` → `main`)**, without the soak (about 25 minutes). A failed threshold blocks the merge: **Load tests** is a required check on `main`. A PR to `main` from any other branch would skip the job, but the required check **Release PR from develop** refuses such a PR, so every change reaches `main` through `develop`;
+- **by hand**: *Actions → Load tests → Run workflow*, on `develop` or `main`, with the duration of SLO1, SLO2 and the stress peak, and a box to add the soak test (30 more minutes).
 
-It fails when a threshold fails, and keeps the k6 summaries (and the logs of the system on a failure) as the artifact `load-test-results` for 30 days. It does not run on pull requests: it takes too long, and GitHub's runners vary too much for latency gates on every change.
+It no longer runs every night, nor on the PRs to `develop`.
+
+It runs the smoke test first: when one user cannot make one trip, it runs nothing else. Then it runs SLO1, SLO2, SLO4, the stress and the spike tests, each one even when an earlier one failed. It keeps the k6 summaries (and the logs of the system on a failure) as the artifact `load-test-results` for 30 days.
+
+### On the university VM
+
+The job runs on the **self-hosted runner of the VM** (`self-hosted`, `barkito-vm`), the one the deploy uses, and not on a GitHub-hosted runner:
+
+- **Stable latency.** GitHub-hosted runners are shared machines whose speed varies from run to run, so a latency threshold there measures luck as much as Barkito. The VM is always the same machine.
+- **No GitHub runner minutes.** A run of about 25 minutes, with a Compose build, spends none.
+
+**It never touches the deployment.** The job starts a stack of its own, with the project name `barkito-k6` and [`load-tests/compose.vm.yml`](../../load-tests/compose.vm.yml): only the backend and what it needs (database, Keycloak, broker), no published port, its own network range and its own volumes. k6 joins that network (`K6_NETWORK`) and calls `http://backend:8080`. At the end the job removes the containers, the volumes, the network and the images it built, even when a test failed. The deployment's data and its users are never the target (see [Where they run](#where-they-run-and-why-not-on-the-deployment)).
+
+While it runs, the test stack shares the VM's CPU and memory with the deployment, so the deployed app is slower for those 25 minutes: do not run it during a demo. The runner takes one job at a time, so a deploy waits for a running load test, and the other way round.
+
+**Only reviewed code should reach the VM.** The repository is public, and a job on the VM's runner can do anything Docker can on the VM, the deployment included. The job's condition runs it only on a PR from this repository's `develop` to `main`, or by hand on `develop` or `main`. That condition is a **filter, not the protection**: a fork's PR runs the copy of the workflow in its own branch, and could change it. What protects the VM are the repository settings (see [Repository settings](development-workflow.md#repository-settings-to-apply-devops)):
+
+- a fork's PR runs no workflow until a maintainer approves it, and a maintainer never approves one that touches `.github/`;
+- only `develop` can open a PR to `main` (the required check **Release PR from develop**);
+- the same holds for the deploy, which already runs on that runner.
+
+Every run starts by removing a stack an earlier run may have left (a runner that died halfway), and checks that the stack publishes no port: the override needs Docker Compose 2.24 or later.
+
+### The same stack on your machine
+
+To run the tests as the VM does, next to your usual stack (the project and the network are separate):
+
+```bash
+export COMPOSE_PROJECT_NAME=barkito-k6 COMPOSE_FILE=docker-compose.yml:load-tests/compose.vm.yml BARKITO_MQTT_ENABLED=false
+docker compose up -d --build --wait backend
+K6_NETWORK=barkito-k6_default BASE_URL=http://backend:8080 ./load-tests/run.sh smoke
+docker compose down --volumes --rmi local
+```

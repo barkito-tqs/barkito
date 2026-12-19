@@ -1,0 +1,26 @@
+# BRK-3337: the load test stack on the university VM, next to the deployment. Used with
+# docker-compose.yml and its own project name (barkito-k6), so its containers, volumes and images
+# never touch the deployment's:
+#   docker compose -p barkito-k6 -f docker-compose.yml -f load-tests/compose.vm.yml up backend
+# It publishes no port: k6 joins the stack's network (K6_NETWORK in load-tests/run.sh). Its network
+# takes another range, since the deployment holds 10.123.0.0/24.
+services:
+  backend:
+    ports: !reset []
+  broker:
+    ports: !reset []
+  db:
+    ports: !reset []
+  keycloak:
+    ports: !reset []
+  # Not started (only the backend and what it depends on), but closed in case someone starts them
+  prometheus:
+    ports: !reset []
+  web:
+    ports: !reset []
+
+networks:
+  default:
+    ipam:
+      config: !override
+        - subnet: 10.124.0.0/24

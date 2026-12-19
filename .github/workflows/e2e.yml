@@ -1,0 +1,102 @@
+name: E2E tests
+
+# BRK-1440: the main use cases in Chromium against the whole system, started clean with Compose
+# (docs/qa/e2e-tests.md). BRK-3337: they no longer run on every build.
+# - A PR to develop runs the @critical test (the core flow of the end user), unless it changes only
+#   documentation.
+# - The release PR to main runs every test, @critical and @extended, and its result blocks the merge.
+# - Run workflow runs every test on the branch chosen.
+on:
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Changed files
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      # Documentation is Markdown (anywhere) and docs/; a change to anything else, workflows
+      # included, can break a flow and runs the tests. The files API lists up to 3000 files.
+      - name: Check whether the PR changes more than documentation
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          others=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename' \
+            | grep -vE '(\.md$|^docs/)' || true)
+          if [ -n "$others" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; else echo "code=false" >> "$GITHUB_OUTPUT"; fi
+          echo "Files other than documentation:"; echo "${others:-none}"
+
+  e2e:
+    name: E2E tests
+    needs: changes
+    # Skipped only on a docs-only PR to develop. It runs by hand (changes is skipped), on every
+    # release PR, and whenever the file check did not succeed: a skipped required check would pass.
+    if: >-
+      always() && (github.event_name == 'workflow_dispatch'
+        || github.base_ref == 'main'
+        || needs.changes.result != 'success'
+        || needs.changes.outputs.code == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # The simulator's E2E mode: boats report every second and sail between docks in under a minute.
+      SIMULATOR_SCENARIO_FILE: file:/config/e2e.yml
+      # Only the critical test on a PR to develop; every test on the release PR and by hand
+      E2E_GREP: ${{ github.event_name == 'pull_request' && github.base_ref == 'develop' && '@critical' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies and Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Start the system
+        run: docker compose up --detach --build --wait --wait-timeout 600
+
+      - name: Run the E2E tests (${{ env.E2E_GREP || 'all' }})
+        working-directory: frontend
+        run: |
+          if [ -n "$E2E_GREP" ]; then npm run test:e2e -- --grep "$E2E_GREP"; else npm run test:e2e; fi
+
+      - name: Logs of the system
+        if: failure() || cancelled()
+        run: docker compose logs --no-color > compose-logs.txt
+
+      # Also kept when a test passed only on its retry, so the flaky run can be looked at
+      - name: Keep the report, traces, screenshots and videos
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-results
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+            compose-logs.txt
+          if-no-files-found: ignore
+          retention-days: 14

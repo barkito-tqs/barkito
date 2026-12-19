@@ -65,7 +65,7 @@ Depending on the story:
 
 - Touches API or persistence → integration tests (Testcontainers), run separately from unit tests (T3).
 - Core story → acceptance criteria as Gherkin scenarios automated with Cucumber (T1); end-to-end UI tests only for the main use cases (T4, [E2E tests](e2e-tests.md)).
-- Load tests (k6, T5) run in the pipeline on critical flows ([load tests](load-tests.md)) and are **not** part of the per-story DoD.
+- Load tests (k6, T5) run on the release PR to `main` ([load tests](load-tests.md)) and are **not** part of the per-story DoD (see [What runs when](#what-runs-when)).
 
 ### Review process
 
@@ -123,19 +123,44 @@ The CVSS threshold is also reviewed after iteration 2 (High, 7.0, is the stricte
 
 ### Continuous integration (D2)
 
-GitHub Actions runs on every push and every pull request targeting `develop` or `main`:
+[CI](../../.github/workflows/ci.yml) runs on every push and every pull request targeting `develop` or `main`:
 
-1. Build (Maven, Java 21).
+1. Build (Maven, Java 21) and the Spotless format check.
 2. Unit tests.
-3. Integration tests (run separately from unit tests).
+3. Integration and acceptance tests (Testcontainers, Cucumber), run separately from the unit tests.
 4. JaCoCo coverage report.
 5. Sonar analysis and quality gate.
 6. Dependency-Check.
+7. Web UI: Vitest, ESLint, Prettier, type-check and build.
+
+The E2E and load tests are not part of CI: they have workflows of their own and run less often (next section).
 
 The author is notified of failures through GitHub's notifications, and the README shows a build status badge.
+
+### What runs when
+
+Not every test runs on every change (BRK-3337). The fast checks run on every PR to `develop`; the slow ones run on the release PR to `main`, where their failure blocks the release before it reaches the deployment, and on demand.
+
+| Checks | PR to `develop` | Release PR `develop` → `main` | By hand (*Run workflow*) |
+|--------|-----------------|-------------------------------|--------------------------|
+| [CI](../../.github/workflows/ci.yml): backend build, unit, integration and Cucumber tests, coverage, Sonar quality gate, Dependency-Check; web UI tests, lint and build | yes | yes | — |
+| [PR checks](../../.github/workflows/pr-checks.yml): Jira key, one `ai:*` label | yes | Jira key skipped | — |
+| [E2E tests](../../.github/workflows/e2e.yml), `@critical`: the core flow of the end user | yes, unless the PR changes only documentation (Markdown files, `docs/`) | yes, always | yes |
+| E2E tests, `@extended`: maintenance, rules of use | no | yes | yes |
+| [Load tests](../../.github/workflows/load-tests.yml): smoke, SLO1, SLO2, SLO4, stress, spike | no | yes, on the university VM (only a PR from `develop`) | yes, on `develop` or `main` |
+| Load tests: soak (30 min) | no | no | yes, with the box "soak" |
+
+Why this split:
+
+- **Fast feedback on every change.** Unit, integration and acceptance tests take a few minutes and catch most defects; the critical E2E test checks that a person can still make a trip. They gate every merge into `develop`.
+- **The slow tests gate the release.** The other E2E tests and the load tests take about 30 minutes; they run once per release, on the PR that would deploy. `develop` moves to `main` once per iteration, so they still run at least once per iteration.
+- **Load tests on the VM.** GitHub-hosted runners are shared machines whose speed varies from run to run, so a latency threshold there measures luck. The self-hosted runner of the university VM is always the same machine, and it spends none of GitHub's runner minutes. The load tests start a stack of their own there (project `barkito-k6`, no published port, removed at the end), never the deployment.
+- **A failed E2E test runs once more on CI** (`retries: 1`): one that passes then does not fail the PR, but it is marked *flaky* in the HTML report (artifact `e2e-results`) and as a warning on the run.
 
 ### Repository settings to apply (DevOps)
 
 - Protect `main` and `develop`: require PR, 1 approval, status checks (CI + quality gate), no direct push, including administrators.
+- On `main`, also require the checks **E2E tests**, **Load tests** and **Release PR from develop** (BRK-3337), so a failed E2E or load test blocks the release, and only `develop` can open a PR to `main`.
+- Require approval to run workflows for **all outside collaborators** (*Settings → Actions → General → Fork pull request workflows*). The repository is public and the VM has a self-hosted runner: a workflow edited in a fork's PR must never reach it. Never approve a fork's PR that changes `.github/`.
 - Allow squash merge (feature → `develop`) and merge commit (`develop` → `main`).
 - Delete head branches after merge.
