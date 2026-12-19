@@ -4,9 +4,7 @@
 
 ## Project abstract
 
-**Barkito** is a light-mobility fleet-as-a-service platform for shared electric boats on city canals. An operator runs a fleet of small electric boats docked at hubs along the canals of a (fictional) city, on behalf of an institutional client. End users find available boats by dock, book them for a period or start an immediate use, and return them at any dock. The client sets the rules of use (zones, maximum duration, capacity per dock) and follows the service through KPIs and SLA compliance.
-
-> Concretization details (city, institutional client, rules of use) to be finalized after approval at checkpoint I1.
+**Barkito** is a light-mobility fleet-as-a-service platform for shared electric boats on the canals of Ria Nova, a fictional coastal city. An operator runs a fleet of small electric boats, docked at hubs where every berth has a charger, on behalf of an institutional client, the Municipality of Ria Nova. End users find available boats by dock and type (Standard or XL), reserve one for up to 15 minutes or unlock it straight away with the code on the boat, pay per minute, and end the trip in a free berth of any dock. The client sets the rules of use (maximum trip duration, opening hours, minimum driver age, berths per dock, SLA deadlines) and follows the service through business KPIs and technical metrics.
 
 ## Run with Docker Compose
 
@@ -130,6 +128,6 @@ All members are developers.
 - Related repositories: none
 - API documentation: Swagger UI at `/swagger-ui.html` on the running backend (locally <http://localhost:8080/swagger-ui.html>); OpenAPI document at `/v3/api-docs`
 - Public GBFS v3.0 feed (US-37): <https://deti-tqs-03.ua.pt/api/v1/gbfs/gbfs.json> (locally <http://localhost:8080/api/v1/gbfs/gbfs.json>); open data, no sign-in
-- Static analysis dashboard: TBD
-- Observability dashboard: TBD
-- Deployed application: <https://deti-tqs-03.ua.pt> (university network or UA VPN only; available after the first deploy)
+- Static analysis dashboard: SonarCloud, <https://sonarcloud.io/dashboard?id=barkito-tqs_barkito>
+- Observability dashboard: Grafana, <https://deti-tqs-03.ua.pt/grafana/> (dashboard *Barkito backend* and the SLO alert rules; university network or UA VPN only); locally <http://localhost:3000/grafana/>
+- Deployed application: <https://deti-tqs-03.ua.pt> (university network or UA VPN only)
