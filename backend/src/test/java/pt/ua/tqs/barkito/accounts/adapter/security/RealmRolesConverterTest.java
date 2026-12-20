@@ -28,13 +28,6 @@ class RealmRolesConverterTest {
   }
 
   @Test
-  void mapsTheRoleInRealmAccessToItsAuthority() {
-    assertThat(converter.convert(withRoles("OPERATOR")))
-        .extracting(GrantedAuthority::getAuthority)
-        .containsExactly("ROLE_OPERATOR");
-  }
-
-  @Test
   void mapsEveryKnownRole() {
     Jwt jwt = withRoles("END_USER", "OPERATOR", "TECHNICIAN", "CLIENT_MANAGER", "ADMIN");
 

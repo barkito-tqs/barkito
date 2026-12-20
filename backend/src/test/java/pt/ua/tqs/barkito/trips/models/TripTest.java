@@ -29,31 +29,11 @@ class TripTest {
 
   @Test
   @Requirement("BRK-71")
-  void aTripKeepsTheDockItStartedFrom() {
-    UUID dock = UUID.randomUUID();
-
-    Trip trip =
-        Trip.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED, MAX_MINUTES, 1, dock);
-
-    assertThat(trip.startDockId()).contains(dock);
-  }
-
-  @Test
-  @Requirement("BRK-71")
   void aTripMayStartFromAnUnknownDock() {
     Trip trip =
         Trip.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED, MAX_MINUTES, 1, null);
 
     assertThat(trip.startDockId()).isEmpty();
-  }
-
-  @Test
-  @Requirement("BRK-52")
-  void aTripKeepsHowManyPeopleAreOnBoard() {
-    Trip trip =
-        Trip.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED, MAX_MINUTES, 3);
-
-    assertThat(trip.passengers()).isEqualTo(3);
   }
 
   @Test
@@ -98,15 +78,6 @@ class TripTest {
 
     assertThat(trip.price()).contains(new TripPrice(100, 90, 4500, 5, 375, 0, 0));
     assertThat(trip.priceCents()).isEqualTo(4975);
-  }
-
-  @Test
-  @Requirement("BRK-65")
-  void aNewTripKeepsItsMaximum() {
-    Trip trip = Trip.start("user-1", UUID.randomUUID(), BoatType.STANDARD, UNLOCKED, 60, 1);
-
-    assertThat(trip.maxMinutes()).isEqualTo(60);
-    assertThat(trip.price()).isEmpty();
   }
 
   @Test

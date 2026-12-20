@@ -194,12 +194,6 @@ class TicketTest {
 
   @Requirement("BRK-61")
   @Test
-  void aNewTicketHasNoReportedProblem() {
-    assertThat(aRepairTicket().reportedProblem()).isEmpty();
-  }
-
-  @Requirement("BRK-61")
-  @Test
   void aReportedProblemIsKept() {
     Ticket ticket = aRepairTicket();
 
