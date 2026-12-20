@@ -1,0 +1,108 @@
+name: Image scan
+
+# Q6: Trivy scans the two images Barkito builds (backend and web UI) for known vulnerabilities in
+# their OS packages and libraries (docs/qa/development-workflow.md, "Container images").
+# Fails on a CRITICAL vulnerability that has a fix; HIGH ones are reported but do not fail.
+# It is not a required check: like Dependency-Check, it reports on the pull request.
+#
+# It runs only when its result can change: on a pull request that changes what goes into an image,
+# on the release (every merge to main), every Monday (new CVEs in unchanged images) and by hand.
+# A merge to develop is not scanned again: its pull request already was, and the images it builds
+# are the same. Never make it a required check: on a pull request it skips, a required check
+# would stay pending.
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - backend/Dockerfile
+      - backend/pom.xml
+      - frontend/Dockerfile
+      - frontend/package.json
+      - frontend/package-lock.json
+      - .github/workflows/image-scan.yml
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1" # Mondays 06:00 UTC, catches new CVEs in unchanged images
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-scan-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: Trivy (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: backend
+            context: backend
+          - image: web
+            context: frontend
+    env:
+      # Trivy runs from its own image, pinned like k6's, instead of a third-party action
+      TRIVY_IMAGE: aquasec/trivy:0.77.0
+      IMAGE: barkito-${{ matrix.image }}:scan
+    steps:
+      - uses: actions/checkout@v7
+
+      # Saved as a tar file, so Trivy reads it without the Docker socket and runs as the runner's
+      # user: the database it caches and the reports it writes stay readable by the later steps.
+      - name: Build the image
+        run: |
+          docker build --tag "$IMAGE" "${{ matrix.context }}"
+          docker save "$IMAGE" --output image.tar
+
+      # Restore and save are separate steps so the database is kept even when the scan fails.
+      - name: Restore the vulnerability database
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/trivy
+          key: trivy-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: trivy-${{ runner.os }}-
+
+      - name: Report HIGH and CRITICAL vulnerabilities
+        run: |
+          mkdir -p ~/.cache/trivy
+          trivy() {
+            docker run --rm --user "$(id -u):$(id -g)" \
+              -v "$HOME/.cache/trivy:/cache" -v "$PWD:/work" -w /work \
+              "$TRIVY_IMAGE" image --cache-dir /cache --quiet --scanners vuln --ignore-unfixed \
+              --input image.tar "$@"
+          }
+          trivy --severity HIGH,CRITICAL --format table --output "trivy-${{ matrix.image }}.txt"
+          trivy --skip-db-update --severity HIGH,CRITICAL --format json \
+            --output "trivy-${{ matrix.image }}.json"
+          {
+            echo "### Trivy: barkito-${{ matrix.image }}"
+            echo '```'
+            cat "trivy-${{ matrix.image }}.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail on a CRITICAL vulnerability with a fix
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$HOME/.cache/trivy:/cache" -v "$PWD:/work" -w /work \
+            "$TRIVY_IMAGE" image --cache-dir /cache --quiet --scanners vuln --ignore-unfixed \
+            --skip-db-update --input image.tar --severity CRITICAL --exit-code 1
+
+      - name: Save the vulnerability database
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/trivy
+          key: trivy-${{ runner.os }}-${{ github.run_id }}
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: trivy-${{ matrix.image }}
+          path: trivy-${{ matrix.image }}.*
