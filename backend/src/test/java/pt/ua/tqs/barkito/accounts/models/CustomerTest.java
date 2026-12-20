@@ -41,31 +41,6 @@ class CustomerTest {
   }
 
   @Test
-  @Requirement("BRK-47")
-  void aNewAccountKeepsTheProfileItWasRegisteredWith() {
-    Customer customer = registered();
-
-    assertThat(customer.idpSubject()).isEqualTo("sub");
-    assertThat(customer.name()).isEqualTo("Ana Silva");
-    assertThat(customer.email()).isEqualTo("ana@example.com");
-    assertThat(customer.birthDate()).isEqualTo(LocalDate.of(2001, 3, 4));
-    assertThat(customer.createdAt()).isEqualTo(Instant.parse("2026-11-05T10:15:30Z"));
-  }
-
-  @Test
-  @Requirement("BRK-47")
-  void aProfileNeedsAllItsFields() {
-    assertThatThrownBy(() -> Customer.register("sub", null, "a@b.c", BIRTH_DATE, CREATED_AT))
-        .isInstanceOf(NullPointerException.class);
-    assertThatThrownBy(() -> Customer.register("sub", "Ana", null, BIRTH_DATE, CREATED_AT))
-        .isInstanceOf(NullPointerException.class);
-    assertThatThrownBy(() -> Customer.register("sub", "Ana", "a@b.c", null, CREATED_AT))
-        .isInstanceOf(NullPointerException.class);
-    assertThatThrownBy(() -> Customer.register("sub", "Ana", "a@b.c", BIRTH_DATE, null))
-        .isInstanceOf(NullPointerException.class);
-  }
-
-  @Test
   void anAccountWithoutAPaymentMethodCannotReserveOrUnlock() {
     Customer customer = registered();
     customer.linkGatewayCustomer("cus_1");

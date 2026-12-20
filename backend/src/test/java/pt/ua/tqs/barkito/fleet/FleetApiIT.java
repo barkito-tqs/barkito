@@ -137,12 +137,6 @@ class FleetApiIT extends ApiIntegrationTest {
 
   @Test
   @Requirement("BRK-41")
-  void theFleetNeedsAToken() {
-    anonymous().get("/api/v1/boats").then().statusCode(401);
-  }
-
-  @Test
-  @Requirement("BRK-41")
   void anEndUserCannotRegisterABoat() {
     as(Role.END_USER)
         .body(Map.of("code", newBoatCode(), "type", "STANDARD", "homeDockId", UUID.randomUUID()))

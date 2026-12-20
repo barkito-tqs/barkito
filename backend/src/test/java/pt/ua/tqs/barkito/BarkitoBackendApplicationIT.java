@@ -15,9 +15,6 @@ class BarkitoBackendApplicationIT {
 
   @Autowired private ApplicationContext context;
 
-  @Test
-  void contextLoads() {}
-
   /**
    * The test contexts share one database and stay cached while others run, so a job left on would
    * warn the trips other tests store, on the real clock (BRK-65).

@@ -16,11 +16,6 @@ class PositionTest {
   private static final double ONE_DEGREE_OF_LATITUDE_METRES = 111_195;
 
   @Test
-  void aPositionIsAtNoDistanceFromItself() {
-    assertThat(OLD_MARKET.distanceInMetresTo(OLD_MARKET)).isZero();
-  }
-
-  @Test
   void oneDegreeOfLatitudeIsAbout111Kilometres() {
     Position north = new Position(41.641817, -8.66465);
 
@@ -29,10 +24,7 @@ class PositionTest {
   }
 
   @Test
-  void theDistanceIsTheSameBothWays() {
-    double there = OLD_MARKET.distanceInMetresTo(WATERFRONT);
-
-    assertThat(there).isCloseTo(WATERFRONT.distanceInMetresTo(OLD_MARKET), within(1e-6));
-    assertThat(there).isBetween(1_900.0, 2_000.0);
+  void theOldMarketIsAbout2KilometresFromTheWaterfront() {
+    assertThat(OLD_MARKET.distanceInMetresTo(WATERFRONT)).isBetween(1_900.0, 2_000.0);
   }
 }

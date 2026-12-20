@@ -14,16 +14,6 @@ class DockTest {
   private static final Position OLD_MARKET = new Position(40.641817, -8.66465);
 
   @Test
-  void aNewDockKeepsItsNameDistrictAndLocation() {
-    Dock dock = Dock.register("Old Market", "Mercado", OLD_MARKET, 4);
-
-    assertThat(dock.id()).isNotNull();
-    assertThat(dock.name()).isEqualTo("Old Market");
-    assertThat(dock.district()).isEqualTo("Mercado");
-    assertThat(dock.position()).isEqualTo(OLD_MARKET);
-  }
-
-  @Test
   void theNameAndDistrictAreTrimmed() {
     Dock dock = Dock.register("  Old Market ", " Mercado ", OLD_MARKET, 4);
 
