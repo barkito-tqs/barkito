@@ -53,8 +53,9 @@ jobs:
       K6_NETWORK: barkito-k6_default
       BASE_URL: http://backend:8080
       # The test stack is capped at 1.5 GB (load-tests/compose.vm.yml) and used about 650 MB in the
-      # stress test. Below this the VM would swap heavily and the latency thresholds would fail
-      # because of the VM, not of Barkito; between this and 1.5 GB it may swap a little.
+      # stress test (backend about 600 MB, database about 55 MB); k6 runs next to it, uncapped.
+      # Below this the VM would swap and the latency thresholds would fail because of the VM, not
+      # of Barkito (docs/qa/load-tests.md, "On the university VM").
       MIN_AVAILABLE_MB: "1300"
     steps:
       - uses: actions/checkout@v7
