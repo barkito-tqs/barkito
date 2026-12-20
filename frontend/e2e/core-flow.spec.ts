@@ -15,7 +15,7 @@ const euros = (cents: number) =>
 /** Cents from a price the web UI shows. */
 const cents = (text: string) => Math.round(Number(text.replace(/[^\d.]/g, '')) * 100);
 
-test.describe('the core flow of an end user (US-10, US-12, US-13)', () => {
+test.describe('the core flow of an end user (US-10, US-12, US-13)', { tag: '@critical' }, () => {
   const operator = withTheServiceOpenAllDay();
 
   test('reserve a boat, unlock it with its code and end the trip in a free berth', async ({
