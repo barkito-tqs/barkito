@@ -96,7 +96,8 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/v1/boats
 
 - **SonarQube** for static analysis and dashboard (Q1).
 - **JaCoCo** for code coverage, reported to Sonar (Q1).
-- **OWASP Dependency-Check** (Maven plugin) on every build, plus **Dependabot** update PRs (Q3).
+- **OWASP Dependency-Check** (Maven plugin) whenever the dependencies change and on every release, plus **Dependabot** update PRs (Q3).
+- **Trivy** on the backend and web UI images (Q6).
 
 ### Quality gate on new code (Q2)
 
@@ -116,10 +117,36 @@ The values are industry defaults, not derived from Barkito data. They are **revi
 
 | Tool | Role |
 |------|------|
-| OWASP Dependency-Check | Runs in CI on every build. Fails the build for any vulnerability with CVSS ≥ 9.0 (Critical band of the CVSS standard). Needs an NVD API key stored as a GitHub secret. |
-| Dependabot | Opens update PRs. Helper only; not a gate. |
+| OWASP Dependency-Check | [Dependency check](../../.github/workflows/dependency-check.yml) runs whenever its result can change (see [when the scans run](#when-the-scans-run)). Fails for any vulnerability with CVSS ≥ 9.0 (Critical band of the CVSS standard). Needs an NVD API key stored as a GitHub secret. |
+| Dependabot | Opens weekly update PRs for the Maven and npm dependencies, the GitHub Actions and the base images of the Dockerfiles. Helper only; not a gate. |
 
 The CVSS threshold is also reviewed after iteration 2 (High, 7.0, is the stricter alternative).
+
+### Container images (Q6)
+
+[Image scan](../../.github/workflows/image-scan.yml) builds the two images Barkito ships, the backend and the web UI, and scans each with [Trivy](https://trivy.dev) for known vulnerabilities in its OS packages and libraries. It runs whenever its result can change (see [when the scans run](#when-the-scans-run)).
+
+- Every HIGH and CRITICAL vulnerability that has a fix is listed in the run's summary and in the artifacts `trivy-backend` and `trivy-web` (table and JSON).
+- The scan fails on a CRITICAL vulnerability that has a fix, the same band as Dependency-Check. Vulnerabilities with no fix yet are left out: nothing can be done about them until the base image is updated.
+- Like Dependency-Check, it is not a required check: it reports on the pull request, and a failure is fixed in the sprint in which it is found, usually by updating the base image.
+- Trivy runs from its own image (`aquasec/trivy`, pinned), not through a third-party action. It reads each image from a tar file saved by `docker save`, so it needs no access to the Docker socket.
+
+### When the scans run
+
+Dependency-Check and Trivy run only when their result can change, not on every build:
+
+| When | Dependency-Check | Trivy |
+|------|------------------|-------|
+| Pull request to `develop` or `main` | if it changes `backend/pom.xml`, the suppressions or the workflow | if it changes a Dockerfile, `backend/pom.xml`, `frontend/package*.json` or the workflow |
+| Merge to `main` (release) | always | always |
+| Every Monday | always | always |
+| By hand (*Run workflow*) | yes | yes |
+
+- **Every change is scanned before it is merged.** Dependencies and images change only through a pull request, and that pull request runs the scan.
+- **A merge to `develop` is not scanned again.** Its pull request already was, and a change that does not touch the dependencies or the images gives the same result as the last scan.
+- **New CVEs in unchanged dependencies and images** are caught by the Monday run.
+- **Every release is scanned** on the merge to `main`, with the vulnerability database of that day.
+- **They must never be required checks.** On a pull request that skips them, a required check would stay pending and block the merge.
 
 ### Continuous integration (D2)
 
@@ -130,10 +157,9 @@ The CVSS threshold is also reviewed after iteration 2 (High, 7.0, is the stricte
 3. Integration and acceptance tests (Testcontainers, Cucumber), run separately from the unit tests.
 4. JaCoCo coverage report.
 5. Sonar analysis and quality gate.
-6. Dependency-Check.
-7. Web UI: Vitest, ESLint, Prettier, type-check and build.
+6. Web UI: Vitest, ESLint, Prettier, type-check and build.
 
-The E2E and load tests are not part of CI: they have workflows of their own and run less often (next section).
+The E2E and load tests and the dependency and image scans are not part of CI: they have workflows of their own and run less often (next section and [when the scans run](#when-the-scans-run)).
 
 The author is notified of failures through GitHub's notifications, and the README shows a build status badge.
 
@@ -143,8 +169,10 @@ Not every test runs on every change (BRK-3337). The fast checks run on every PR 
 
 | Checks | PR to `develop` | Release PR `develop` → `main` | By hand (*Run workflow*) |
 |--------|-----------------|-------------------------------|--------------------------|
-| [CI](../../.github/workflows/ci.yml): backend build, unit, integration and Cucumber tests, coverage, Sonar quality gate, Dependency-Check; web UI tests, lint and build | yes | yes | — |
+| [CI](../../.github/workflows/ci.yml): backend build, unit, integration and Cucumber tests, coverage, Sonar quality gate; web UI tests, lint and build | yes | yes | — |
 | [PR checks](../../.github/workflows/pr-checks.yml): Jira key, one `ai:*` label | yes | Jira key skipped | — |
+| [Dependency check](../../.github/workflows/dependency-check.yml): OWASP Dependency-Check on the backend (also on the merge to `main` and every Monday) | only if the dependencies change | only if the dependencies change | yes |
+| [Image scan](../../.github/workflows/image-scan.yml): Trivy on the backend and web UI images (also on the merge to `main` and every Monday) | only if a Dockerfile or the dependencies change | only if a Dockerfile or the dependencies change | yes |
 | [E2E tests](../../.github/workflows/e2e.yml), `@critical`: the core flow of the end user | yes, unless the PR changes only documentation (Markdown files, `docs/`) | yes, always | yes |
 | E2E tests, `@extended`: maintenance, rules of use | no | yes | yes |
 | [Load tests](../../.github/workflows/load-tests.yml): smoke, SLO1, SLO2, SLO4, stress, spike | no | yes, on the university VM (only a PR from `develop`) | yes, on `develop` or `main` |

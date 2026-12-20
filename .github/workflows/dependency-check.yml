@@ -2,6 +2,11 @@ name: Dependency check
 
 # OWASP Dependency-Check on the backend (Q3, QA Manual 3.4). Fails on CVSS >= 9.
 # Dependabot covers the npm and GitHub Actions dependencies.
+#
+# It runs only when its result can change: on a pull request that changes the dependencies, on the
+# release (every merge to main), every Monday (new CVEs in unchanged dependencies) and by hand.
+# A merge to develop is not checked again: its pull request already was. Never make it a required
+# check: on a pull request it skips, a required check would stay pending.
 on:
   pull_request:
     branches: [develop, main]
@@ -10,7 +15,7 @@ on:
       - backend/dependency-check-suppressions.xml
       - .github/workflows/dependency-check.yml
   push:
-    branches: [develop, main]
+    branches: [main]
   schedule:
     - cron: "0 6 * * 1" # Mondays 06:00 UTC, catches new CVEs in unchanged dependencies
   workflow_dispatch:
