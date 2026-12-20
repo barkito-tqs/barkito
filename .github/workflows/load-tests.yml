@@ -52,8 +52,22 @@ jobs:
       # k6 joins the stack's network and calls the backend by its service name
       K6_NETWORK: barkito-k6_default
       BASE_URL: http://backend:8080
+      # The test stack is capped at 1.5 GB (load-tests/compose.vm.yml) and used about 650 MB in the
+      # stress test. Below this the VM would swap heavily and the latency thresholds would fail
+      # because of the VM, not of Barkito; between this and 1.5 GB it may swap a little.
+      MIN_AVAILABLE_MB: "1300"
     steps:
       - uses: actions/checkout@v7
+
+      - name: Check that the VM has enough free memory
+        run: |
+          available=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)
+          echo "The VM has ${available} MB available; the load tests need ${MIN_AVAILABLE_MB} MB."
+          echo "Memory available before the load tests: ${available} MB (needed: ${MIN_AVAILABLE_MB} MB)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$available" -lt "$MIN_AVAILABLE_MB" ]; then
+            echo "::error::The VM has only ${available} MB of memory available; the load tests need ${MIN_AVAILABLE_MB} MB. Not starting them, so a slow VM is not taken for a slow Barkito."
+            exit 1
+          fi
 
       # A run that was killed halfway may have left its stack: start from nothing
       - name: Remove a stack left by an earlier run
@@ -71,7 +85,7 @@ jobs:
             exit 1
           fi
 
-      # Only the backend and what it needs (database, Keycloak, broker): k6 calls the API alone
+      # Only the backend and its database (load-tests/compose.vm.yml): k6 calls the API alone
       - name: Start the system
         run: docker compose up --detach --build --wait --wait-timeout 600 backend
 

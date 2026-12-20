@@ -5,15 +5,26 @@
 # It publishes no port: k6 joins the stack's network (K6_NETWORK in load-tests/run.sh). Its network
 # takes another range, since the deployment holds 10.123.0.0/24.
 services:
+  # The VM has 3.7 GB of memory, most of it held by the deployment, so this stack is the backend and
+  # its database only. k6 signs in with dev tokens, which the backend checks by itself, and MQTT is
+  # off: Keycloak (about 800 MB) and the broker are not needed. The heap is capped so the stack fits
+  # in what the deployment leaves free.
   backend:
     ports: !reset []
-  broker:
-    ports: !reset []
+    depends_on: !override
+      db:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+    mem_limit: 1g
   db:
+    ports: !reset []
+    mem_limit: 512m
+  broker:
     ports: !reset []
   keycloak:
     ports: !reset []
-  # Not started (only the backend and what it depends on), but closed in case someone starts them
+  # Not started (only the backend and its database), but closed in case someone starts them
   prometheus:
     ports: !reset []
   web:
