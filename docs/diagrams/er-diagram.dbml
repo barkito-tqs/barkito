@@ -14,7 +14,7 @@ Table customer { // V4__accounts.sql (US-16) and V15__end_user_profile.sql (US-0
   payment_method_id varchar [note: 'Stripe payment method, null until saved (BR2)']
   payment_method_expiry date [note: 'Last month the card can be charged in, read from Stripe when it is saved; null without a card (BR2)']
   debt_cents int [not null, default: 0, note: 'BR2: > 0 blocks reserve and unlock']
-  created_at timestamptz [not null, note: 'BR21, BR22 account age; the registration time']
+  created_at timestamptz [not null, note: 'the registration time']
 }
 
 // ---------- Fleet ----------
@@ -122,7 +122,7 @@ Table trip { // V7__trip.sql (US-13); DEVIATION: see er-diagram.md for the colum
   normal_minutes int
   overtime_minutes int [note: 'BR12']
   hold_fee_cents int [note: 'BR8']
-  total_cents int [note: 'after any discount in trip_discount']
+  total_cents int
   low_battery_warned_at timestamptz [note: 'V21 (US-08, BR7): when the end user was warned at 20 % or less; null if never']
   operator_alerted_at timestamptz [note: 'V21 (US-08, BR7): when the operators were alerted; null if never']
 
@@ -219,22 +219,6 @@ Table boat_type_rules { // V16 (US-26); DEVIATION: only type_code and min_driver
   recovery_fee_cents int [not null, note: 'BR15; PLANNED']
 }
 
-// ---------- Extensions ----------
-Table promotion { // PLANNED: no table yet, added with US-35 and US-36
-  id uuid [pk]
-  kind varchar [not null, note: 'NEW_CUSTOMER, SEASONAL']
-  name varchar [not null]
-  discount_percent int [not null, note: 'BR21, BR22']
-  starts_at timestamptz
-  ends_at timestamptz
-}
-
-Table trip_discount { // PLANNED: no table yet, added with US-35 and US-36
-  trip_id uuid [pk, ref: - trip.id, note: 'pk: at most one discount per trip (BR24)']
-  promotion_id uuid [not null, ref: > promotion.id, note: 'the promotion applied; points rewards (US-34) are out of scope']
-  discount_cents int [not null, note: 'BR23: on the unlock fee and normal minutes only']
-}
-
 // ---------- Modules (section 4.3) ----------
 TableGroup accounts {
   customer
@@ -271,9 +255,4 @@ TableGroup maintenance {
 TableGroup rules {
   usage_rules
   boat_type_rules
-}
-
-TableGroup extensions {
-  promotion
-  trip_discount
 }

@@ -111,7 +111,7 @@ The gate blocks the merge when it fails.
 | Security rating | A (no new vulnerabilities) | Default of the Sonar way quality gate. |
 | Security Hotspots reviewed | 100% | Default of the Sonar way quality gate. |
 
-The values are industry defaults, not derived from Barkito data. They are **reviewed after iteration 2**, once real measurements exist.
+The values are industry defaults, not derived from Barkito data. They were **reviewed after iteration 2** against the real measurements and kept unchanged.
 
 ### Dependency vulnerabilities (Q3)
 
@@ -120,7 +120,7 @@ The values are industry defaults, not derived from Barkito data. They are **revi
 | OWASP Dependency-Check | [Dependency check](../../.github/workflows/dependency-check.yml) runs whenever its result can change (see [when the scans run](#when-the-scans-run)). Fails for any vulnerability with CVSS ≥ 9.0 (Critical band of the CVSS standard). Needs an NVD API key stored as a GitHub secret. |
 | Dependabot | Opens weekly update PRs for the Maven and npm dependencies, the GitHub Actions and the base images of the Dockerfiles. Helper only; not a gate. |
 
-The CVSS threshold is also reviewed after iteration 2 (High, 7.0, is the stricter alternative).
+The CVSS threshold was also reviewed after iteration 2 and kept at 9.0 (High, 7.0, is the stricter alternative).
 
 ### Container images (Q6)
 
