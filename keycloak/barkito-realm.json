@@ -833,48 +833,6 @@
       ]
     },
     {
-      "id": "02a76aec-34b1-4521-adb1-dbac0e329c86",
-      "clientId": "realm-management",
-      "name": "${client_realm-management}",
-      "surrogateAuthRequired": false,
-      "enabled": true,
-      "alwaysDisplayInConsole": false,
-      "clientAuthenticatorType": "client-secret",
-      "redirectUris": [],
-      "webOrigins": [],
-      "notBefore": 0,
-      "bearerOnly": true,
-      "consentRequired": false,
-      "standardFlowEnabled": true,
-      "implicitFlowEnabled": false,
-      "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": false,
-      "publicClient": false,
-      "frontchannelLogout": false,
-      "protocol": "openid-connect",
-      "attributes": {
-        "realm_client": "true"
-      },
-      "authenticationFlowBindingOverrides": {},
-      "fullScopeAllowed": false,
-      "nodeReRegistrationTimeout": 0,
-      "defaultClientScopes": [
-        "web-origins",
-        "acr",
-        "roles",
-        "profile",
-        "basic",
-        "email"
-      ],
-      "optionalClientScopes": [
-        "address",
-        "phone",
-        "offline_access",
-        "organization",
-        "microprofile-jwt"
-      ]
-    },
-    {
       "id": "929d0893-317e-46bd-888a-7df390e8929e",
       "clientId": "security-admin-console",
       "name": "${client_security-admin-console}",
@@ -1916,6 +1874,9 @@
     ]
   },
   "internationalizationEnabled": false,
+  "displayName": "Barkito",
+  "displayNameHtml": "<span>Barkito</span>",
+  "loginTheme": "barkito",
   "authenticationFlows": [
     {
       "id": "129c8ce8-fb87-4190-af33-bf7029a718f5",

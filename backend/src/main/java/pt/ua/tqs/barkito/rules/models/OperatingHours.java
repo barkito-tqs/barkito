@@ -2,6 +2,7 @@ package pt.ua.tqs.barkito.rules.models;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -23,6 +24,11 @@ public record OperatingHours(LocalTime opensAt, LocalTime closesAt) {
     if (!opensAt.isBefore(closesAt)) {
       throw new IllegalArgumentException("Operating hours must open before they close");
     }
+  }
+
+  /** BR6: whether boats operate at this time of day; the closing minute is already closed. */
+  public boolean isOpenAt(LocalTime time) {
+    return !time.isBefore(opensAt) && time.isBefore(closesAt);
   }
 
   /**
@@ -48,5 +54,26 @@ public record OperatingHours(LocalTime opensAt, LocalTime closesAt) {
       remaining = remaining.minus(leftToday);
       cursor = opening.plusDays(1);
     }
+  }
+
+  /**
+   * US-31: how much of the time from {@code start} to {@code end} falls within the operating hours
+   * of each day in the given zone; zero when {@code end} is not after {@code start}.
+   */
+  public Duration operatingTimeBetween(Instant start, Instant end, ZoneId zone) {
+    Duration total = Duration.ZERO;
+    LocalDate lastDay = end.atZone(zone).toLocalDate();
+    for (LocalDate day = start.atZone(zone).toLocalDate();
+        !day.isAfter(lastDay);
+        day = day.plusDays(1)) {
+      Instant opening = day.atTime(opensAt).atZone(zone).toInstant();
+      Instant closing = day.atTime(closesAt).atZone(zone).toInstant();
+      Instant from = start.isAfter(opening) ? start : opening;
+      Instant to = end.isBefore(closing) ? end : closing;
+      if (from.isBefore(to)) {
+        total = total.plus(Duration.between(from, to));
+      }
+    }
+    return total;
   }
 }

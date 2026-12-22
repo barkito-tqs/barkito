@@ -12,6 +12,7 @@ import { AdminHome } from './pages/admin/AdminHome';
 import { Berths } from './pages/client/Berths';
 import { Kpis } from './pages/client/Kpis';
 import { Rules } from './pages/client/Rules';
+import { TechnicalMetrics } from './pages/client/TechnicalMetrics';
 import { BoatDetail } from './pages/operator/BoatDetail';
 import { DockDetail } from './pages/operator/DockDetail';
 import { Docks } from './pages/operator/Docks';
@@ -58,6 +59,7 @@ const AREAS: { path: string; role: Role; element: ReactNode }[] = [
   { path: 'my-tickets', role: 'TECHNICIAN', element: <MyTickets /> },
   { path: 'my-tickets/:ticketId', role: 'TECHNICIAN', element: <TicketDetail /> },
   { path: 'kpis', role: 'CLIENT_MANAGER', element: <Kpis /> },
+  { path: 'technical-metrics', role: 'CLIENT_MANAGER', element: <TechnicalMetrics /> },
   { path: 'rules', role: 'CLIENT_MANAGER', element: <Rules /> },
   { path: 'berths', role: 'CLIENT_MANAGER', element: <Berths /> },
   { path: 'admin', role: 'ADMIN', element: <AdminHome /> },

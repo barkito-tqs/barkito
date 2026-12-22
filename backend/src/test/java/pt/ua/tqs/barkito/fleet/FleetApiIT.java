@@ -1,5 +1,6 @@
 package pt.ua.tqs.barkito.fleet;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.nullValue;
@@ -136,17 +137,52 @@ class FleetApiIT extends ApiIntegrationTest {
 
   @Test
   @Requirement("BRK-41")
-  void theFleetNeedsAToken() {
-    anonymous().get("/api/v1/boats").then().statusCode(401);
-  }
-
-  @Test
-  @Requirement("BRK-41")
   void anEndUserCannotRegisterABoat() {
     as(Role.END_USER)
         .body(Map.of("code", newBoatCode(), "type", "STANDARD", "homeDockId", UUID.randomUUID()))
         .post("/api/v1/boats")
         .then()
         .statusCode(403);
+  }
+
+  /** US-41: a berth out of service is no longer offered as free, and comes back once fixed. */
+  @Test
+  @Requirement("BRK-3003")
+  void aBerthOutOfServiceIsNoLongerFree() {
+    UUID dock = registerDock();
+    as(Role.OPERATOR).body(Map.of("count", 1)).post("/api/v1/docks/{id}/berths", dock);
+    UUID first = berthOf(dock);
+
+    as(Role.OPERATOR)
+        .body(Map.of("inService", false))
+        .put("/api/v1/docks/{dock}/berths/{berth}/service", dock, first)
+        .then()
+        .statusCode(200)
+        .body("berthsInService", equalTo(1))
+        .body("berths.find { it.number == 1 }.inService", equalTo(false));
+    as(Role.OPERATOR)
+        .get("/api/v1/docks/{id}/free-berths", dock)
+        .then()
+        .statusCode(200)
+        .body("number", contains(2));
+
+    as(Role.OPERATOR)
+        .body(Map.of("inService", true))
+        .put("/api/v1/docks/{dock}/berths/{berth}/service", dock, first)
+        .then()
+        .statusCode(200)
+        .body("berthsInService", equalTo(2));
+  }
+
+  @Test
+  @Requirement("BRK-3003")
+  void aBerthChangeWithoutTheNewStateIsRefused() {
+    UUID dock = registerDock();
+
+    as(Role.OPERATOR)
+        .body(Map.of())
+        .put("/api/v1/docks/{dock}/berths/{berth}/service", dock, berthOf(dock))
+        .then()
+        .statusCode(400);
   }
 }

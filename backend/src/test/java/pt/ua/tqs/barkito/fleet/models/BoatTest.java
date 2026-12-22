@@ -452,6 +452,33 @@ class BoatTest {
     assertThat(boat.state()).isEqualTo(BoatState.IN_USE);
   }
 
+  /** A boat that ended its last trip in {@link #BERTH_IN_SERVICE}, AVAILABLE again. */
+  private static Boat mooredAvailableBoat() {
+    Boat boat = boatReporting(BoatState.IN_USE, false, FULL_BATTERY, List.of());
+    boat.endTrip(BERTH_IN_SERVICE.id(), false);
+    return boat;
+  }
+
+  @Test
+  @Requirement("BRK-52")
+  void unlockingABoatFreesTheBerthItLeaves() {
+    Boat boat = mooredAvailableBoat();
+
+    boat.unlock();
+
+    assertThat(boat.berthId()).isEmpty();
+  }
+
+  @Test
+  @Requirement("BRK-52")
+  void aBoatThatIsNotUnlockedKeepsItsBerth() {
+    Boat boat = mooredAvailableBoat();
+    boat.deactivate();
+
+    assertThatThrownBy(boat::unlock).isInstanceOf(BoatTransitionRefusedException.class);
+    assertThat(boat.berthId()).contains(BERTH_IN_SERVICE.id());
+  }
+
   @Test
   @Requirement("BRK-52")
   void anAvailableBoatBelowTheMinimumBatteryIsNotUnlocked() {
@@ -531,5 +558,136 @@ class BoatTest {
         .isInstanceOf(BoatTransitionRefusedException.class);
     assertThatThrownBy(() -> boat.activate(BERTH_IN_SERVICE))
         .isInstanceOf(BoatTransitionRefusedException.class);
+  }
+
+  /** Transition 21 (BR16): 0 % battery or any fault outside a dock ends an IN_USE boat's trip. */
+  @ParameterizedTest
+  @CsvSource({
+    // battery, fault, atDock, withPosition, expected
+    "0,  false, false, true,  TOW_REQUIRED",
+    "1,  true,  false, true,  TOW_REQUIRED",
+    "0,  false, false, false, TOW_REQUIRED",
+    "1,  false, false, true,  IN_USE",
+    "0,  false, true,  false, IN_USE",
+    "50, true,  true,  false, IN_USE"
+  })
+  @Requirement("BRK-64")
+  void aBoatInUseFollowsBr16(
+      int battery, boolean fault, boolean atDock, boolean withPosition, BoatState expected) {
+    Boat boat = boatIn(BoatState.IN_USE);
+    BoatStatus status =
+        new BoatStatus(
+            battery,
+            atDock ? DOCK : null,
+            withPosition ? new Position(40.64, -8.65) : null,
+            false,
+            false,
+            fault ? List.of("MOTOR_OVERHEAT") : List.of());
+
+    boat.applyStatus(status);
+
+    assertThat(boat.state()).isEqualTo(expected);
+    assertThat(boat.berthId()).isEmpty();
+  }
+
+  /** Transition 22 (BR16): a RETURN_REQUIRED boat whose battery runs out needs a tow. */
+  @ParameterizedTest
+  @CsvSource({"0, false, TOW_REQUIRED", "1, false, RETURN_REQUIRED", "5, true, RETURN_REQUIRED"})
+  @Requirement("BRK-64")
+  void aReturnRequiredBoatWhoseBatteryRunsOutNeedsATow(
+      int battery, boolean fault, BoatState expected) {
+    Boat boat = boatIn(BoatState.RETURN_REQUIRED);
+    BoatStatus status =
+        new BoatStatus(
+            battery, null, null, false, false, fault ? List.of("MOTOR_OVERHEAT") : List.of());
+
+    boat.applyStatus(status);
+
+    assertThat(boat.state()).isEqualTo(expected);
+  }
+
+  /** A TOW_REQUIRED boat stays TOW_REQUIRED whatever the reading reports. */
+  @Test
+  @Requirement("BRK-64")
+  void aTowRequiredBoatStaysTowRequired() {
+    Boat boat = boatIn(BoatState.TOW_REQUIRED);
+
+    boat.applyStatus(new BoatStatus(0, null, null, false, false, List.of("MOTOR_OVERHEAT")));
+
+    assertThat(boat.state()).isEqualTo(BoatState.TOW_REQUIRED);
+  }
+
+  /** Transitions 23 and 24 (US-25): a boat towed or brought back to a dock follows BR20. */
+  @ParameterizedTest
+  @CsvSource({
+    "TOW_REQUIRED, true, 50, MOTOR_OVERHEAT, REPAIR_REQUIRED",
+    "TOW_REQUIRED, true, 10, , CHARGING",
+    "RETURN_REQUIRED, true, 50, , AVAILABLE",
+    "RETURN_REQUIRED, false, 29, , CHARGE_REQUIRED",
+    "RETURN_REQUIRED, false, 30, , AVAILABLE"
+  })
+  @Requirement("BRK-67")
+  void aBoatTowedOrBroughtBackIsMooredFollowingTheFaultsTheChargerAndTheBattery(
+      BoatState state, boolean pluggedIn, int batteryPercent, String fault, BoatState expected) {
+    Boat boat =
+        boatReporting(state, pluggedIn, batteryPercent, fault == null ? List.of() : List.of(fault));
+
+    boat.moored(BERTH_IN_SERVICE);
+
+    assertThat(boat.state()).isEqualTo(expected);
+    assertThat(boat.berthId()).contains(BERTH_IN_SERVICE.id());
+  }
+
+  @Test
+  @Requirement("BRK-67")
+  void aBoatIsNotMooredInABerthOfAnotherDockOrOutOfService() {
+    Boat boat = boatReporting(BoatState.TOW_REQUIRED, true, 50, List.of());
+    Berth elsewhere = new Berth(UUID.randomUUID(), UUID.randomUUID(), 1, true);
+    Berth outOfService = new Berth(UUID.randomUUID(), DOCK, 2, false);
+
+    assertThatThrownBy(() -> boat.moored(elsewhere))
+        .isInstanceOf(BoatTransitionRefusedException.class);
+    assertThatThrownBy(() -> boat.moored(outOfService))
+        .isInstanceOf(BoatTransitionRefusedException.class);
+    assertThat(boat.state()).isEqualTo(BoatState.TOW_REQUIRED);
+    assertThat(boat.berthId()).isEmpty();
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = BoatState.class,
+      names = {"TOW_REQUIRED", "RETURN_REQUIRED"},
+      mode = EnumSource.Mode.EXCLUDE)
+  @Requirement("BRK-67")
+  void onlyABoatWaitingForATowOrARecoveryIsMooredByATechnician(BoatState state) {
+    Boat boat = boatReporting(state, true, 50, List.of());
+
+    assertThatThrownBy(() -> boat.moored(BERTH_IN_SERVICE))
+        .isInstanceOf(BoatTransitionRefusedException.class)
+        .hasMessageContaining(state.name());
+  }
+
+  /** Lifecycle transition 20 (BR15): an IN_USE boat abandoned outside a dock needs a recovery. */
+  @Test
+  @Requirement("BRK-63")
+  void abandonMovesInUseToReturnRequired() {
+    Boat boat = boatReporting(BoatState.IN_USE, false, FULL_BATTERY, List.of());
+
+    boat.abandon();
+
+    assertThat(boat.state()).isEqualTo(BoatState.RETURN_REQUIRED);
+    assertThat(boat.berthId()).isEmpty();
+  }
+
+  /** Lifecycle transition 20 (BR15): only an IN_USE boat is abandoned. */
+  @ParameterizedTest
+  @EnumSource(value = BoatState.class, names = "IN_USE", mode = EnumSource.Mode.EXCLUDE)
+  @Requirement("BRK-63")
+  void abandonRefusedUnlessInUse(BoatState state) {
+    Boat boat = boatReporting(state, false, FULL_BATTERY, List.of());
+
+    assertThatThrownBy(boat::abandon)
+        .isInstanceOf(BoatTransitionRefusedException.class)
+        .hasMessageContaining(state.name());
   }
 }

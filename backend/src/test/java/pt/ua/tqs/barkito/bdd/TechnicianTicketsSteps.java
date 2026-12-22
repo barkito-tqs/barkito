@@ -158,6 +158,13 @@ public class TechnicianTicketsSteps {
         mockMvc.perform(asMe(post("/api/v1/technician/tickets/{id}/closure", ticketOf(code).id())));
   }
 
+  /** US-25: I arrived on site for a TOW ticket. */
+  @When("I record my arrival on site for the ticket of {string}")
+  public void iRecordMyArrival(String code) throws Exception {
+    response =
+        mockMvc.perform(asMe(post("/api/v1/technician/tickets/{id}/arrival", ticketOf(code).id())));
+  }
+
   /** US-23: the operator hands the ticket to me, through the operator's endpoint. */
   @When("the operator reassigns the ticket of {string} to me")
   public void theOperatorReassignsTheTicketToMe(String code) throws Exception {

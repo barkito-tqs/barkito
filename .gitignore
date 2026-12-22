@@ -39,7 +39,13 @@ dependency-check-report.*
 # Node (frontend)
 node_modules/
 dist/
+# Playwright (frontend E2E)
+test-results/
+playwright-report/
 
 # OS
 .DS_Store
 Thumbs.db
+
+# k6 summaries (load-tests/run.sh)
+load-tests/results/

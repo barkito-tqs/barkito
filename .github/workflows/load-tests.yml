@@ -1,0 +1,140 @@
+name: Load tests
+
+# BRK-1266: the SLOs of the Product Specification (4.2) and the other load test types, with k6,
+# against the system started clean with Compose (docs/qa/load-tests.md).
+# BRK-3337: on the release PR (develop -> main), where a failure blocks the merge, and by hand. They
+# run on the self-hosted runner of the university VM: a stable machine for latency gates, and no
+# GitHub-hosted runner minutes. The stack is a project of its own (barkito-k6, no published port,
+# load-tests/compose.vm.yml), removed at the end; the deployment is never the target.
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: "How long SLO1 and SLO2 keep their users busy, and the stress test holds its peak"
+        default: "2m"
+      soak:
+        description: "Also run the soak test (30 minutes of the SLO2 load)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One run per ref; a newer one waits. The VM's runner takes one job at a time anyway.
+concurrency:
+  group: load-tests-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  load:
+    name: Load tests
+    # The VM runs only code that is already in develop or main: the release PR from this repository's
+    # develop, or a run by hand on one of those branches. This is a filter, not the protection: a
+    # fork's PR brings its own copy of this file, so the repository settings must stop it first
+    # (docs/qa/load-tests.md, "On the university VM"). A PR to main from another branch skips it.
+    if: >-
+      (github.event_name == 'pull_request'
+        && github.event.pull_request.head.repo.full_name == github.repository
+        && github.head_ref == 'develop')
+      || (github.event_name == 'workflow_dispatch'
+        && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main'))
+    runs-on: [self-hosted, barkito-vm]
+    timeout-minutes: 90
+    env:
+      # The boats stay at their dock and every lock and unlock succeeds: a trip can end at once.
+      BARKITO_MQTT_ENABLED: "false"
+      K6_IMAGE: grafana/k6:2.4.0
+      DURATION: ${{ inputs.duration || '2m' }}
+      COMPOSE_PROJECT_NAME: barkito-k6
+      COMPOSE_FILE: docker-compose.yml:load-tests/compose.vm.yml
+      # k6 joins the stack's network and calls the backend by its service name
+      K6_NETWORK: barkito-k6_default
+      BASE_URL: http://backend:8080
+      # The test stack is capped at 1.5 GB (load-tests/compose.vm.yml) and used about 650 MB in the
+      # stress test (backend about 600 MB, database about 55 MB); k6 runs next to it, uncapped.
+      # Below this the VM would swap and the latency thresholds would fail because of the VM, not
+      # of Barkito (docs/qa/load-tests.md, "On the university VM").
+      MIN_AVAILABLE_MB: "1300"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the VM has enough free memory
+        run: |
+          available=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)
+          echo "The VM has ${available} MB available; the load tests need ${MIN_AVAILABLE_MB} MB."
+          echo "Memory available before the load tests: ${available} MB (needed: ${MIN_AVAILABLE_MB} MB)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$available" -lt "$MIN_AVAILABLE_MB" ]; then
+            echo "::error::The VM has only ${available} MB of memory available; the load tests need ${MIN_AVAILABLE_MB} MB. Not starting them, so a slow VM is not taken for a slow Barkito."
+            exit 1
+          fi
+
+      # A run that was killed halfway may have left its stack: start from nothing
+      - name: Remove a stack left by an earlier run
+        run: docker compose down --volumes --remove-orphans
+
+      # The override needs Compose 2.24 or later (!reset, !override): fail before starting anything
+      # if a port would still be published next to the deployment's
+      - name: Check that the stack publishes no port
+        run: |
+          docker compose version
+          if docker compose config --format json | python3 -c 'import json, sys; sys.exit(any(s.get("ports") for s in json.load(sys.stdin)["services"].values()))'; then
+            echo "No published port."
+          else
+            echo "::error::The load test stack would publish a port; Compose 2.24 or later is needed."
+            exit 1
+          fi
+
+      # Only the backend and its database (load-tests/compose.vm.yml): k6 calls the API alone
+      - name: Start the system
+        run: docker compose up --detach --build --wait --wait-timeout 600 backend
+
+      # When one user cannot make one trip, the heavy runs would only fail for the same reason.
+      - name: Smoke test
+        id: smoke
+        run: ./load-tests/run.sh smoke
+
+      - name: SLO1, finding boats
+        if: (success() || failure()) && steps.smoke.outcome == 'success'
+        run: ./load-tests/run.sh slo1-find-boats
+
+      - name: SLO2, the trip loop
+        if: (success() || failure()) && steps.smoke.outcome == 'success'
+        run: ./load-tests/run.sh slo2-trip-loop
+
+      - name: SLO4, a boat is never reserved twice
+        if: (success() || failure()) && steps.smoke.outcome == 'success'
+        run: ./load-tests/run.sh slo4-same-boat
+
+      - name: Stress test, three times the SLO load
+        if: (success() || failure()) && steps.smoke.outcome == 'success'
+        run: ./load-tests/run.sh stress
+
+      - name: Spike test, 300 users within 10 s
+        if: (success() || failure()) && steps.smoke.outcome == 'success'
+        run: ./load-tests/run.sh spike
+
+      # By hand only (Run workflow, "soak"): it holds the load for 30 minutes
+      - name: Soak test, the SLO2 load for 30 minutes
+        if: (success() || failure()) && steps.smoke.outcome == 'success' && inputs.soak
+        run: ./load-tests/run.sh soak
+
+      - name: Logs of the system
+        if: failure() || cancelled()
+        run: |
+          mkdir -p load-tests/results
+          docker compose logs --no-color > load-tests/results/compose-logs.txt
+
+      # The VM keeps nothing of the run: containers, volumes, network and the images it built
+      - name: Remove the system
+        if: always()
+        run: docker compose down --volumes --rmi local --remove-orphans
+
+      - name: Keep the k6 summaries
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: load-test-results
+          path: load-tests/results/
+          retention-days: 30

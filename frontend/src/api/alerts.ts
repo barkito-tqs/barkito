@@ -3,7 +3,8 @@ import { authorizationHeader } from './auth';
 
 /** An alert pushed to the operators over WebSocket (US-24), as the backend sends it. */
 export interface OperatorAlert {
-  type: 'TICKET_OVERDUE';
+  /** TICKET_OVERDUE (US-24) or LOW_BATTERY: a boat on a trip is low on battery (BR7). */
+  type: 'TICKET_OVERDUE' | 'LOW_BATTERY';
   /** The id of what the alert is about, such as the overdue ticket. */
   subjectId: string;
   message: string;

@@ -13,7 +13,13 @@ ARG VITE_KEYCLOAK_URL=
 ENV VITE_KEYCLOAK_URL=$VITE_KEYCLOAK_URL
 RUN npm run build
 
-FROM nginxinc/nginx-unprivileged:1.27-alpine
+# Mainline nginx (1.31): the stable branch had CRITICAL CVEs with no fixed image yet (Q6, Trivy).
+FROM nginxinc/nginx-unprivileged:1.31-alpine
+# The base image is rebuilt only every few weeks; this takes the Alpine security fixes released
+# since. Back to the base image's unprivileged user afterwards.
+USER root
+RUN apk upgrade --no-cache
+USER 101
 # Owned by the nginx user: the deployment environment replaces it at start-up from a template
 # (docker-compose.deploy.yml), and the image's entrypoint needs to be able to write it.
 COPY --chown=nginx:nginx nginx.conf /etc/nginx/conf.d/default.conf

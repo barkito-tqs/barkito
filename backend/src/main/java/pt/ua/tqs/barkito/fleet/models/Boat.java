@@ -29,6 +29,9 @@ public class Boat {
   /** Business rule BR5: the minimum battery level for a boat to be bookable. */
   public static final int MIN_BOOKABLE_BATTERY_PERCENT = 30;
 
+  /** Business rule BR16: the battery level at which a boat's trip ends outside a dock. */
+  public static final int EMPTY_BATTERY_PERCENT = 0;
+
   private static final SecureRandom RANDOM = new SecureRandom();
 
   /**
@@ -152,8 +155,12 @@ public class Boat {
    * <p>Transition 15: a CHARGING boat whose battery reaches {@link #MIN_BOOKABLE_BATTERY_PERCENT}
    * becomes AVAILABLE. Transitions 16, 17 and 18: a fault on an AVAILABLE, RESERVED or CHARGING
    * boat makes it REPAIR_REQUIRED, and the fault wins when both happen in one reading. A RESERVED
-   * boat's reservation is then cancelled with no fee by the trips module (BR10). Any other state is
-   * kept and only the reading is stored.
+   * boat's reservation is then cancelled with no fee by the trips module (BR10). Transition 21
+   * (BR16): an IN_USE boat whose battery reaches {@link #EMPTY_BATTERY_PERCENT} or that reports a
+   * fault outside a dock becomes TOW_REQUIRED; at a dock it keeps IN_USE, and the user ends the
+   * trip there. Transition 22 (BR16): a RETURN_REQUIRED boat whose battery reaches {@link
+   * #EMPTY_BATTERY_PERCENT} becomes TOW_REQUIRED. A TOW_REQUIRED boat stays TOW_REQUIRED. Any other
+   * state is kept and only the reading is stored.
    */
   public void applyStatus(BoatStatus newStatus) {
     Objects.requireNonNull(newStatus);
@@ -218,7 +225,9 @@ public class Boat {
   /**
    * Lifecycle transitions 7 and 8: an end user unlocks the boat at the start of a trip (US-12),
    * either the RESERVED boat they reserved or, without a reservation, a {@linkplain #isBookable()
-   * bookable} boat (BR5). Whose reservation it is, is checked by the caller.
+   * bookable} boat (BR5). Whose reservation it is, is checked by the caller. The boat leaves the
+   * dock, so the berth it was moored in is free for other boats (BR14); it is moored again in the
+   * berth its trip ends in.
    */
   public void unlock() {
     if (state != BoatState.RESERVED && !isBookable()) {
@@ -227,6 +236,7 @@ public class Boat {
               .formatted(code, state, MIN_BOOKABLE_BATTERY_PERCENT));
     }
     this.state = BoatState.IN_USE;
+    this.berthId = null;
   }
 
   /**
@@ -285,6 +295,39 @@ public class Boat {
   }
 
   /**
+   * Lifecycle transitions 23 and 24 (US-25): the Field Technician brought a RETURN_REQUIRED boat
+   * back, or towed a TOW_REQUIRED boat, to a dock and moored it in a berth of that dock, in service
+   * (whether another boat is in it is checked by the caller, which can see the other boats). BR20:
+   * a fault makes it REPAIR_REQUIRED; otherwise the charger and the battery decide, as after a
+   * repair.
+   */
+  public void moored(Berth berth) {
+    if (state != BoatState.TOW_REQUIRED && state != BoatState.RETURN_REQUIRED) {
+      throw new BoatTransitionRefusedException(
+          "%s is %s; only a TOW_REQUIRED or RETURN_REQUIRED boat is moored by a technician."
+              .formatted(code, state));
+    }
+    if (status == null || status.dockId() == null) {
+      throw new BoatTransitionRefusedException(
+          "%s does not report being at a dock yet.".formatted(code));
+    }
+    if (!berth.dockId().equals(status.dockId())) {
+      throw new BoatTransitionRefusedException(
+          "Berth %d is at another dock than %s.".formatted(berth.number(), code));
+    }
+    if (!berth.inService()) {
+      throw new BoatTransitionRefusedException(
+          "Berth %d is out of service.".formatted(berth.number()));
+    }
+    this.berthId = berth.id();
+    if (status.hasFault()) {
+      this.state = BoatState.REPAIR_REQUIRED;
+      return;
+    }
+    followChargerAndBattery();
+  }
+
+  /**
    * Lifecycle transitions 25 to 28 (US-06): the operator retires the boat for good, for a reason
    * that fits its state ({@link #RETIREMENT_REASONS}). A retired boat leaves its berth, and RETIRED
    * is final (transition 29): no action and no reading moves it again.
@@ -331,6 +374,20 @@ public class Boat {
   }
 
   /**
+   * Lifecycle transition 20 (BR15): an IN_USE boat left stationary for 10 minutes outside a dock is
+   * abandoned, so a Field Technician brings it back. It leaves its berth (an IN_USE boat has none,
+   * but a moored boat is cleared for safety) and waits RETURN_REQUIRED.
+   */
+  public void abandon() {
+    if (state != BoatState.IN_USE) {
+      throw new BoatTransitionRefusedException(
+          "%s is %s; only an IN_USE boat is abandoned.".formatted(code, state));
+    }
+    this.state = BoatState.RETURN_REQUIRED;
+    this.berthId = null;
+  }
+
+  /**
    * BR20 once faults are ruled out: plugged in, the boat becomes CHARGING (AVAILABLE at {@link
    * #MIN_BOOKABLE_BATTERY_PERCENT}); not plugged in, AVAILABLE at that battery level and
    * CHARGE_REQUIRED below it.
@@ -348,6 +405,16 @@ public class Boat {
   }
 
   private BoatState nextState(BoatStatus newStatus) {
+    // Lifecycle transition 21 (BR16): 0 % battery or any fault outside a dock ends the trip.
+    if (state == BoatState.IN_USE
+        && newStatus.dockId() == null
+        && (newStatus.batteryPercent() == EMPTY_BATTERY_PERCENT || newStatus.hasFault())) {
+      return BoatState.TOW_REQUIRED;
+    }
+    // Lifecycle transition 22 (BR16): the battery ran out while the boat waited to return.
+    if (state == BoatState.RETURN_REQUIRED && newStatus.batteryPercent() == EMPTY_BATTERY_PERCENT) {
+      return BoatState.TOW_REQUIRED;
+    }
     boolean canFail =
         state == BoatState.AVAILABLE || state == BoatState.RESERVED || state == BoatState.CHARGING;
     if (canFail && newStatus.hasFault()) {

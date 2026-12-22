@@ -23,6 +23,16 @@ updates:
       npm-minor-and-patch:
         update-types: [minor, patch]
 
+  # Base images of the two Barkito images (Q6): Trivy reports their CVEs, these PRs fix them.
+  - package-ecosystem: docker
+    directories: [/backend, /frontend]
+    target-branch: develop
+    schedule:
+      interval: weekly
+    groups:
+      docker-base-images:
+        patterns: ["*"]
+
   - package-ecosystem: github-actions
     directory: /
     target-branch: develop

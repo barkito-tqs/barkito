@@ -33,9 +33,9 @@ import pt.ua.tqs.barkito.fleet.application.DockDetails;
 import pt.ua.tqs.barkito.fleet.application.DockNotFoundException;
 import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.application.DuplicateDockNameException;
-import pt.ua.tqs.barkito.fleet.application.InvalidBerthCountException;
 import pt.ua.tqs.barkito.fleet.models.Berth;
 import pt.ua.tqs.barkito.fleet.models.Dock;
+import pt.ua.tqs.barkito.fleet.models.InvalidBerthCountException;
 import pt.ua.tqs.barkito.fleet.models.Position;
 
 @WebMvcTest(DockController.class)
@@ -50,7 +50,7 @@ class DockControllerTest {
   @MockitoBean private DockService dockService;
 
   private static DockDetails dockWith(String name, int berthCount) {
-    Dock dock = new Dock(UUID.randomUUID(), name, "Mercado", LOCATION);
+    Dock dock = new Dock(UUID.randomUUID(), name, "Mercado", LOCATION, berthCount);
     List<Berth> berths =
         IntStream.rangeClosed(1, berthCount).mapToObj(n -> Berth.create(dock.id(), n)).toList();
     return new DockDetails(dock, berths);
@@ -84,6 +84,7 @@ class DockControllerTest {
         .andExpect(jsonPath("$.latitude").value(40.641817))
         .andExpect(jsonPath("$.longitude").value(-8.66465))
         .andExpect(jsonPath("$.berthCount").value(2))
+        .andExpect(jsonPath("$.berthLimit").value(2))
         .andExpect(jsonPath("$.berthsInService").value(2))
         .andExpect(jsonPath("$.berths[0].number").value(1))
         .andExpect(jsonPath("$.berths[1].number").value(2))

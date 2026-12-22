@@ -30,6 +30,7 @@ import pt.ua.tqs.barkito.bdd.DevTokens;
 import pt.ua.tqs.barkito.bdd.TestClock;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
+import pt.ua.tqs.barkito.reporting.StubMetricsSource;
 import pt.ua.tqs.barkito.trips.application.OvertimeWarningJob;
 import pt.ua.tqs.barkito.trips.application.ReservationExpiryJob;
 
@@ -42,6 +43,7 @@ import pt.ua.tqs.barkito.trips.application.ReservationExpiryJob;
  * database. BRK-1264: the metrics export is on, as in production (a {@code @SpringBootTest} turns
  * it off otherwise), here and not in a single test class: one separate context would push the
  * context cache past its limit, and closing a context closes the shared PostgreSQL container.
+ * BRK-74: the metrics store is a stub, so no test reaches a local Prometheus.
  */
 @AutoConfigureMetrics
 @SpringBootTest(
@@ -74,6 +76,12 @@ public abstract class ApiIntegrationTest {
     @Primary
     TestClock apiTestClock() {
       return new TestClock(LISBON);
+    }
+
+    @Bean
+    @Primary
+    StubMetricsSource stubMetricsSource() {
+      return new StubMetricsSource();
     }
   }
 

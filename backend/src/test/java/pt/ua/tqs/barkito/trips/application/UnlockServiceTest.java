@@ -33,6 +33,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import pt.ua.tqs.barkito.accounts.application.CustomerService;
 import pt.ua.tqs.barkito.accounts.models.ReserveOrUnlockRefusedException;
 import pt.ua.tqs.barkito.fleet.application.BoatService;
+import pt.ua.tqs.barkito.fleet.application.DockService;
 import pt.ua.tqs.barkito.fleet.models.Boat;
 import pt.ua.tqs.barkito.fleet.models.BoatState;
 import pt.ua.tqs.barkito.fleet.models.BoatStatus;
@@ -68,6 +69,7 @@ class UnlockServiceTest {
   private static final int BATTERY_PERCENT = 80;
 
   @Mock private BoatService boats;
+  @Mock private DockService docks;
   @Mock private ReservationRepository reservations;
   @Mock private ReservationService reservationService;
   @Mock private TripRepository trips;
@@ -100,6 +102,7 @@ class UnlockServiceTest {
     ZonedDateTime now = TODAY.atTime(LocalTime.parse(time)).atZone(LISBON);
     return new UnlockService(
         boats,
+        docks,
         reservations,
         reservationService,
         trips,
@@ -133,6 +136,44 @@ class UnlockServiceTest {
                     boat.status().orElseThrow(),
                     CODE));
     return boat;
+  }
+
+  /** An AVAILABLE boat moored in {@code berth}, where its last trip ended. */
+  private Boat mooredAvailableBoat(UUID berth) {
+    Boat boat = boat(BoatType.STANDARD, BoatState.IN_USE, BATTERY_PERCENT);
+    boat.endTrip(berth, false);
+    when(boats.findByUnlockCode(CODE)).thenReturn(Optional.of(boat));
+    when(boats.unlock(boat.id()))
+        .thenAnswer(
+            call -> {
+              boat.unlock();
+              return boat;
+            });
+    return boat;
+  }
+
+  @Test
+  @Requirement("BRK-71")
+  void aTripStartsFromTheDockOfTheBoatsBerth() {
+    UUID berth = UUID.randomUUID();
+    UUID dock = UUID.randomUUID();
+    mooredAvailableBoat(berth);
+    when(docks.dockOfBerth(berth)).thenReturn(Optional.of(dock));
+
+    TripDetails details = serviceAt("10:00").unlock(CUSTOMER, CODE, 1);
+
+    assertThat(details.trip().startDockId()).contains(dock);
+  }
+
+  @Test
+  @Requirement("BRK-71")
+  void aBoatWithoutABerthStartsATripWithNoStartDock() {
+    availableBoat();
+
+    TripDetails details = serviceAt("10:00").unlock(CUSTOMER, CODE, 1);
+
+    assertThat(details.trip().startDockId()).isEmpty();
+    verifyNoInteractions(docks);
   }
 
   private Boat availableBoat() {

@@ -37,8 +37,11 @@ The Flyway migrations in `backend/src/main/resources/db/migration` create 14 of 
 | `V17__unlock.sql` | `boat.unlock_code` (six digits, unique, printed below the QR code; existing boats get a random one), `trip.passengers` (BR4) and the index `trip_one_in_progress_per_customer` (BR3) (US-12) |
 | `V18__sla_policy.sql` | `sla_policy` (`ticket_type`, `deadline_minutes`, `updated_at`), seeded with the BR18 defaults and checked against the limits of the SLA deadlines (US-28: more than 0 minutes, TOW more than 30); `ticket.type` now references it |
 | `V19__reported_problem.sql` | `ticket.reported_category` and `reported_note`: the problem an end user reported when ending a trip, kept on the boat's REPAIR ticket (US-38) |
+| `V20__trip_start_dock.sql` | `trip.start_dock_id`: the dock of the berth the boat left when it was unlocked, shown on the user dashboard (US-29) |
+| `V21__trip_battery_alerts.sql` | `trip.low_battery_warned_at` and `operator_alerted_at`: when the end user was warned of a low battery and the operators alerted, so each is sent once per trip (US-08, BR7) |
+| `V23__dock_berth_limit.sql` | `dock.berth_limit`: how many boats the client lets moor at the dock, filled with its physical berths (US-27, BR14) |
 
-The other tables in the DBML (`telemetry_reading`, `problem_report`, `promotion`, `trip_discount`, `points_entry`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which.
+The other tables in the DBML (`telemetry_reading`, `problem_report`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which. `promotion`, `trip_discount` and `points_entry` were removed: the promotions (US-35, US-36) were not implemented, and points are out of scope (US-33 and US-34, team decision of 10 Dec 2026), because charging does not depend on the end user.
 
 ## Tables by module
 
@@ -53,18 +56,16 @@ The "Tables" column is the target; the ones marked (planned) do not exist yet.
 | Payments | `payment` (debt in `customer.debt_cents`) | US-16 to US-20 |
 | Maintenance | `field_technician` (with its assigned `dock_id`), `ticket`, `ticket_note`, `sla_policy` | US-21 to US-25, US-28, US-39 |
 | Rules | `usage_rules`, `boat_type_rules` (in code with the columns of US-26; the other columns planned) | US-26 |
-| Extensions | `promotion`, `points_entry`, `trip_discount` (planned; the points balance is the sum of `points_entry`) | US-33 to US-36 |
 
 ## Constraints the database must guard
 
 - `boat.code` is unique (US-03); `boat.unlock_code` is unique too and is exactly six digits (US-12, V17).
-- One boat per berth (BR14, BR19): a unique index on `boat.berth_id` where it is set (V13); ending a trip (US-13) and activating a boat (US-05) also check it with the berth row locked.
+- One boat per berth (BR14, BR19): a unique index on `boat.berth_id` where it is set (V13); ending a trip (US-13) and activating a boat (US-05) also check it with the dock row locked.
 - `berth (dock_id, number)` is unique.
 - `dock.name` is unique ignoring case (a unique index on `lower(name)`), and a dock has from 1 to 10 berths (US-04).
-- A trip ends only in a free berth with `in_service = true` (BR14); the berths in service of a dock are counted, not stored.
+- A trip ends only in a free berth with `in_service = true`, at a dock with fewer boats moored than `dock.berth_limit` (BR14). The limit is checked with the dock row locked; the database only checks that it is not negative, and `Dock.setBerthLimit` that it is at most the physical berths.
 - `trip.reservation_id` is unique: a reservation becomes at most one trip.
 - `field_technician.dock_id` is required and unique: each technician is in charge of one dock, and a dock has at most one technician (BR17).
-- `trip_discount.trip_id` is the primary key: at most one discount per trip (BR24).
 - At most one active boat per customer (BR3): a partial unique index on `reservation (customer_id) WHERE status = 'ACTIVE'` (exists) and on `trip (customer_id) WHERE status = 'IN_PROGRESS'` (V17), checked together with the boat in one transaction; reserving and unlocking both lock the customer row first, so the two tables cannot be raced (US-12).
 - `boat.version` is the optimistic lock that lets exactly one of many simultaneous reservations of the same boat succeed (SLO4).
 - `reservation.version` lets only one of a cancel, the expiry and a fault end a reservation (US-11).
@@ -90,6 +91,7 @@ The migrations follow the code, which reached some tables before the stories tha
 | `boat.last_reading_at` | absent | in the DBML | Added with US-07. |
 | `ticket.arrived_at` | absent | in the DBML | Added with US-25. |
 | `ticket.reported_category`, `ticket.reported_note` | on `ticket` (V19) | the DBML planned a `problem_report` table with `ticket.problem_report_id` | US-38 only needs the report on the REPAIR ticket the technician reads; a `problem_report` table, with its own history, can come with BRK-1094 if reporting before unlocking needs it. |
+| `trip.start_dock_id` | nullable (V20) | `not null` | Trips that started before V20 have no start dock; the dashboard says "Start dock not recorded" for them (US-29). |
 | `ticket_note.text` | `varchar(1000)` | `varchar` | A length limit on a note. |
 | `usage_rules` | `id`, `max_trip_minutes`, `opens_at`, `closes_at`, `updated_at` | also the hold, battery thresholds and maximum of open tickets | US-26 sets only the maximum trip, the hours and the minimum ages; the other values stay code constants until a story lets someone change them. |
 | `sla_policy` | `ticket_type`, `deadline_minutes`, `updated_at` | also `on_site_minutes` and `clock_runs_outside_hours` | US-28 lets the client manager change only the closing deadline; the 30 min on site and the clock of towing are fixed in `SlaPolicy`. |
@@ -101,7 +103,7 @@ The class diagram and the code use these names, so entities, DTOs and columns ma
 
 | Topic | Decision | Why |
 |---|---|---|
-| Berths in service | `Berth.inService` (boolean on each berth); no counter on the dock | US-04: berths are in service by default; BR14 needs to know whether the berth the boat moored in is in service. US-27 sets how many are in service by switching berths. |
+| Berths in service and berth limit | `Berth.inService` (boolean on each berth) and `Dock.berthLimit` (a number on the dock) | Two separate facts. US-04: berths are in service by default, and one that failed takes no boat. US-27: the client sets how many boats the dock takes, not which berths, so raising the limit never reopens a failed berth. |
 | Charger | `Boat.pluggedIn` | BR19 and BR20 say "plugged in"; `CHARGING` is already a boat state. Every berth has a charger, so the berth has no charger flag. |
 | Current dock | No `currentDockId`: the dock comes from `berthId` | One source of truth; a boat on the canal has no berth. |
 | Battery | `Boat.batteryLevel` | Same name as the telemetry reading. |
@@ -113,5 +115,4 @@ The class diagram and the code use these names, so entities, DTOs and columns ma
 | Field Technician | `name`, `idpSubject` | Email and login come from the identity provider; no phone, because no use case needs it and the platform keeps as little personal data as possible. |
 | Per-type prices and age | `BoatTypeRules` in the Rules module | Section 4.3: the operator's prices and the municipality's minimum age are rule parameters. `BoatType` keeps the capacity. |
 | Saved card | `Customer.gatewayCustomerId`, `Customer.paymentMethodId` and `Customer.paymentMethodExpiry` only | US-16: card details go from the browser to Stripe. A payment method can be charged off-session (US-17, US-19) only when it is attached to a Stripe customer, so the customer id is kept too. Brand and last 4 digits are read from Stripe when shown; the expiry is copied when the card is saved, so that BR2 needs no call to Stripe. |
-| Discounts and points | `TripDiscount` and `PointsEntry` in the Extensions module | Extensions stay out of the MVP tables. |
 

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import app.getxray.xray.junit.customjunitxml.annotations.Requirement;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -86,5 +87,14 @@ class BoatServiceTest {
 
     assertThat(released.state()).isEqualTo(BoatState.AVAILABLE);
     verify(events).publishEvent(new BoatStateChanged(released, BoatState.RESERVED));
+  }
+
+  @Test
+  @Requirement("BRK-71")
+  void findsSeveralBoatsAtOnce() {
+    Boat boat = Boat.register("B-16", BoatType.STANDARD, DOCK);
+    when(boats.findAllById(List.of(boat.id()))).thenReturn(List.of(boat));
+
+    assertThat(service.findAllById(List.of(boat.id()))).containsExactly(boat);
   }
 }

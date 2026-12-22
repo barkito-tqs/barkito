@@ -7,6 +7,7 @@ const FISH_MARKET: DockResponse = {
   latitude: 40.641817,
   longitude: -8.66465,
   berthCount: 4,
+  berthLimit: 4,
   berthsInService: 3,
 };
 
@@ -37,6 +38,7 @@ describe('docks from the REST API (US-04)', () => {
         x: 190,
         y: 250,
         berths: 4,
+        berthLimit: 4,
         berthsInService: 3,
       },
     ]);

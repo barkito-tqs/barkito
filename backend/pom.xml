@@ -22,17 +22,19 @@
 		<cucumber.version>8.1.0</cucumber.version>
 		<!-- Spring Boot 4 no longer manages REST Assured -->
 		<rest-assured.version>6.3.0</rest-assured.version>
+		<!-- BRK-74: stubs the Prometheus query API for the adapter IT -->
+		<wiremock.version>3.13.3</wiremock.version>
 		<archunit.version>1.5.1</archunit.version>
 		<!-- BRK-1690: JUnit XML with the story each test covers (@Requirement), imported into Xray; 1.x is for JUnit 6 -->
 		<xray-junit-extensions.version>1.1.0</xray-junit-extensions.version>
 		<json-schema-validator.version>3.0.9</json-schema-validator.version>
 		<!-- BRK-1263: MQTT client for the fleet telemetry simulator -->
 		<paho.version>1.2.5</paho.version>
-		<springdoc.version>3.2.1</springdoc.version>
+		<springdoc.version>3.3.0</springdoc.version>
 		<stripe-java.version>34.2.0</stripe-java.version>
 		<spotless.version>3.12.0</spotless.version>
 		<google-java-format.version>1.28.0</google-java-format.version>
-		<dependency-check.version>13.0.0</dependency-check.version>
+		<dependency-check.version>13.1.0</dependency-check.version>
 		<!-- OWASP Dependency-Check (Q3): fail on critical vulnerabilities only -->
 		<dependency-check.failBuildOnCVSS>9</dependency-check.failBuildOnCVSS>
 	</properties>
@@ -153,6 +155,13 @@
 			<groupId>io.rest-assured</groupId>
 			<artifactId>rest-assured</artifactId>
 			<version>${rest-assured.version}</version>
+			<scope>test</scope>
+		</dependency>
+		<!-- BRK-74: stubs the Prometheus query API for the adapter IT; shaded to avoid Jetty clashes -->
+		<dependency>
+			<groupId>org.wiremock</groupId>
+			<artifactId>wiremock-standalone</artifactId>
+			<version>${wiremock.version}</version>
 			<scope>test</scope>
 		</dependency>
 		<!-- Acceptance criteria as Gherkin scenarios (T1) -->

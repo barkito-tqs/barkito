@@ -60,11 +60,15 @@ A numbered place at a dock where one boat moors and charges. Every berth has a c
 _Avoid_: Slot, spot, mooring, bay
 
 **Berth in service**:
-A berth that can take a boat at the end of a trip. The client decides which berths are in service.
+A berth that works and can take a boat. One out of service has failed and takes none, whatever the dock's berth limit.
 _Avoid_: Active berth, enabled berth
 
+**Berth limit**:
+The number of boats the client lets moor at a dock, from 0 (closed) to its physical berths. It closes no berth in particular. At the limit the dock is full, and boats already moored above it stay until they leave.
+_Avoid_: Berths in service (that is the state of each berth), capacity
+
 **Free berth**:
-A berth in service with no boat moored in it.
+A berth in service with no boat moored in it, at a dock below its berth limit. A dock has no more free berths than its limit leaves.
 
 **Plugged in**:
 A moored boat connected to its berth's charger.
@@ -124,8 +128,16 @@ _Avoid_: Ride, rental, journey, session
 **Passengers**:
 The number of people on board for a trip, limited by the boat type.
 
+**Stationary**:
+A boat whose telemetry readings stay within 10 m of where it stopped. A trip's boat becomes stationary at the first reading at that point, and stops being so when a reading is more than 10 m away.
+_Avoid_: Idle, parked, stopped
+
 **Abandoned boat**:
 A boat left stationary during a trip, which ends the trip.
+
+**Immobilised boat**:
+A boat whose battery reaches 0 % or that reports a fault outside a dock during a trip; the trip ends at that moment and the boat waits for a tow.
+_Avoid_: Stranded boat, broken-down boat
 
 **Overtime**:
 The minutes of a trip beyond the maximum trip duration.
@@ -150,6 +162,10 @@ _Avoid_: Fare, trip cost
 **Unlock fee**:
 The fixed part of a trip's price.
 _Avoid_: Base fee, start fee
+
+**Recovery fee**:
+What an abandoned boat's trip pays when it ends outside a dock (BR15): Standard 20 €, XL 40 €. It is added to the trip price and taken from the deposit.
+_Avoid_: Towing fee, salvage fee
 
 **Deposit**:
 An amount authorised on the end user's card at unlock and settled when the trip ends.
@@ -193,10 +209,33 @@ The daily period in which boats can be reserved and unlocked.
 **KPI**:
 A business or technical indicator the client manager follows.
 
+**Boat in service**:
+A boat the operator has not taken out of service: in any state but `INACTIVE` and `RETIRED`.
+_Avoid_: Active boat, working boat
+
+**Utilisation**:
+The KPI of how much the fleet is used: the time the boats in service spent on trips within the operating hours, over all the operating hours of those boats. The fleet is the current one: the past trips of a boat no longer in service do not count.
+_Avoid_: Occupancy, usage rate
+
+**Availability**:
+The KPI of the service against the SLA: the share of the tickets whose SLA deadline fell in the period that were closed by it. An overdue ticket still open counts as missed.
+_Avoid_: Uptime (and it is not the number of bookable boats)
+
+**Trips per day**:
+The KPI of demand. A trip counts on the day it starts.
+
+**Time to repair**:
+The KPI of how long repairs take: the average time from opening to closing the `REPAIR` tickets closed in the period, in operating hours. A ticket closed because its boat was retired counts.
+_Avoid_: MTTR, downtime
+
+**Technical metric**:
+A KPI of how the platform runs, read from the metrics store over the last hour, 24 hours or 7 days: API latency (p95), API error rate (server errors over all requests) and telemetry lag (p95). The ones an SLO bounds are met only when strictly under the bound.
+_Avoid_: Monitoring data, stats
+
 ## Extensions (after the MVP)
 
 **Points**:
-What an end user earns, for example by plugging the boat in, and exchanges for rewards.
+What an end user would earn by plugging the boat in and exchange for rewards. Out of scope (US-33, US-34): charging does not depend on the end user.
 _Avoid_: Credits, coins
 
 **Promotion**:

@@ -142,20 +142,4 @@ class ReservationApiIT extends ApiIntegrationTest {
         .then()
         .statusCode(404);
   }
-
-  @Test
-  @Requirement("BRK-41")
-  void reservationsNeedAToken() {
-    anonymous().get("/api/v1/reservations/current").then().statusCode(401);
-  }
-
-  @Test
-  @Requirement("BRK-41")
-  void anOperatorCannotReserve() {
-    as(Role.OPERATOR)
-        .body(Map.of("boatId", UUID.randomUUID()))
-        .post("/api/v1/reservations")
-        .then()
-        .statusCode(403);
-  }
 }

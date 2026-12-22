@@ -117,7 +117,7 @@ public class EndTripSteps {
     return devTokens.bearer(Role.END_USER, subject);
   }
 
-  @Given("the dock {string} has {int} berths in service and {int} out of service")
+  @Given("the dock {string} has {int} berth(s) in service and {int} out of service")
   public void theDockHasBerths(String name, int inService, int outOfService) {
     addBerths(name, docks.save(TestDocks.uniqueDock(name)), inService, outOfService);
   }
@@ -141,8 +141,25 @@ public class EndTripSteps {
                 UUID.randomUUID(),
                 name + " #" + UUID.randomUUID().toString().substring(0, 8),
                 null,
-                new Position(latitude, longitude)));
+                new Position(latitude, longitude),
+                inService + outOfService));
     addBerths(name, dock, inService, outOfService);
+  }
+
+  @Given(
+      "the AVAILABLE boat {string} is moored in berth {int} of the dock {string} with {int} % battery")
+  public void theAvailableBoatIsMoored(String code, int number, String dock, int battery) {
+    BoatStatus atTheDock = new BoatStatus(battery, fleet.dock(dock), null, true, false, List.of());
+    Boat boat =
+        Boat.restore(
+            UUID.randomUUID(),
+            code,
+            BoatType.STANDARD,
+            fleet.dock(dock),
+            BoatState.IN_USE,
+            atTheDock);
+    boat.endTrip(berthIds.get(dock + "#" + number), false);
+    fleet.boat(code, boats.save(boat).id());
   }
 
   @Given("a boat is moored in berth {int} of the dock {string}")
@@ -270,7 +287,7 @@ public class EndTripSteps {
         .contains(berthIds.get(dock + "#" + berth));
   }
 
-  @Then("the dock {string} shows {int} free berths")
+  @Then("the dock {string} shows {int} free berth(s)")
   public void theDockShowsFreeBerths(String dock, int free) throws Exception {
     response
         .andExpect(status().isOk())

@@ -1,6 +1,6 @@
 Project barkito {
   database_type: 'PostgreSQL'
-  Note: 'Barkito data model, from the Product Specification: conceptual model (3.1), business rules (3.2) and boat lifecycle (3.3). Money in cents; timestamps in UTC. The points balance is the sum of points_entry. Tables created by the Flyway migrations V1 to V19 (backend/src/main/resources/db/migration): boat_type, dock, berth, boat, field_technician, ticket, ticket_note, sla_policy, reservation, customer, payment, trip, usage_rules, boat_type_rules. The others are the target model and get their migration with the story named in their note. Columns that differ from the migrations are marked DEVIATION or PLANNED in their note; see er-diagram.md.'
+  Note: 'Barkito data model, from the Product Specification: conceptual model (3.1), business rules (3.2) and boat lifecycle (3.3). Money in cents; timestamps in UTC. Tables created by the Flyway migrations V1 to V21 (backend/src/main/resources/db/migration): boat_type, dock, berth, boat, field_technician, ticket, ticket_note, sla_policy, reservation, customer, payment, trip, usage_rules, boat_type_rules. The others are the target model and get their migration with the story named in their note. Columns that differ from the migrations are marked DEVIATION or PLANNED in their note; see er-diagram.md.'
 }
 
 // ---------- Accounts ----------
@@ -14,7 +14,7 @@ Table customer { // V4__accounts.sql (US-16) and V15__end_user_profile.sql (US-0
   payment_method_id varchar [note: 'Stripe payment method, null until saved (BR2)']
   payment_method_expiry date [note: 'Last month the card can be charged in, read from Stripe when it is saved; null without a card (BR2)']
   debt_cents int [not null, default: 0, note: 'BR2: > 0 blocks reserve and unlock']
-  created_at timestamptz [not null, note: 'BR21, BR22 account age; the registration time']
+  created_at timestamptz [not null, note: 'the registration time']
 }
 
 // ---------- Fleet ----------
@@ -29,6 +29,7 @@ Table dock {
   district varchar(64)
   latitude double precision [not null, note: 'DEVIATION: double precision, as the code reads it (not decimal(9,6))']
   longitude double precision [not null, note: 'DEVIATION: double precision']
+  berth_limit int [not null, note: 'V23 (US-27): the most boats the client lets moor here (BR14), from 0 to the physical berths']
   Note: 'US-04: 1 to 10 berths per dock'
 }
 
@@ -36,7 +37,7 @@ Table berth {
   id uuid [pk]
   dock_id uuid [not null, ref: > dock.id]
   number int [not null, note: 'from 1']
-  in_service boolean [not null, default: true, note: 'BR14; US-04 default true, the municipality changes it (US-27)']
+  in_service boolean [not null, default: true, note: 'BR14; US-04 default true. False: this berth has failed and takes no boat, whatever the berth_limit of the dock']
 
   indexes {
     (dock_id, number) [unique]
@@ -49,7 +50,7 @@ Table boat {
   type_code varchar [not null, ref: > boat_type.code]
   state varchar [not null, note: 'one of the 10 lifecycle states (3.3)']
   home_dock_id uuid [not null, ref: > dock.id]
-  berth_id uuid [note: 'DEVIATION: plain index (boat_berth), no FK and no unique constraint. It copies the last telemetry reading, which is stored even when its berth is unknown or reported by another boat. Null on the canal. BR14 (one boat per berth) is checked when a trip ends: US-14, whose migration may add the constraint']
+  berth_id uuid [note: 'DEVIATION: plain index (boat_berth), no FK and no unique constraint. It copies the last telemetry reading, which is stored even when its berth is unknown or reported by another boat. Null on the canal: it is cleared when the boat is unlocked (BRK-2874). BR14 (one boat per berth) is checked when a trip ends: US-14, whose migration may add the constraint']
   unlock_code varchar(6) [not null, unique, note: 'US-12 (V17): six digits printed below the QR code, which holds them too; never sent to end users']
   battery_level int [note: 'DEVIATION: nullable, null until the first reading. BR5 BR7']
   plugged_in boolean [note: 'DEVIATION: nullable, null until the first reading']
@@ -109,7 +110,7 @@ Table trip { // V7__trip.sql (US-13); DEVIATION: see er-diagram.md for the colum
   customer_id uuid [not null, ref: > customer.id]
   boat_id uuid [not null, ref: > boat.id]
   reservation_id uuid [unique, ref: - reservation.id, note: 'null for an immediate trip']
-  start_dock_id uuid [not null, ref: > dock.id]
+  start_dock_id uuid [not null, ref: > dock.id, note: 'V20 (US-29): the dock of the berth the boat left when it was unlocked; DEVIATION: nullable, null for trips before V20']
   end_dock_id uuid [ref: > dock.id, note: 'null while in progress']
   status varchar [not null, note: 'IN_PROGRESS, ENDED']
   end_reason varchar [note: 'AT_DOCK, ABANDONED, EMPTY_BATTERY, FAULT (BR15, BR16)']
@@ -121,7 +122,9 @@ Table trip { // V7__trip.sql (US-13); DEVIATION: see er-diagram.md for the colum
   normal_minutes int
   overtime_minutes int [note: 'BR12']
   hold_fee_cents int [note: 'BR8']
-  total_cents int [note: 'after any discount in trip_discount']
+  total_cents int
+  low_battery_warned_at timestamptz [note: 'V21 (US-08, BR7): when the end user was warned at 20 % or less; null if never']
+  operator_alerted_at timestamptz [note: 'V21 (US-08, BR7): when the operators were alerted; null if never']
 
   Note: 'BR3: partial unique index on (customer_id) WHERE status = IN_PROGRESS'
 }
@@ -216,32 +219,6 @@ Table boat_type_rules { // V16 (US-26); DEVIATION: only type_code and min_driver
   recovery_fee_cents int [not null, note: 'BR15; PLANNED']
 }
 
-// ---------- Extensions ----------
-Table promotion { // PLANNED: no table yet, added with US-33 to US-36
-  id uuid [pk]
-  kind varchar [not null, note: 'NEW_CUSTOMER, SEASONAL']
-  name varchar [not null]
-  discount_percent int [not null, note: 'BR21, BR22']
-  starts_at timestamptz
-  ends_at timestamptz
-}
-
-Table trip_discount { // PLANNED: no table yet, added with US-33 to US-36
-  trip_id uuid [pk, ref: - trip.id, note: 'pk: at most one discount per trip (BR24)']
-  promotion_id uuid [ref: > promotion.id, note: 'null when the discount is a reward']
-  points_entry_id uuid [unique, ref: - points_entry.id, note: 'the redemption, null for a promotion']
-  discount_cents int [not null, note: 'BR23: on the unlock fee and normal minutes only']
-}
-
-Table points_entry { // PLANNED: no table yet, added with US-33 to US-36
-  id uuid [pk]
-  customer_id uuid [not null, ref: > customer.id]
-  trip_id uuid [ref: > trip.id, note: 'null for a redemption']
-  points int [not null, note: '+ earned (BR25), - redeemed (BR26)']
-  reason varchar [not null, note: 'PLUGGED_IN, FREE_UNLOCK, FREE_MINUTES']
-  created_at timestamptz [not null]
-}
-
 // ---------- Modules (section 4.3) ----------
 TableGroup accounts {
   customer
@@ -278,10 +255,4 @@ TableGroup maintenance {
 TableGroup rules {
   usage_rules
   boat_type_rules
-}
-
-TableGroup extensions {
-  promotion
-  points_entry
-  trip_discount
 }

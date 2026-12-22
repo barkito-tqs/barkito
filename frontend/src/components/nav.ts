@@ -1,4 +1,5 @@
 import {
+  Activity,
   Anchor,
   BarChart3,
   History,
@@ -40,6 +41,7 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
   TECHNICIAN: [{ to: '/my-tickets', label: 'My tickets', icon: Wrench }],
   CLIENT_MANAGER: [
     { to: '/kpis', label: 'KPIs', icon: BarChart3 },
+    { to: '/technical-metrics', label: 'Technical metrics', icon: Activity },
     { to: '/rules', label: 'Rules of use', icon: SlidersHorizontal },
     { to: '/berths', label: 'Berths', icon: ListChecks },
   ],

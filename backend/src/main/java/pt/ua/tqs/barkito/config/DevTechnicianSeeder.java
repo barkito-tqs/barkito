@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import pt.ua.tqs.barkito.maintenance.models.FieldTechnician;
 import pt.ua.tqs.barkito.maintenance.repository.FieldTechnicianRepository;
@@ -18,6 +19,7 @@ import pt.ua.tqs.barkito.maintenance.repository.FieldTechnicianRepository;
  */
 @Component
 @Profile({"dev", "demo"})
+@Order(DevDockSeeder.ORDER + 1)
 public class DevTechnicianSeeder implements ApplicationRunner {
 
   static final List<FieldTechnician> SEEDED_TECHNICIANS =

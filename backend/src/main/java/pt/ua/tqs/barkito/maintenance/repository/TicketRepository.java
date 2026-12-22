@@ -28,6 +28,20 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
   /** The tickets in a status past their SLA deadline that are not marked overdue yet (US-24). */
   List<Ticket> findByStatusAndOverdueAtIsNullAndDueAtBefore(TicketStatus status, Instant now);
 
+  /**
+   * The tickets in a status past their on-site deadline that nobody arrived at and that are not
+   * marked as having missed it yet (US-25).
+   */
+  List<Ticket> findByStatusAndArrivedAtIsNullAndOnSiteOverdueAtIsNullAndOnSiteDueAtBefore(
+      TicketStatus status, Instant now);
+
+  /** US-31: the tickets whose SLA deadline is from {@code start} until before {@code end}. */
+  List<Ticket> findByDueAtGreaterThanEqualAndDueAtLessThan(Instant start, Instant end);
+
+  /** US-31: the tickets of a type closed from {@code start} until before {@code end}. */
+  List<Ticket> findByTypeAndClosedAtGreaterThanEqualAndClosedAtLessThan(
+      TicketType type, Instant start, Instant end);
+
   /** Whether the boat has a ticket of this type in this status. */
   boolean existsByBoatIdAndTypeAndStatus(UUID boatId, TicketType type, TicketStatus status);
 

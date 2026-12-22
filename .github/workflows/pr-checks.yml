@@ -53,6 +53,26 @@ jobs:
             exit 1
           fi
 
+  release-source:
+    name: Release PR from develop
+    # BRK-3337: main receives only the release PR from this repository's develop, the only PR on
+    # which the load tests run (load-tests.yml). GitHub has no rule for a PR's source branch, so
+    # this check does it, as a required check on main.
+    if: github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check that the PR comes from this repository's develop
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$HEAD_REF" != "develop" ] || [ "$HEAD_REPO" != "$REPO" ]; then
+            echo "::error::A PR to main must come from $REPO's develop, not $HEAD_REPO:$HEAD_REF. Merge the change into develop first."
+            exit 1
+          fi
+          echo "Release PR from develop."
+
   ai-label:
     name: AI use label
     # Records the AI use of every change (QA Manual 6.1 and 6.6). Dependabot PRs have no AI use.

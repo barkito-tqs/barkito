@@ -11,6 +11,16 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the deployment env file}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:?set STRIPE_SECRET_KEY in the deployment env file}
       BARKITO_SECURITY_KEYCLOAK_ISSUER: ${BARKITO_PUBLIC_URL:-https://deti-tqs-03.ua.pt}/auth/realms/barkito
+    # BRK-1299: not on keycloak-config. deploy.sh runs it after the other services, and a rollback
+    # does not run it at all (it cannot restore the realm file); the backend only needs Keycloak's
+    # keys, fetched with the first token.
+    depends_on: !override
+      db:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      broker:
+        condition: service_started
     ports: !reset []
 
   broker:
@@ -33,15 +43,28 @@ services:
       GF_SERVER_ROOT_URL: ${BARKITO_PUBLIC_URL:-https://deti-tqs-03.ua.pt}/grafana/
       # The deployment serves HTTPS only.
       GF_SECURITY_COOKIE_SECURE: "true"
+      # BRK-1265: the SLO alerts are posted to the team's Discord channel. An empty URL would make
+      # Grafana skip all alerting provisioning, the rules included, so the deploy refuses it.
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:?set DISCORD_WEBHOOK_URL in the deployment env file}
+    volumes:
+      # BRK-1265: the Discord contact point replaces the local, empty notifications file.
+      - ./monitoring/grafana/notifications/discord.yml:/etc/grafana/provisioning/alerting/notifications.yml:ro
 
-  # No volume and no external database. Each deploy recreates the container, which imports
-  # the realm from the JSON again, so the registered accounts do not survive a deploy (BRK-1299).
+  # BRK-1299: Keycloak's database, on the barkito-keycloak-db volume, so registered accounts survive
+  # every deploy. Its password is a secret; Postgres applies it only when the volume is created.
+  keycloak-db:
+    environment:
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in the deployment env file}
+
   keycloak:
-    # Production mode: the dev mode is not meant for anything reachable by other people. It runs
-    # the embedded H2 database, which is enough while nothing has to persist.
+    # Production mode: the dev mode is not meant for anything reachable by other people. The
+    # realm is imported only on the first start, when the database is empty (docker-compose.yml).
     command: ["start", "--import-realm"]
     environment:
+      # Creates the admin only on the first start, when the database is empty; later starts ignore
+      # it. Changing the secret afterwards also needs the password changed in the admin console.
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in the deployment env file}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in the deployment env file}
       # The staff test users of the realm (operator, technician, client-manager, admin) are
       # reachable at the public address, so their password is a secret, never the committed one.
       BARKITO_STAFF_PASSWORD: ${BARKITO_STAFF_PASSWORD:?set BARKITO_STAFF_PASSWORD in the deployment env file}
@@ -54,13 +77,18 @@ services:
       KC_HOSTNAME: !reset null
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: !reset null
       KC_HOSTNAME_STRICT: "false"
-      KC_DB: dev-file
       # TLS ends at the web's nginx; nginx talks plain HTTP to Keycloak inside the network.
       KC_HTTP_ENABLED: "true"
     # SECURITY-CRITICAL: keep the loopback binding. The admin console must not be reachable from
     # outside the VM; it is opened through an ssh tunnel.
     ports: !override
       - "127.0.0.1:8180:8080"
+
+  # Every deploy applies keycloak/barkito-realm.json; registered accounts are kept.
+  keycloak-config:
+    environment:
+      KEYCLOAK_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in the deployment env file}
+      BARKITO_STAFF_PASSWORD: ${BARKITO_STAFF_PASSWORD:?set BARKITO_STAFF_PASSWORD in the deployment env file}
 
   web:
     build:

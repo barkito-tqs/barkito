@@ -4,9 +4,8 @@ Every rule Barkito enforces, whatever the interface, and the boat lifecycle. Sto
 
 Source: Product Specification, sections 3.2 and 3.3. This file is the reference for implementation; change a rule here and in the specification together.
 
-- The values are defaults. The client sets the rules of use and the agreed SLAs (BR1, BR6, BR12, BR14, BR18) in the client backoffice. The operator sets every other parameter.
+- The values are defaults. The client sets the rules of use and the agreed SLAs (BR1, BR6, BR12, BR14, BR18) in the client backoffice. Every other parameter is a constant in the code (for example `MaintenanceRules.DEFAULT`).
 - Durations are charged per started minute.
-- BR21–BR26 belong to extensions planned for later iterations.
 - Not yet in this table: a dock has 1 to 10 berths (agreed for US-04, `Dock.MIN_BERTHS` / `Dock.MAX_BERTHS`).
 
 ## Rules
@@ -26,19 +25,13 @@ Source: Product Specification, sections 3.2 and 3.3. This file is the reference 
 | BR11 | Trip price = unlock fee + price per started minute | Standard 1 € + 0.50 €/min; XL 2 € + 1.00 €/min. Example: Standard, 12 min 20 s → 13 min → 7.50 € | Unit; pairwise; @BR11 |
 | BR12 | A trip has a maximum duration; extra minutes are charged as overtime | Maximum 90 min; from minute 91: Standard 0.75 €/min, XL 1.50 €/min; warnings at 80 and 90 min | Unit; @BR12 |
 | BR13 | A pre-authorisation (deposit) is held when the boat is unlocked and released at the end minus the amounts due | Standard 30 €, XL 60 €; any unpaid remainder becomes debt (see BR2) | Unit; payment adapter integration; @BR13 |
-| BR14 | A trip can end only when telemetry reports the boat at a dock, in a free berth of that dock that the end user chooses | Not at a dock → end refused, and the app shows the nearest dock with a free berth. A berth of another dock, out of service or taken → refused. Berths in service are set by the municipality and each berth holds one boat, so two boats cannot end a trip in the same berth | Unit; telemetry integration; @BR14 |
+| BR14 | A trip can end only when telemetry reports the boat at a dock, in a free berth of that dock that the end user chooses | Not at a dock → end refused, and the app shows the nearest dock with a free berth. A berth of another dock, out of service or taken → refused. The municipality sets the berth limit of each dock (US-27), from 0 to its physical berths: with that many boats moored the dock is full and the end is refused (limit − 1 boats → accepted / limit → refused). A berth out of service is refused even below the limit. Each berth holds one boat, so two boats cannot end a trip in the same berth | Unit; telemetry integration; @BR14 |
 | BR15 | A boat stationary during an active trip is treated as abandoned | 5 min: user warned; 10 min: trip ends, charged until the boat stopped. Outside a dock: boat → RETURN_REQUIRED, recovery fee Standard 20 €, XL 40 €, taken from the deposit | Unit; telemetry integration; @BR15 |
 | BR16 | If the battery reaches 0 % or a fault immobilises the boat outside a dock, the trip ends at that moment | Charged until that moment, no towing fee; boat → TOW_REQUIRED | Unit; telemetry integration; @BR16 |
 | BR17 | Each ticket is assigned automatically to the Field Technician in charge of the boat's dock, or to the technician of the nearest dock that has one; a technician with too many open tickets is skipped | Each technician is in charge of exactly one dock, and a dock has at most one technician. There are more docks than technicians, so some docks have none: a dock with no technician, or a boat outside a dock → technician of the nearest dock that has one, who helps there without taking it over. Distances are measured from the technician's assigned dock, not from where the technician is. A technician at the maximum of open tickets set by the operator (default 5: 4 open → gets the ticket / 5 open → skipped) gets no new ticket: it goes to the technician with the fewest open tickets (nearest on a tie), even above the maximum when every technician is at it. The operator can reassign a ticket | Unit; @BR17 |
 | BR18 | Each ticket type has an SLA deadline; the clock runs only within operating hours, except for towing | TOW: on site in 30 min, closed in 2 h (always counts); CHARGE 2 h; RETURN 4 h; REPAIR 24 h. The client sets the closing deadlines (US-28) in whole minutes: more than 0, and TOW more than its 30 min on site (30 refused / 31 accepted); a change applies to tickets opened afterwards. Closed at 2:00:00 met / 2:00:01 breached → overdue + operator alert | Unit; @BR18 |
-| BR19 | A boat can be activated only when at a dock and plugged in, in a free berth of that dock that the operator chooses, and deactivated only when available or charging | Activation: not at a dock, not plugged in, or a berth of another dock, out of service or taken → refused; on activation the boat becomes CHARGING, and AVAILABLE once its battery is ≥ 30 % (29 % stays CHARGING / 30 % → AVAILABLE). Deactivating an IN_USE or RESERVED boat → refused | Unit; telemetry integration; @BR19 |
+| BR19 | A boat can be activated only when at a dock and plugged in, in a free berth of that dock that the operator chooses, and deactivated only when available or charging | Activation: not at a dock, not plugged in, a berth of another dock, out of service or taken → refused. A dock at its berth limit (BR14) → refused, unless the boat is already moored at that dock; on activation the boat becomes CHARGING, and AVAILABLE once its battery is ≥ 30 % (29 % stays CHARGING / 30 % → AVAILABLE). Deactivating an IN_USE or RESERVED boat → refused | Unit; telemetry integration; @BR19 |
 | BR20 | When a trip ends at a dock, or a boat returns to service at a dock after a repair, a tow or a recovery, its state follows faults, the charger and the battery (see 3.3) | Fault or reported problem → REPAIR_REQUIRED (takes priority); otherwise plugged in → CHARGING (then AVAILABLE at ≥ 30 %); not plugged in: 29 % → CHARGE_REQUIRED / 30 % → AVAILABLE | Unit; telemetry integration; @BR20 |
-| BR21 | New end users get 10 % off their first completed trip and 10 % off the next trip if it starts within 24 hours | First trip within 30 days of sign-up (day 30 accepted / day 31 refused); 2nd trip at 24:00:00 accepted / 24:00:01 refused | Unit; @BR21 |
-| BR22 | A seasonal campaign gives a one-time discount to long-standing end users on one trip started within the campaign period | e.g. 25 %; account older than 30 days and ≥ 3 completed trips (30 days or 2 trips refused); the trip start time decides | Unit; pairwise; @BR22 |
-| BR23 | Discounts apply only to the unlock fee and normal minutes | Never to overtime, hold fees, expired reservations or recovery fees | Unit; @BR23 |
-| BR24 | Only one discount applies per trip: the largest available; the others are not consumed | Promotion vs reward: the larger is applied, the other stays available | Unit; @BR24 |
-| BR25 | Points are earned only when a trip ends at a dock and the boat is plugged in | Standard 1 pt/min, XL 2 pt/min; overtime and hold minutes earn nothing; not plugged in → 0 points | Unit; telemetry integration; @BR25 |
-| BR26 | Points can be exchanged for trip rewards and do not expire | Free unlock: Standard 20 pts, XL 40 pts; 10 free minutes: Standard 100 pts, XL 200 pts | Unit; @BR26 |
 
 ## Boat lifecycle
 
@@ -57,7 +50,7 @@ Code comments cite transitions by number ("lifecycle transition 15").
 | 7 | RESERVED → IN_USE | Unlocked by the user who reserved it | BR4, BR8, BR13 |
 | 8 | AVAILABLE → IN_USE | Unlocked without a reservation | BR1–BR6, BR13 |
 | 9 | IN_USE → ◇ (decision) | Trip ends at a dock with a free berth | BR11, BR12, BR14 |
-| 10 | ◇ → CHARGING | [plugged in] | BR20, BR25 |
+| 10 | ◇ → CHARGING | [plugged in] | BR20 |
 | 11 | ◇ → AVAILABLE | [not plugged in, battery ≥ 30 %] | BR20 |
 | 12 | ◇ → CHARGE_REQUIRED | [not plugged in, battery < 30 %] | BR20 |
 | 13 | ◇ → REPAIR_REQUIRED | [fault or reported problem] | BR20 |

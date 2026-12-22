@@ -40,6 +40,16 @@ class ApiDocumentationIT {
   }
 
   @Test
+  void tryItOutCallsTheAddressTheDocumentationWasOpenedFrom() throws Exception {
+    // BRK-3336: behind the web's nginx a generated server URL would lose the public port
+    mockMvc
+        .perform(get("/v3/api-docs"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.servers.length()").value(1))
+        .andExpect(jsonPath("$.servers[0].url").value("/"));
+  }
+
+  @Test
   void swaggerUiIsServed() throws Exception {
     mockMvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
   }

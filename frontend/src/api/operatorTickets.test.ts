@@ -19,6 +19,9 @@ const TOW: TicketResponse = {
   onSiteDueAt: '2026-11-26T08:30:00Z',
   closedAt: null,
   overdue: false,
+  arrivedAt: null,
+  onSiteOverdue: false,
+  boatDockId: null,
   notes: [
     {
       technicianId: 'tiago',
@@ -109,6 +112,25 @@ describe("the operator's tickets from the REST API (BRK-679)", () => {
       expect(fetchMock).toHaveBeenCalledWith('/api/v1/tickets', expect.anything()),
     );
   });
+  it('shows a low-battery alert without reloading the tickets (BR7)', () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    receiveOperatorAlert({
+      type: 'LOW_BATTERY',
+      subjectId: TOW.boatId,
+      message: 'B-21 at 9 % battery on a trip',
+      raisedAt: '2026-11-26T10:00:01Z',
+    });
+
+    expect(getState().notices.at(-1)).toMatchObject({
+      audience: 'OPERATOR',
+      tone: 'danger',
+      text: 'B-21 at 9 % battery on a trip',
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('reassigns a ticket to another technician through the API (US-23)', async () => {
     const fetchMock = vi
       .fn()

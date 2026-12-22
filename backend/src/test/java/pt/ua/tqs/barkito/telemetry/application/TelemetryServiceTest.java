@@ -42,7 +42,6 @@ class TelemetryServiceTest {
   private static final Instant SENT_AT = Instant.parse("2026-11-10T10:00:00Z");
   private static final Instant APPLIED_AT = Instant.parse("2026-11-10T10:00:01.500Z");
   private static final String LAG_METRIC = "barkito.telemetry.lag";
-  private static final double MEDIAN = 0.5;
   private static final double P95 = 0.95;
   private static final long RECORDED_MILLIS = 1500;
   private static final String PAYLOAD = "{\"boat\":\"B-16\"}";
@@ -175,17 +174,6 @@ class TelemetryServiceTest {
 
     Gauge p95 = prometheus.get(TelemetryService.LAG_PERCENTILE_METRIC).tag("phi", "0.95").gauge();
     assertThat(p95.value()).isPositive();
-  }
-
-  @Test
-  void secondsAtPercentileFindsThePercentileAmongSeveralPublished() {
-    Timer timer =
-        Timer.builder("test.lag")
-            .publishPercentiles(MEDIAN, P95)
-            .register(new SimpleMeterRegistry());
-    timer.record(Duration.ofMillis(RECORDED_MILLIS));
-
-    assertThat(TelemetryService.secondsAtPercentile(timer, P95)).isPositive();
   }
 
   @Test

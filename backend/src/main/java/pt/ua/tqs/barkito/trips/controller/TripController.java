@@ -73,6 +73,19 @@ public class TripController {
         unlocks.unlock(user.idpSubject(), request.unlockCode(), request.passengers()));
   }
 
+  @Operation(
+      summary = "The user's past trips",
+      description =
+          "US-29: the end user's ended trips, the last one to end first, each with the docks it"
+              + " went from and to and its price as charged: unlock fee, minutes, overtime and"
+              + " hold fee (BR8, BR11, BR12). Trips ended before the breakdown was kept are left"
+              + " out.")
+  @ApiResponse(responseCode = "200", description = "The past trips, possibly none")
+  @GetMapping
+  public List<PastTripResponse> pastTrips(EndUserProfile user) {
+    return trips.pastTrips(user.idpSubject()).stream().map(PastTripResponse::from).toList();
+  }
+
   @Operation(summary = "The user's trip in progress")
   @ApiResponse(responseCode = "200", description = "The trip in progress")
   @ApiResponse(responseCode = "404", description = "The user has no trip in progress")
@@ -106,7 +119,7 @@ public class TripController {
       responseCode = "409",
       description =
           "BR14: the boat is not at a dock, or the berth is of another dock, out of service or"
-              + " taken, or the boat refused the lock; the body has the reason and"
+              + " taken, or the dock is at its berth limit, or the boat refused the lock; the body has the reason and"
               + " the nearest dock with a free berth; or the boat changed meanwhile, so try again")
   @ApiResponse(responseCode = "502", description = "The payment gateway failed; try again")
   @ApiResponse(

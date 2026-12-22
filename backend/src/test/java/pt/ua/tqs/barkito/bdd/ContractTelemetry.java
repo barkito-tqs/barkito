@@ -19,14 +19,19 @@ final class ContractTelemetry {
             .formatted(battery, locked ? "locked" : "unlocked", dock, quoted(faultCode)));
   }
 
-  /** A boat on the canal, unlocked, away from every dock. */
+  /** A boat on the canal, unlocked, away from every dock, with no fault. */
   static String onTheCanal(String boat, int battery) {
+    return onTheCanal(boat, battery, null);
+  }
+
+  /** A boat on the canal, unlocked, away from every dock, with an optional fault code. */
+  static String onTheCanal(String boat, int battery, String faultCode) {
     return message(
         boat,
         """
         {"batteryPercent":%d,"lockState":"unlocked","position":{"lat":40.64,"lon":-8.65},
-        "hubId":null,"faultCode":null}"""
-            .formatted(battery));
+        "hubId":null,"faultCode":%s}"""
+            .formatted(battery, quoted(faultCode)));
   }
 
   private static String message(String boat, String data) {
