@@ -4,9 +4,8 @@ Every rule Barkito enforces, whatever the interface, and the boat lifecycle. Sto
 
 Source: Product Specification, sections 3.2 and 3.3. This file is the reference for implementation; change a rule here and in the specification together.
 
-- The values are defaults. The client sets the rules of use and the agreed SLAs (BR1, BR6, BR12, BR14, BR18) in the client backoffice. The operator sets every other parameter.
+- The values are defaults. The client sets the rules of use and the agreed SLAs (BR1, BR6, BR12, BR14, BR18) in the client backoffice. Every other parameter is a constant in the code (for example `MaintenanceRules.DEFAULT`).
 - Durations are charged per started minute.
-- BR21–BR24 belong to extensions planned for later iterations. BR25 and BR26 (points) are out of scope (team decision, 10 Dec 2026): charging does not depend on the end user, because when a trip ends in a berth the backend locks the boat, and the telemetry simulator charges every boat locked at a dock, so points for plugging the boat in would reward nothing the user does.
 - Not yet in this table: a dock has 1 to 10 berths (agreed for US-04, `Dock.MIN_BERTHS` / `Dock.MAX_BERTHS`).
 
 ## Rules
@@ -33,12 +32,6 @@ Source: Product Specification, sections 3.2 and 3.3. This file is the reference 
 | BR18 | Each ticket type has an SLA deadline; the clock runs only within operating hours, except for towing | TOW: on site in 30 min, closed in 2 h (always counts); CHARGE 2 h; RETURN 4 h; REPAIR 24 h. The client sets the closing deadlines (US-28) in whole minutes: more than 0, and TOW more than its 30 min on site (30 refused / 31 accepted); a change applies to tickets opened afterwards. Closed at 2:00:00 met / 2:00:01 breached → overdue + operator alert | Unit; @BR18 |
 | BR19 | A boat can be activated only when at a dock and plugged in, in a free berth of that dock that the operator chooses, and deactivated only when available or charging | Activation: not at a dock, not plugged in, a berth of another dock, out of service or taken → refused. A dock at its berth limit (BR14) → refused, unless the boat is already moored at that dock; on activation the boat becomes CHARGING, and AVAILABLE once its battery is ≥ 30 % (29 % stays CHARGING / 30 % → AVAILABLE). Deactivating an IN_USE or RESERVED boat → refused | Unit; telemetry integration; @BR19 |
 | BR20 | When a trip ends at a dock, or a boat returns to service at a dock after a repair, a tow or a recovery, its state follows faults, the charger and the battery (see 3.3) | Fault or reported problem → REPAIR_REQUIRED (takes priority); otherwise plugged in → CHARGING (then AVAILABLE at ≥ 30 %); not plugged in: 29 % → CHARGE_REQUIRED / 30 % → AVAILABLE | Unit; telemetry integration; @BR20 |
-| BR21 | New end users get 10 % off their first completed trip and 10 % off the next trip if it starts within 24 hours | First trip within 30 days of sign-up (day 30 accepted / day 31 refused); 2nd trip at 24:00:00 accepted / 24:00:01 refused | Unit; @BR21 |
-| BR22 | A seasonal campaign gives a one-time discount to long-standing end users on one trip started within the campaign period | e.g. 25 %; account older than 30 days and ≥ 3 completed trips (30 days or 2 trips refused); the trip start time decides | Unit; pairwise; @BR22 |
-| BR23 | Discounts apply only to the unlock fee and normal minutes | Never to overtime, hold fees, expired reservations or recovery fees | Unit; @BR23 |
-| BR24 | Only one discount applies per trip: the largest available; the others are not consumed | New-customer promotion vs seasonal campaign: the larger is applied, the other stays available | Unit; @BR24 |
-| BR25 | *Out of scope.* Points are earned only when a trip ends at a dock and the boat is plugged in | Standard 1 pt/min, XL 2 pt/min; overtime and hold minutes earn nothing; not plugged in → 0 points | Unit; telemetry integration; @BR25 |
-| BR26 | *Out of scope.* Points can be exchanged for trip rewards and do not expire | Free unlock: Standard 20 pts, XL 40 pts; 10 free minutes: Standard 100 pts, XL 200 pts | Unit; @BR26 |
 
 ## Boat lifecycle
 

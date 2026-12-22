@@ -41,7 +41,7 @@ The Flyway migrations in `backend/src/main/resources/db/migration` create 14 of 
 | `V21__trip_battery_alerts.sql` | `trip.low_battery_warned_at` and `operator_alerted_at`: when the end user was warned of a low battery and the operators alerted, so each is sent once per trip (US-08, BR7) |
 | `V23__dock_berth_limit.sql` | `dock.berth_limit`: how many boats the client lets moor at the dock, filled with its physical berths (US-27, BR14) |
 
-The other tables in the DBML (`telemetry_reading`, `problem_report`, `promotion`, `trip_discount`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which. `points_entry` was removed: points are out of scope (US-33 and US-34, team decision of 10 Dec 2026), because charging does not depend on the end user.
+The other tables in the DBML (`telemetry_reading`, `problem_report`) are planned: each gets its migration with the story that first needs it. Their `Table` line in the DBML says which. `promotion`, `trip_discount` and `points_entry` were removed: the promotions (US-35, US-36) were not implemented, and points are out of scope (US-33 and US-34, team decision of 10 Dec 2026), because charging does not depend on the end user.
 
 ## Tables by module
 
@@ -56,7 +56,6 @@ The "Tables" column is the target; the ones marked (planned) do not exist yet.
 | Payments | `payment` (debt in `customer.debt_cents`) | US-16 to US-20 |
 | Maintenance | `field_technician` (with its assigned `dock_id`), `ticket`, `ticket_note`, `sla_policy` | US-21 to US-25, US-28, US-39 |
 | Rules | `usage_rules`, `boat_type_rules` (in code with the columns of US-26; the other columns planned) | US-26 |
-| Extensions | `promotion`, `trip_discount` (planned); `points_entry` out of scope | US-35, US-36 (US-33 and US-34 out of scope) |
 
 ## Constraints the database must guard
 
@@ -67,7 +66,6 @@ The "Tables" column is the target; the ones marked (planned) do not exist yet.
 - A trip ends only in a free berth with `in_service = true`, at a dock with fewer boats moored than `dock.berth_limit` (BR14). The limit is checked with the dock row locked; the database only checks that it is not negative, and `Dock.setBerthLimit` that it is at most the physical berths.
 - `trip.reservation_id` is unique: a reservation becomes at most one trip.
 - `field_technician.dock_id` is required and unique: each technician is in charge of one dock, and a dock has at most one technician (BR17).
-- `trip_discount.trip_id` is the primary key: at most one discount per trip (BR24).
 - At most one active boat per customer (BR3): a partial unique index on `reservation (customer_id) WHERE status = 'ACTIVE'` (exists) and on `trip (customer_id) WHERE status = 'IN_PROGRESS'` (V17), checked together with the boat in one transaction; reserving and unlocking both lock the customer row first, so the two tables cannot be raced (US-12).
 - `boat.version` is the optimistic lock that lets exactly one of many simultaneous reservations of the same boat succeed (SLO4).
 - `reservation.version` lets only one of a cancel, the expiry and a fault end a reservation (US-11).
@@ -117,5 +115,4 @@ The class diagram and the code use these names, so entities, DTOs and columns ma
 | Field Technician | `name`, `idpSubject` | Email and login come from the identity provider; no phone, because no use case needs it and the platform keeps as little personal data as possible. |
 | Per-type prices and age | `BoatTypeRules` in the Rules module | Section 4.3: the operator's prices and the municipality's minimum age are rule parameters. `BoatType` keeps the capacity. |
 | Saved card | `Customer.gatewayCustomerId`, `Customer.paymentMethodId` and `Customer.paymentMethodExpiry` only | US-16: card details go from the browser to Stripe. A payment method can be charged off-session (US-17, US-19) only when it is attached to a Stripe customer, so the customer id is kept too. Brand and last 4 digits are read from Stripe when shown; the expiry is copied when the card is saved, so that BR2 needs no call to Stripe. |
-| Discounts and points | `TripDiscount` in the Extensions module; `PointsEntry` out of scope | Extensions stay out of the MVP tables. |
 
